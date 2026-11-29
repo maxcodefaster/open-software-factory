@@ -216,9 +216,13 @@ export function AssistantThread(props: {
             const current = item();
             return current.kind === "activity-group" ? current.messages : undefined;
           };
+          const isMilestoneEntry = () => {
+            const entry = conversationEntry();
+            return entry ? Boolean(autoTransitionMilestoneLabel(entry)) : false;
+          };
           return (
             <>
-              <Show when={chapterDivider()}>
+              <Show when={chapterDivider() && !isMilestoneEntry()}>
                 {(label) => (
                   <div class="chat-chapter-divider">
                     <span>{label()}</span>
@@ -281,14 +285,6 @@ export function AssistantThread(props: {
                       <ConversationEntryCard
                         entry={entry()}
                         grouped={entryItem().grouped}
-                        userName={props.model.bootstrap.session.user.name}
-                        userAvatarUrl={
-                          typeof (props.model.bootstrap.session.user as { image?: unknown })
-                            .image === "string"
-                            ? ((props.model.bootstrap.session.user as { image?: string }).image ??
-                              undefined)
-                            : undefined
-                        }
                         answered={
                           props.model.answeredQuestionIDs().has(entry().id) ||
                           Boolean(props.model.answerSummary(entry().id))

@@ -566,18 +566,9 @@ function formatChatClock(iso: string | undefined): string {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function chatInitials(name: string | undefined): string {
-  const parts = (name ?? "You").trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "U";
-  if (parts.length === 1) return (parts[0] ?? "U").slice(0, 2).toUpperCase();
-  return `${parts[0]?.[0] ?? ""}${parts.at(-1)?.[0] ?? ""}`.toUpperCase();
-}
-
 export function ConversationEntryCard(props: {
   entry: ConversationEntry;
   grouped?: boolean | undefined;
-  userName?: string | undefined;
-  userAvatarUrl?: string | undefined;
   answered: boolean;
   answerSummary: string | undefined;
   requirementApproved: boolean;
@@ -880,37 +871,32 @@ export function ConversationEntryCard(props: {
     ),
   );
   const isUser = entry.actor === "user";
-  const senderLabel = isUser
-    ? props.userName || "You"
-    : entry.actor === "system"
-      ? "System"
-      : "Orchestrator";
+  const senderLabel = entry.actor === "system" ? "System" : "Orchestrator";
   const clock = formatChatClock(entry.createdAt);
+  if (isUser) {
+    return (
+      <article
+        class={`agent-message user${props.grouped ? " is-grouped" : ""}`}
+        id={`conversation-entry-${entry.id}`}
+        tabindex="-1"
+      >
+        <small class="sr-only">{entry.kind === "answer" ? "Your answer" : "You"}</small>
+        <div class="markdown-body" innerHTML={rendered()} />
+        <MessageCopy text={entry.body} scope={entry.id} user />
+      </article>
+    );
+  }
   return (
     <article
-      class={`agent-message ${isUser ? "user" : "assistant"}${props.grouped ? " is-grouped" : ""}`}
+      class={`agent-message assistant${props.grouped ? " is-grouped" : ""}`}
       id={`conversation-entry-${entry.id}`}
       tabindex="-1"
     >
       <div class="msg-avatar-col" aria-hidden="true">
         <Show when={!props.grouped}>
-          <Show
-            when={isUser}
-            fallback={
-              <span class="agent-message-avatar">
-                <Icon name="agent" />
-              </span>
-            }
-          >
-            <Show
-              when={props.userAvatarUrl}
-              fallback={
-                <span class="agent-message-avatar is-user">{chatInitials(props.userName)}</span>
-              }
-            >
-              {(src) => <img class="agent-message-avatar-img" src={src()} alt="" />}
-            </Show>
-          </Show>
+          <span class="agent-message-avatar">
+            <Icon name="agent" />
+          </span>
         </Show>
       </div>
       <div class="msg-main-col">
@@ -922,9 +908,7 @@ export function ConversationEntryCard(props: {
             </Show>
           </div>
         </Show>
-        <small class="sr-only">
-          {entry.kind === "answer" ? "Your answer" : isUser ? "You" : "Assistant"}
-        </small>
+        <small class="sr-only">Assistant</small>
         {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: The parsed native citation buttons provide keyboard activation; this container only delegates their click events. */}
         <div
           class="markdown-body"
@@ -941,7 +925,7 @@ export function ConversationEntryCard(props: {
           }}
         />
         <Show when={entry.actor !== "system"}>
-          <MessageCopy text={entry.body} scope={entry.id} user={isUser} />
+          <MessageCopy text={entry.body} scope={entry.id} user={false} />
         </Show>
         <Show when={entry.citations.length && !rendered().includes('class="inline-citation"')}>
           <details class="conversation-sources">
