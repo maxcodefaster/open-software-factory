@@ -55,6 +55,35 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
         seccompProfile: {type: RuntimeDefault}
+      {{- if .Values.voice.allowModelDownloadEgress }}
+      initContainers:
+        - name: preload-model
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            {{- include "factory.containerSecurity" . | nindent 12 }}
+          command:
+            - python3
+            - -c
+            - "import os; from speaches.executors.whisper.utils import model_registry; model_registry.download_model_files_if_not_exist(os.environ['FACTORY_VOICE_MODEL'])"
+          env:
+            - name: FACTORY_VOICE_MODEL
+              value: {{ .Values.voice.model | quote }}
+            - name: HOME
+              value: "/var/lib/voice-cache"
+            - name: HF_HOME
+              value: "/var/lib/voice-cache/hf"
+            - name: XDG_CACHE_HOME
+              value: "/var/lib/voice-cache/xdg"
+          resources:
+            {{- toYaml .Values.voice.resources | nindent 12 }}
+          volumeMounts:
+            - {name: cache, mountPath: /var/lib/voice-cache}
+            - {name: temporary, mountPath: /tmp}
+      {{- end }}
       containers:
         - name: voice
           image: {{ $image | quote }}
@@ -72,14 +101,16 @@ spec:
               value: "0.0.0.0"
             - name: UVICORN_PORT
               value: {{ .Values.voice.port | quote }}
-            - name: PRELOAD_MODELS
-              value: {{ list .Values.voice.model | toJson | quote }}
-            - name: STT_MODEL_TTL
-              value: "-1"
+            - name: ENABLE_UI
+              value: "false"
             - name: WHISPER__INFERENCE_DEVICE
               value: "cpu"
             - name: WHISPER__COMPUTE_TYPE
               value: "int8"
+            - name: WHISPER__CPU_THREADS
+              value: "2"
+            - name: WHISPER__TTL
+              value: "-1"
             - name: OMP_NUM_THREADS
               value: "2"
             - name: ORT_NUM_THREADS

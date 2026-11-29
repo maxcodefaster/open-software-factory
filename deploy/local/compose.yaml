@@ -85,13 +85,19 @@ services:
       - zero-cache-data:/data
   voice:
     image: ${FACTORY_VOICE_IMAGE:?Factory launcher supplies the approved Voice STT image}
+    command:
+      - sh
+      - -c
+      - "python3 -c \"import os; from speaches.executors.whisper.utils import model_registry; model_registry.download_model_files_if_not_exist(os.environ['FACTORY_VOICE_MODEL'])\" && exec uvicorn --factory speaches.main:create_app --host 0.0.0.0 --port 8000"
     environment:
       UVICORN_HOST: "0.0.0.0"
       UVICORN_PORT: "8000"
-      PRELOAD_MODELS: '["istupakov/parakeet-tdt-0.6b-v3-onnx"]'
-      STT_MODEL_TTL: "-1"
+      ENABLE_UI: "false"
+      FACTORY_VOICE_MODEL: "Systran/faster-whisper-base"
       WHISPER__INFERENCE_DEVICE: cpu
       WHISPER__COMPUTE_TYPE: int8
+      WHISPER__CPU_THREADS: "2"
+      WHISPER__TTL: "-1"
       OMP_NUM_THREADS: "2"
       ORT_NUM_THREADS: "2"
       HOME: /var/lib/voice-cache

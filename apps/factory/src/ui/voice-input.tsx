@@ -72,12 +72,15 @@ function fetchVoiceServerStatus(): Promise<VoiceServerStatus> {
           maxSeconds: typeof data.maxSeconds === "number" ? data.maxSeconds : DEFAULT_MAX_SECONDS,
         };
       })
-      .catch(() => ({
-        available: false,
-        mode: "none" as const,
-        maxBytes: 10 * 1024 * 1024,
-        maxSeconds: DEFAULT_MAX_SECONDS,
-      }));
+      .catch(() => {
+        cachedStatusPromise = undefined;
+        return {
+          available: false,
+          mode: "none" as const,
+          maxBytes: 10 * 1024 * 1024,
+          maxSeconds: DEFAULT_MAX_SECONDS,
+        };
+      });
   }
   return cachedStatusPromise;
 }

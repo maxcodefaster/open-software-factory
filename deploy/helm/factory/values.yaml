@@ -154,14 +154,14 @@ substrate:
 # Built-in cluster-local Speech-to-Text service (OpenAI-compatible /v1/audio/transcriptions)
 # for zero-setup voice dictation in the Genie Bar, Chat, and Review composers.
 # Uses the digest-pinned multi-arch (arm64 + amd64) speaches CPU image from image-pins.json
-# running NVIDIA Parakeet TDT 0.6B v3 INT8 ONNX (~650Mi RAM, 20-50x real-time, 25 languages).
+# running faster-whisper (CTranslate2 INT8 — ~350 MiB RAM, ~1-2s on CPU, ~100 languages).
 voice:
   enabled: true
   # Optional digest-pinned image override; empty uses the chart's pinned image-pins.json entry.
   image: ""
   replicas: 1
   port: 8000
-  model: "istupakov/parakeet-tdt-0.6b-v3-onnx"
+  model: "Systran/faster-whisper-base"
   # Optional external OpenAI-compatible transcription URL (used only when voice.enabled is false).
   externalURL: ""
   # Optional Secret name (key: api-key) for an authenticated external transcription endpoint.

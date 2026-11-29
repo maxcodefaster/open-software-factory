@@ -98,8 +98,7 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const voiceTranscription = rawVoiceURL
     ? {
         url: new URL(rawVoiceURL).toString(),
-        model:
-          env["FACTORY_VOICE_TRANSCRIPTION_MODEL"]?.trim() || "istupakov/parakeet-tdt-0.6b-v3-onnx",
+        model: env["FACTORY_VOICE_TRANSCRIPTION_MODEL"]?.trim() || "Systran/faster-whisper-base",
         ...(env["FACTORY_VOICE_TRANSCRIPTION_API_KEY"]?.trim()
           ? { apiKey: env["FACTORY_VOICE_TRANSCRIPTION_API_KEY"].trim() }
           : {}),

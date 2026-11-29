@@ -142,7 +142,7 @@ export async function startServer(
       process.env["FACTORY_VOICE_TRANSCRIPTION_URL"] ??
       `http://127.0.0.1:${process.env["FACTORY_LOCAL_VOICE_PORT"] ?? "8891"}/v1/audio/transcriptions`,
     FACTORY_VOICE_TRANSCRIPTION_MODEL:
-      process.env["FACTORY_VOICE_TRANSCRIPTION_MODEL"] ?? "istupakov/parakeet-tdt-0.6b-v3-onnx",
+      process.env["FACTORY_VOICE_TRANSCRIPTION_MODEL"] ?? "Systran/faster-whisper-base",
     FACTORY_STARTUP_ID: startupID,
   };
   const container = serverImage
