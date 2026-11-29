@@ -582,6 +582,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     selectedTicketID: dependencies.selectedTicketID,
     interviewOwnsComposer: presentation.interviewOwnsComposer,
     sendConversationMessage: conversationCommands.sendConversationMessage,
+    sendProjectMessage: (text: string) => conversationCommands.sendProjectMessage(text),
     conversationPlaceholder: presentation.conversationPlaceholder,
   };
 

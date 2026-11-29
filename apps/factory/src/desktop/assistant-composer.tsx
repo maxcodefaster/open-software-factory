@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { AgentBlockers } from "../agent/configuration";
 import { buildAgentHint, buildAgentStatus } from "../agent-view-state";
 import { composerKeyDown, resizeComposer } from "../assistant-interaction";
@@ -320,6 +320,56 @@ function ConversationComposerForm(props: {
 }) {
   const drop = createComposerTicketDrop(props.model);
   let chatTextarea: HTMLTextAreaElement | undefined;
+  const [queuedByThread, setQueuedByThread] = createSignal<
+    Record<string, ReadonlyArray<{ id: string; text: string }>>
+  >({});
+  let dispatchingQueue = false;
+
+  const threadKey = () => props.model.assistantKey();
+  const queuedMessages = () => queuedByThread()[threadKey()] ?? [];
+
+  function removeQueued(id: string) {
+    const key = threadKey();
+    setQueuedByThread((previous) => ({
+      ...previous,
+      [key]: (previous[key] ?? []).filter((item) => item.id !== id),
+    }));
+  }
+
+  // Linear immediacy: automatically flush the next queued message as soon as the active turn settles.
+  createEffect(
+    () =>
+      [
+        props.model.assistantPending(),
+        props.model.assistantContextLoading(),
+        threadKey(),
+        queuedMessages().length,
+      ] as const,
+    ([pending, loading, key, count]) => {
+      if (pending || loading || count === 0 || dispatchingQueue || !props.model.sendProjectMessage)
+        return;
+      const next = (queuedByThread()[key] ?? [])[0];
+      if (!next) return;
+      dispatchingQueue = true;
+      setQueuedByThread((previous) => ({
+        ...previous,
+        [key]: (previous[key] ?? []).slice(1),
+      }));
+      void props.model
+        .sendProjectMessage(next.text)
+        .catch(() => {
+          // Restore at front of queue if dispatch failed before admission.
+          setQueuedByThread((previous) => ({
+            ...previous,
+            [key]: [next, ...(previous[key] ?? [])],
+          }));
+        })
+        .finally(() => {
+          dispatchingQueue = false;
+        });
+    },
+  );
+
   const reviewTicketID = () => {
     const next = props.model.nextInboxItem?.();
     return next && next.target === "review" && next.ticketId ? next.ticketId : undefined;
@@ -328,6 +378,20 @@ function ConversationComposerForm(props: {
   async function handleSubmit(event: SubmitEvent) {
     const target = props.replyTarget;
     if (!target) {
+      if (props.model.assistantPending() && props.model.sendProjectMessage) {
+        event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
+        const input = form.querySelector<HTMLTextAreaElement>('textarea[name="message"]');
+        const queuedText = input ? readAttachmentContent(input).trim() : "";
+        if (!queuedText) return;
+        const key = threadKey();
+        setQueuedByThread((previous) => ({
+          ...previous,
+          [key]: [...(previous[key] ?? []), { id: crypto.randomUUID(), text: queuedText }],
+        }));
+        form.reset();
+        return;
+      }
       await props.model.sendConversationMessage(event);
       return;
     }
@@ -346,108 +410,118 @@ function ConversationComposerForm(props: {
   }
 
   return (
-    <form
-      class="agent-composer conversation-composer"
-      data-drop-target={drop.dropTarget() ? "true" : undefined}
-      onDragEnter={drop.onDragEnter}
-      onDragOver={drop.onDragOver}
-      onDragLeave={drop.onDragLeave}
-      onDrop={drop.onDrop}
-      onSubmit={(event) => void handleSubmit(event)}
-      onReset={(event) => {
-        const input = event.currentTarget.querySelector("textarea");
-        queueMicrotask(() => {
-          if (input) resizeComposer(input);
-        });
-      }}
-    >
-      <Show when={drop.dropTarget()}>
-        <span class="composer-drop-hint" role="status">
-          Drop Ticket to reference
-        </span>
-      </Show>
-      <TextareaAttachments
-        disabled={
-          props.model.assistantPending() ||
-          props.model.assistantContextLoading() ||
-          !props.model.selectedProject()
-        }
-        scopeKey={props.model.agentCommandScope("project-message")}
-        privacy={props.model.assistantTicketID() ? "send" : "personal"}
-      >
-        <textarea
-          rows={1}
-          onKeyDown={composerKeyDown}
-          onInput={(event) => resizeComposer(event.currentTarget)}
-          ref={(element) => {
-            chatTextarea = element;
-            props.model.restoreMessageDraft(element, () =>
-              props.model.agentCommandScope("project-message"),
-            );
-          }}
-          name="message"
-          aria-label={props.replyTarget ? "Custom interview answer" : "Message conversation"}
-          placeholder={
-            props.replyTarget
-              ? props.replyTarget.question.type === "free-text"
-                ? props.replyTarget.question.placeholder || "Write your answer…"
-                : "Write your custom answer…"
-              : props.model.conversationPlaceholder()
-          }
-          disabled={
-            props.model.assistantPending() ||
-            props.model.assistantContextLoading() ||
-            !props.model.selectedProject()
-          }
-        />
-      </TextareaAttachments>
-      <div class="agent-compose-toolbar">
-        <ChatSkillPicker
-          projectID={props.model.selectedProjectID()}
-          workType="planning"
-          scope={props.model.agentCommandScope("project-message")}
-          disabled={props.model.assistantPending()}
-        />
-        <ChatObjectPicker
-          tickets={props.model.ticketList()}
-          reviewTicketID={reviewTicketID()}
-          disabled={
-            props.model.assistantPending() ||
-            props.model.assistantContextLoading() ||
-            !props.model.selectedProject()
-          }
-        />
-        <div class="composer-actions">
-          <VoiceInputButton
-            compact
-            disabled={
-              props.model.assistantPending() ||
-              props.model.assistantContextLoading() ||
-              !props.model.selectedProject()
-            }
-            onTranscript={(transcript) => {
-              if (chatTextarea) {
-                insertDictatedText(chatTextarea, transcript);
-                resizeComposer(chatTextarea);
-              }
-            }}
-          />
-          <button
-            type="submit"
-            class="agent-control primary"
-            aria-label="Send message"
-            disabled={
-              props.model.assistantPending() ||
-              props.model.assistantContextLoading() ||
-              !props.model.selectedProject()
-            }
-          >
-            <Icon name="send" />
-            <span class="sr-only">Send</span>
-          </button>
+    <>
+      <Show when={queuedMessages().length > 0}>
+        <div class="chat-queued-strip" role="status" aria-label="Queued messages">
+          <span class="chat-queued-badge">Queued · sends next</span>
+          <ul class="chat-queued-list">
+            <For each={queuedMessages()} keyed={(item) => item.id}>
+              {(item) => (
+                <li class="chat-queued-item">
+                  <span class="chat-queued-text">{item().text}</span>
+                  <button
+                    type="button"
+                    class="chat-queued-remove"
+                    aria-label="Remove queued message"
+                    data-tip="Remove from queue"
+                    data-tip-speed="quick"
+                    onClick={() => removeQueued(item().id)}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
         </div>
-      </div>
-    </form>
+      </Show>
+      <form
+        class="agent-composer conversation-composer"
+        data-drop-target={drop.dropTarget() ? "true" : undefined}
+        onDragEnter={drop.onDragEnter}
+        onDragOver={drop.onDragOver}
+        onDragLeave={drop.onDragLeave}
+        onDrop={drop.onDrop}
+        onSubmit={(event) => void handleSubmit(event)}
+        onReset={(event) => {
+          const input = event.currentTarget.querySelector("textarea");
+          queueMicrotask(() => {
+            if (input) resizeComposer(input);
+          });
+        }}
+      >
+        <Show when={drop.dropTarget()}>
+          <span class="composer-drop-hint" role="status">
+            Drop Ticket to reference
+          </span>
+        </Show>
+        <TextareaAttachments
+          disabled={props.model.assistantContextLoading() || !props.model.selectedProject()}
+          scopeKey={props.model.agentCommandScope("project-message")}
+          privacy={props.model.assistantTicketID() ? "send" : "personal"}
+        >
+          <textarea
+            rows={1}
+            onKeyDown={composerKeyDown}
+            onInput={(event) => resizeComposer(event.currentTarget)}
+            ref={(element) => {
+              chatTextarea = element;
+              props.model.restoreMessageDraft(element, () =>
+                props.model.agentCommandScope("project-message"),
+              );
+            }}
+            name="message"
+            aria-label={props.replyTarget ? "Custom interview answer" : "Message conversation"}
+            placeholder={
+              props.replyTarget
+                ? props.replyTarget.question.type === "free-text"
+                  ? props.replyTarget.question.placeholder || "Write your answer…"
+                  : "Write your custom answer…"
+                : props.model.assistantPending()
+                  ? "Queue your next message while the Agent responds…"
+                  : props.model.conversationPlaceholder()
+            }
+            disabled={props.model.assistantContextLoading() || !props.model.selectedProject()}
+          />
+        </TextareaAttachments>
+        <div class="agent-compose-toolbar">
+          <ChatSkillPicker
+            projectID={props.model.selectedProjectID()}
+            workType="planning"
+            scope={props.model.agentCommandScope("project-message")}
+            disabled={props.model.assistantPending()}
+          />
+          <ChatObjectPicker
+            tickets={props.model.ticketList()}
+            reviewTicketID={reviewTicketID()}
+            disabled={props.model.assistantContextLoading() || !props.model.selectedProject()}
+          />
+          <div class="composer-actions">
+            <VoiceInputButton
+              compact
+              disabled={props.model.assistantContextLoading() || !props.model.selectedProject()}
+              onTranscript={(transcript) => {
+                if (chatTextarea) {
+                  insertDictatedText(chatTextarea, transcript);
+                  resizeComposer(chatTextarea);
+                }
+              }}
+            />
+            <button
+              type="submit"
+              class="agent-control primary"
+              aria-label={props.model.assistantPending() ? "Queue message" : "Send message"}
+              data-tip={props.model.assistantPending() ? "Queue next message" : "Send message"}
+              data-tip-kbd="Enter"
+              disabled={props.model.assistantContextLoading() || !props.model.selectedProject()}
+            >
+              <Icon name="send" />
+              <span class="sr-only">{props.model.assistantPending() ? "Queue" : "Send"}</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </>
   );
 }
 

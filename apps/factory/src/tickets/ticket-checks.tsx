@@ -18,6 +18,8 @@ export type TicketCheckDetails = {
   reviewState?: string | undefined;
   reviewCurrent?: boolean | undefined;
   reviewSummary?: string | undefined;
+  reviewUi?: "checked" | "not-applicable" | "unverified" | undefined;
+  reviewCriteria?: CandidateReviewResult["criteria"] | undefined;
   reviewFindings?: CandidateReviewResult["findings"] | undefined;
   approvedAt?: string | undefined;
   promotionState?: string | undefined;

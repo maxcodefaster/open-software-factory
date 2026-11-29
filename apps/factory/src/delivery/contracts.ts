@@ -16,6 +16,10 @@ export const deliveryViewSchema = z.object({
   reviewState: optionalString,
   reviewCurrent: z.boolean().optional(),
   reviewSummary: optionalString,
+  reviewUi: optionalEnum(["checked", "not-applicable", "unverified"]),
+  reviewCriteria: z
+    .preprocess((value) => value ?? [], candidateReviewResultInput.shape.criteria)
+    .optional(),
   reviewFindings: z
     .preprocess((value) => value ?? [], candidateReviewResultInput.shape.findings)
     .optional(),

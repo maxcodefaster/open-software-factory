@@ -111,10 +111,23 @@ export function OrchestratorThreadSwitcher(props: {
     return title.toLowerCase().includes(needle) || ref.includes(needle);
   };
 
+  const filteredReadyToReview = createMemo(() =>
+    props.model
+      .needsYouItems()
+      .filter(
+        (item) =>
+          item.target === "review" && matchesFilter(item.ticketTitle || item.title, item.ticketId),
+      )
+      .slice(0, 6),
+  );
+
   const filteredNeedsYou = createMemo(() =>
     props.model
       .needsYouItems()
-      .filter((item) => matchesFilter(item.ticketTitle || item.title, item.ticketId))
+      .filter(
+        (item) =>
+          item.target !== "review" && matchesFilter(item.ticketTitle || item.title, item.ticketId),
+      )
       .slice(0, 6),
   );
 
@@ -257,6 +270,51 @@ export function OrchestratorThreadSwitcher(props: {
           </button>
         </Show>
 
+        <Show when={filteredReadyToReview().length > 0}>
+          <div class="chat-thread-group">
+            <div class="chat-thread-group-label is-ready">
+              Ready to review · {filteredReadyToReview().length}
+            </div>
+            <For each={filteredReadyToReview()} keyed={(item) => item.id}>
+              {(item) => {
+                const refCode = () => {
+                  const id = item().ticketId;
+                  return id ? ticketReference(id) : undefined;
+                };
+                const title = () => item().ticketTitle || item().title;
+                return (
+                  <div class="chat-thread-item-wrap">
+                    <button
+                      type="button"
+                      class="chat-thread-row is-ready"
+                      data-active={
+                        item().ticketId && props.model.assistantTicketID() === item().ticketId
+                          ? "true"
+                          : "false"
+                      }
+                      onClick={() => {
+                        props.onClose();
+                        void props.model.openInboxItem(item(), false);
+                      }}
+                    >
+                      <span class="chat-thread-dot is-ready" aria-hidden="true" />
+                      <span class="chat-thread-meta">
+                        <strong>
+                          <Show when={refCode()}>
+                            {(ref) => <span class="chat-thread-ref">{ref()}</span>}
+                          </Show>
+                          <span>{title()}</span>
+                        </strong>
+                        <small>Ready to review</small>
+                      </span>
+                    </button>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+
         <Show when={filteredNeedsYou().length > 0}>
           <div class="chat-thread-group">
             <div class="chat-thread-group-label is-attention">
@@ -325,7 +383,7 @@ export function OrchestratorThreadSwitcher(props: {
 
         <Show when={filteredRunning().length > 0}>
           <div class="chat-thread-group">
-            <div class="chat-thread-group-label">Running</div>
+            <div class="chat-thread-group-label">Working · {filteredRunning().length}</div>
             <For each={filteredRunning()} keyed={(entry) => entry.change.id}>
               {(entry) => (
                 <button

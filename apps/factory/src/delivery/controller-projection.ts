@@ -259,6 +259,8 @@ export async function getDeliveryView(database: Database, changeID: string) {
       (review.turn_id IS NOT NULL AND review.turn_id=(SELECT id FROM factory.agent_turn
         WHERE change_id=change.id ORDER BY created_at DESC,id DESC LIMIT 1)) AS "reviewCurrent",
       COALESCE(review.result->>'summary',review_turn.outcome_summary) AS "reviewSummary",
+      review.result->>'ui' AS "reviewUi",
+      review.result->'criteria' AS "reviewCriteria",
       review.result->'findings' AS "reviewFindings",
       (SELECT count(*)::int FROM factory.review_feedback
         WHERE change_id=change.id AND kind='thread' AND state<>'resolved') AS "openReviewThreads",

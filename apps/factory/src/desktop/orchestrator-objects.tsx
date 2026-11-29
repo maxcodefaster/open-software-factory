@@ -43,24 +43,86 @@ export interface ProjectPulseSummary {
 const TICKET_REF_PATTERN = /\bTCK-([A-Z0-9]{4,10})\b/gi;
 const MENTION_TRIGGER_PATTERN = /(?:^|[\s([{"'])@([^\s@]{0,40})$/;
 
-const ORCHESTRATOR_STARTERS = [
-  {
-    label: "Plan a new feature",
-    prompt: "Let's plan a new feature: ",
-  },
-  {
-    label: "Explain how something works",
-    prompt: "Explain how ",
-  },
-  {
-    label: "Fix a bug or UI tweak",
-    prompt: "I'd like to fix an issue where ",
-  },
-  {
-    label: "Prioritize our Ideas",
-    prompt: "Help me prioritize our current Ideas and decide what to tackle next.",
-  },
-] as const;
+export interface ContextualStarter {
+  readonly label: string;
+  readonly prompt: string;
+}
+
+/**
+ * Generates dynamic, project-state-aware starter prompts rather than generic static chips.
+ */
+export function buildContextualStarters(
+  pulse: ProjectPulseSummary,
+  projectName?: string,
+): ContextualStarter[] {
+  const starters: ContextualStarter[] = [];
+  const reviewGroup = pulse.groups.find((group) => group.stage === "review");
+  const buildingGroup = pulse.groups.find((group) => group.stage === "building");
+  const specGroup = pulse.groups.find((group) => group.stage === "spec");
+  const ideasGroup = pulse.groups.find((group) => group.stage === "ideas");
+
+  if (reviewGroup?.tickets[0]) {
+    const ticket = reviewGroup.tickets[0];
+    starters.push({
+      label: `Review ${ticketReference(ticket.id)}`,
+      prompt: `Summarize the changes and verification status for ${ticketReference(ticket.id)} (${ticket.title}).`,
+    });
+  }
+  if (buildingGroup && buildingGroup.count > 0) {
+    starters.push({
+      label: `Check ${buildingGroup.count === 1 ? "active build" : `${buildingGroup.count} active builds`}`,
+      prompt: "Give me a quick status check on our active builds and anything blocking delivery.",
+    });
+  }
+  if (specGroup?.tickets[0]) {
+    const ticket = specGroup.tickets[0];
+    starters.push({
+      label: `Refine ${ticketReference(ticket.id)} spec`,
+      prompt: `Review the specification for ${ticketReference(ticket.id)} (${ticket.title}) and flag any edge cases.`,
+    });
+  }
+  if (ideasGroup && ideasGroup.count > 0) {
+    starters.push({
+      label: `Prioritize ${ideasGroup.count} ${ideasGroup.count === 1 ? "Idea" : "Ideas"}`,
+      prompt: "Help me prioritize our current Ideas and decide which Ticket to refine next.",
+    });
+  }
+  if (pulse.activeCount === 0 && pulse.doneCount > 0) {
+    starters.push(
+      {
+        label: "Plan what's next",
+        prompt: `What should we build next in ${projectName ?? "this project"}?`,
+      },
+      {
+        label: "Summarize recent deliveries",
+        prompt:
+          "Summarize what we recently delivered and any follow-up improvements worth tracking.",
+      },
+    );
+  }
+  if (starters.length < 4) {
+    for (const fallback of [
+      {
+        label: "Plan a new feature",
+        prompt: "Let's plan a new feature: ",
+      },
+      {
+        label: "Fix a bug or UI tweak",
+        prompt: "I'd like to fix an issue where ",
+      },
+      {
+        label: "Explain how something works",
+        prompt: "Explain how ",
+      },
+    ]) {
+      if (starters.length >= 4) break;
+      if (!starters.some((item) => item.label === fallback.label)) {
+        starters.push(fallback);
+      }
+    }
+  }
+  return starters.slice(0, 4);
+}
 
 export function isActiveTicket(ticket: Ticket): boolean {
   return (
@@ -402,6 +464,15 @@ export function OrchestratorPulseWelcome(props: { model: AssistantPanelModel }) 
   const pulse = createMemo(() =>
     summarizeProjectPulse(props.model.ticketList(), props.model.nextInboxItem?.()),
   );
+  const starters = createMemo(() =>
+    buildContextualStarters(pulse(), props.model.selectedProject()?.name),
+  );
+  const allCaughtUp = createMemo(
+    () =>
+      pulse().activeCount === 0 &&
+      pulse().doneCount > 0 &&
+      props.model.needsYouItems().length === 0,
+  );
 
   return (
     <div class="orchestrator-welcome">
@@ -412,6 +483,12 @@ export function OrchestratorPulseWelcome(props: { model: AssistantPanelModel }) 
         <h2 class="orchestrator-welcome-title">
           {props.model.selectedProject()?.name ?? "Factory Assistant"}
         </h2>
+        <Show when={allCaughtUp()}>
+          <span class="orchestrator-all-caught-up" role="status">
+            <Icon name="check" />
+            <span>All caught up</span>
+          </span>
+        </Show>
         <p class="orchestrator-welcome-pulse">{pulse().pulseLine}</p>
       </div>
 
@@ -440,8 +517,8 @@ export function OrchestratorPulseWelcome(props: { model: AssistantPanelModel }) 
         </section>
       </Show>
 
-      <fieldset class="chat-starter-chips" aria-label="Starter prompts">
-        <For each={ORCHESTRATOR_STARTERS}>
+      <fieldset class="chat-starter-chips" aria-label="Next work prompts">
+        <For each={starters()}>
           {(starter) => (
             <button
               type="button"

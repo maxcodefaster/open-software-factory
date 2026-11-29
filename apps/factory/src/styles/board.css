@@ -322,13 +322,23 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
+  padding: var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
   overflow: hidden;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.lane[data-drop-hover="true"] {
+  border-color: var(--line-accent);
+  background: color-mix(in srgb, var(--material-accent) 42%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-river-deep) 16%, transparent);
 }
 
 .lane-heading {
@@ -612,6 +622,22 @@
     0 4px 16px rgb(20 26 22 / 10%),
     0 0 0 1px color-mix(in srgb, var(--color-warning) 14%, transparent),
     inset 0 1px rgb(255 255 255 / 76%);
+}
+
+.ticket-card[data-dragging="true"] {
+  opacity: 0.55;
+  scale: 0.985;
+}
+
+.ticket-card:has(.ticket-card-body:focus-visible) {
+  border-color: var(--color-focus);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-focus) 36%, transparent),
+    0 6px 18px rgb(20 26 22 / 14%);
+}
+
+.ticket-card-body:focus-visible {
+  outline: none;
 }
 
 .ticket-card-meta {

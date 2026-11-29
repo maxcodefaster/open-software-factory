@@ -8,6 +8,7 @@ import {
   ChangeAgentMessage,
   ConversationEntryCard,
 } from "../conversation-components";
+import type { SpecProposalSnapshot } from "../conversation-proposal-diff";
 import { markdownHTML } from "../editor/client";
 import { Icon } from "../icon";
 import { repositoryLink } from "../knowledge/source-link";
@@ -158,6 +159,29 @@ export function AssistantThread(props: {
     });
   });
 
+  const previousRequirementByEntryID = createMemo(() => {
+    const map = new Map<string, SpecProposalSnapshot>();
+    let prior: SpecProposalSnapshot | undefined;
+    for (const entryItem of chapteredItems()) {
+      if (entryItem.item.kind !== "conversation") continue;
+      const entry = entryItem.item.entry;
+      if (entry.kind !== "requirement" || entry.payload["epicProposal"]) continue;
+      const parsed = requirementContentInput.safeParse(entry.payload["requirement"]);
+      if (!parsed.success) continue;
+      const ticketParsed = ticketProposalSchema.safeParse(entry.payload["ticket"]);
+      const snapshot: SpecProposalSnapshot = {
+        title: ticketParsed.success ? ticketParsed.data.title : undefined,
+        summary: parsed.data.summary,
+        acceptanceCriteria: parsed.data.acceptanceCriteria,
+      };
+      if (prior) {
+        map.set(entry.id, prior);
+      }
+      prior = snapshot;
+    }
+    return map;
+  });
+
   return (
     <div
       class="agent-messages conversation-history"
@@ -256,6 +280,7 @@ export function AssistantThread(props: {
                         requirementCurrent={
                           props.model.latestRevision()?.id === entry().requirementRevisionId
                         }
+                        previousRequirement={previousRequirementByEntryID().get(entry().id)}
                         requirementApproved={Boolean(
                           props.model
                             .detail()

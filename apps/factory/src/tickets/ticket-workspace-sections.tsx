@@ -1,6 +1,7 @@
 import { type Accessor, For, Match, Show, Switch } from "solid-js";
 import type { TechnicalDesignRevision } from "../change/contracts";
 import { Icon } from "../icon";
+import { ChangeGuide } from "../review/change-guide";
 import { type ReviewActions, ReviewPanel } from "../review/panel";
 import { RequirementDocument } from "./requirement-document";
 import { TicketDependencies } from "./ticket-dependencies";
@@ -114,6 +115,10 @@ export function TicketReviewSection(props: {
           tabindex="-1"
         >
           <h2 class="sr-only">Implementation review</h2>
+          <ChangeGuide
+            delivery={props.workspace.delivery}
+            requirement={props.workspace.latestRequirement}
+          />
           <ReviewPanel
             projectID={props.workspace.projectID}
             feedbackID={props.workspace.feedbackID}

@@ -17,6 +17,7 @@ import {
   activityGroupSummary,
   activityStatus,
 } from "./conversation-activity";
+import { diffSpecProposals, type SpecProposalSnapshot } from "./conversation-proposal-diff";
 import { markdownHTML } from "./editor/client";
 import { Icon } from "./icon";
 import { interviewOptions, splitInlineCode } from "./interview-options";
@@ -564,6 +565,7 @@ export function ConversationEntryCard(props: {
   answerSummary: string | undefined;
   requirementApproved: boolean;
   requirementCurrent: boolean;
+  previousRequirement?: SpecProposalSnapshot | undefined;
   canAnswer: boolean;
   pending: boolean;
   initialAnswer: InterviewAnswer | undefined;
@@ -666,6 +668,15 @@ export function ConversationEntryCard(props: {
     const remainingCriteria = preview
       ? Math.max(0, preview.checklistItems.length - visibleCriteria.length)
       : 0;
+    const [showDiff, setShowDiff] = createSignal(true);
+    const proposalDiff = createMemo(() => {
+      if (!preview || isEpic) return undefined;
+      return diffSpecProposals(props.previousRequirement, {
+        title: preview.title,
+        summary: preview.summary,
+        acceptanceCriteria: preview.checklistItems,
+      });
+    });
 
     return (
       <article
@@ -688,6 +699,26 @@ export function ConversationEntryCard(props: {
               <Icon name={isEpic ? "epic" : "ticket"} />
               <span>{preview?.badge ?? (isEpic ? "Epic Proposal" : "Spec Proposal")}</span>
             </span>
+            <Show when={proposalDiff()?.hasDiff}>
+              {(hasDiff) => (
+                <Show when={hasDiff()}>
+                  <button
+                    type="button"
+                    class="spec-proposal-diff-toggle"
+                    aria-pressed={showDiff() ? "true" : "false"}
+                    onClick={() => setShowDiff((open) => !open)}
+                  >
+                    {showDiff() ? "Diff" : "View diff"}
+                    <Show when={(proposalDiff()?.addedCount ?? 0) > 0}>
+                      <span class="is-added">+{proposalDiff()?.addedCount}</span>
+                    </Show>
+                    <Show when={(proposalDiff()?.removedCount ?? 0) > 0}>
+                      <span class="is-removed">-{proposalDiff()?.removedCount}</span>
+                    </Show>
+                  </button>
+                </Show>
+              )}
+            </Show>
             <Show when={preview?.memberCount}>
               {(count) => (
                 <span class="spec-proposal-count">
@@ -705,32 +736,72 @@ export function ConversationEntryCard(props: {
             fallback={<div class="markdown-body" innerHTML={markdownHTML(entry.body)} />}
           >
             {(card) => (
-              <>
-                <Show when={card().summary}>
-                  {(summary) => <p class="spec-proposal-summary">{summary()}</p>}
-                </Show>
+              <Show
+                when={proposalDiff()?.hasDiff && showDiff()}
+                fallback={
+                  <>
+                    <Show when={card().summary}>
+                      {(summary) => <p class="spec-proposal-summary">{summary()}</p>}
+                    </Show>
 
-                <Show when={visibleCriteria.length > 0}>
-                  <div class="spec-proposal-checklist-block">
-                    <span class="spec-proposal-checklist-label">{card().checklistLabel}</span>
-                    <ul class="spec-proposal-checklist">
-                      <For each={visibleCriteria}>
-                        {(criterion) => (
-                          <li class="spec-proposal-checklist-item">
-                            <span class="spec-proposal-checkbox" aria-hidden="true" />
+                    <Show when={visibleCriteria.length > 0}>
+                      <div class="spec-proposal-checklist-block">
+                        <span class="spec-proposal-checklist-label">{card().checklistLabel}</span>
+                        <ul class="spec-proposal-checklist">
+                          <For each={visibleCriteria}>
+                            {(criterion) => (
+                              <li class="spec-proposal-checklist-item">
+                                <span class="spec-proposal-checkbox" aria-hidden="true" />
+                                <span>
+                                  <InlineCodeText text={criterion} />
+                                </span>
+                              </li>
+                            )}
+                          </For>
+                          <Show when={remainingCriteria > 0}>
+                            <li class="spec-proposal-more">+{remainingCriteria} more</li>
+                          </Show>
+                        </ul>
+                      </div>
+                    </Show>
+                  </>
+                }
+              >
+                <section class="spec-proposal-diff" aria-label="Specification changes">
+                  <Show when={proposalDiff()?.titleChange}>
+                    {(change) => (
+                      <div class="spec-diff-block">
+                        <p class="spec-diff-line is-removed">− {change().before}</p>
+                        <p class="spec-diff-line is-added">+ {change().after}</p>
+                      </div>
+                    )}
+                  </Show>
+                  <Show when={proposalDiff()?.summaryChange}>
+                    {(change) => (
+                      <div class="spec-diff-block">
+                        <p class="spec-diff-line is-removed">− {change().before}</p>
+                        <p class="spec-diff-line is-added">+ {change().after}</p>
+                      </div>
+                    )}
+                  </Show>
+                  <Show when={(proposalDiff()?.criteria.length ?? 0) > 0}>
+                    <ul class="spec-diff-criteria">
+                      <For each={proposalDiff()?.criteria ?? []}>
+                        {(line) => (
+                          <li class={`spec-diff-line is-${line.kind}`}>
+                            <span class="spec-diff-sign" aria-hidden="true">
+                              {line.kind === "added" ? "+" : line.kind === "removed" ? "−" : "·"}
+                            </span>
                             <span>
-                              <InlineCodeText text={criterion} />
+                              <InlineCodeText text={line.text} />
                             </span>
                           </li>
                         )}
                       </For>
-                      <Show when={remainingCriteria > 0}>
-                        <li class="spec-proposal-more">+{remainingCriteria} more</li>
-                      </Show>
                     </ul>
-                  </div>
-                </Show>
-              </>
+                  </Show>
+                </section>
+              </Show>
             )}
           </Show>
 

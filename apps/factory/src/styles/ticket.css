@@ -105,6 +105,11 @@
   user-select: none;
 }
 
+.workspace-window-ticket .ticket-eyebrow-left > .ticket-meta-ref,
+.workspace-window-ticket .ticket-eyebrow-left > .ticket-eyebrow-sep {
+  display: none;
+}
+
 .ticket-eyebrow-status {
   color: var(--color-ink-muted);
   font-size: var(--text-xs);

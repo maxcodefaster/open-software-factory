@@ -813,6 +813,10 @@
   color: var(--color-warning);
 }
 
+.chat-thread-group-label.is-ready {
+  color: var(--color-success);
+}
+
 .chat-thread-item-wrap {
   display: flex;
   align-items: center;
@@ -874,9 +878,94 @@
   background: var(--color-warning);
 }
 
+.chat-thread-dot.is-ready {
+  background: var(--color-success);
+}
+
 .chat-thread-dot.is-running {
   background: var(--color-river-deep);
   box-shadow: 0 0 0 3px var(--color-river-soft);
+}
+
+.orchestrator-all-caught-up {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-success) 14%, transparent);
+  color: var(--color-success);
+  font: var(--weight-semibold) var(--text-xs) / 1.3 var(--font-interface);
+}
+
+.orchestrator-all-caught-up svg {
+  width: 12px;
+  height: 12px;
+}
+
+.chat-queued-strip {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 1px solid var(--line-accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--material-accent) 65%, var(--material-card));
+}
+
+.chat-queued-badge {
+  color: var(--color-river-deep);
+  font: var(--weight-semibold) 10.5px / 1.2 var(--font-technical);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chat-queued-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-queued-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-ink);
+}
+
+.chat-queued-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-queued-remove {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+.chat-queued-remove:hover {
+  background: var(--material-chrome-hover);
+  color: var(--color-ink);
+}
+
+.chat-queued-remove svg {
+  width: 12px;
+  height: 12px;
 }
 
 .chat-thread-meta {

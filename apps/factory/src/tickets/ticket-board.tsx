@@ -44,6 +44,8 @@ export function TicketBoardContents(props: {
   const [editingTitle, setEditingTitle] = createSignal(false);
   const [titleDraft, setTitleDraft] = createSignal("");
   const [creatingEpic, setCreatingEpic] = createSignal(false);
+  const [draggingTicketID, setDraggingTicketID] = createSignal<string | undefined>(undefined);
+  const [hoveredLane, setHoveredLane] = createSignal<BoardStage | undefined>(undefined);
   const selected = () => props.epics.find((epic) => epic.id === props.epicID);
   const family = () => epicFamilyIds(props.epics, props.epicID);
   const members = () =>
@@ -136,6 +138,56 @@ export function TicketBoardContents(props: {
       }
     },
   );
+  // Linear keyboard triage: J/K step cleanly across visible board cards, Enter opens the focused card.
+  createEffect(
+    () => props.historyOpen,
+    (historyOpen) => {
+      if (historyOpen || typeof window === "undefined") return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key !== "j" && event.key !== "k" && event.key !== "Escape") return;
+        if (!board?.isConnected || board.offsetParent === null) return;
+        if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return;
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        const cards = [
+          ...board.querySelectorAll<HTMLButtonElement>(".ticket-card-body:not(:disabled)"),
+        ];
+        if (cards.length === 0) return;
+        const active = document.activeElement as HTMLButtonElement | null;
+        const index = active ? cards.indexOf(active) : -1;
+        if (event.key === "Escape") {
+          if (index >= 0) {
+            event.preventDefault();
+            active?.blur();
+          }
+          return;
+        }
+        event.preventDefault();
+        const nextIndex =
+          event.key === "j"
+            ? index < 0
+              ? 0
+              : (index + 1) % cards.length
+            : index < 0
+              ? cards.length - 1
+              : (index - 1 + cards.length) % cards.length;
+        const nextCard = cards[nextIndex];
+        nextCard?.focus({ preventScroll: false });
+        nextCard?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+    },
+  );
   const Card = (input: { ticket: Ticket; showStatus?: boolean }) => {
     const attentionItem = () => needsYouByTicketID().get(input.ticket.id);
     const openCard = () => {
@@ -145,9 +197,18 @@ export function TicketBoardContents(props: {
     return (
       <article
         class={props.selectedTicketID === input.ticket.id ? "ticket-card selected" : "ticket-card"}
+        data-ticket-id={input.ticket.id}
         data-needs-you={attentionItem() ? "true" : undefined}
+        data-dragging={draggingTicketID() === input.ticket.id ? "true" : undefined}
         draggable={props.onCardDragStart ? "true" : "false"}
-        onDragStart={(event) => props.onCardDragStart?.(event, input.ticket)}
+        onDragStart={(event) => {
+          setDraggingTicketID(input.ticket.id);
+          props.onCardDragStart?.(event, input.ticket);
+        }}
+        onDragEnd={() => {
+          setDraggingTicketID(undefined);
+          setHoveredLane(undefined);
+        }}
         onContextMenu={(event) => props.onCardContextMenu?.(event, input.ticket)}
       >
         <button type="button" class="ticket-card-body" disabled={props.pending} onClick={openCard}>
@@ -257,6 +318,7 @@ export function TicketBoardContents(props: {
         <div
           ref={board}
           class="board board-enter"
+          data-drag-active={draggingTicketID() ? "true" : undefined}
           // An empty board still scrolls sideways on a phone, so keyboard users must reach it.
           {...(props.tickets.length || props.epics.length
             ? {}
@@ -280,6 +342,28 @@ export function TicketBoardContents(props: {
                   class="lane"
                   aria-label={stage.id}
                   aria-describedby={`lane-count-${stage.id}`}
+                  data-drop-hover={
+                    draggingTicketID() && hoveredLane() === stage.id ? "true" : undefined
+                  }
+                  onDragEnter={() => {
+                    if (draggingTicketID()) setHoveredLane(stage.id);
+                  }}
+                  onDragOver={() => {
+                    if (draggingTicketID() && hoveredLane() !== stage.id) setHoveredLane(stage.id);
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      event.relatedTarget instanceof Node &&
+                      event.currentTarget.contains(event.relatedTarget)
+                    ) {
+                      return;
+                    }
+                    if (hoveredLane() === stage.id) setHoveredLane(undefined);
+                  }}
+                  onDrop={() => {
+                    setHoveredLane(undefined);
+                    setDraggingTicketID(undefined);
+                  }}
                 >
                   <header class="lane-heading">
                     <h2>{stage.label}</h2>

@@ -33,9 +33,11 @@ export function KeyboardShortcutsDialog(props: { open: () => boolean; onClose: (
       title: "Tickets & Writing",
       items: [
         { label: "New manual ticket (on Home)", keys: ["N"] },
+        { label: "Move across Board cards", keys: ["J", "K"] },
+        { label: "Open focused Board card", keys: ["Enter"] },
         { label: "Open space beside current view", keys: ["⌥", "Click"] },
         { label: "Insert block or /voice dictation", keys: ["/"] },
-        { label: "Send message in composer", keys: ["Enter"] },
+        { label: "Send or queue message in composer", keys: ["Enter"] },
         { label: "New line in composer", keys: ["Shift", "Enter"] },
       ],
     },

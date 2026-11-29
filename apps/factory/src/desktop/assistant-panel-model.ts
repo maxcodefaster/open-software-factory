@@ -228,5 +228,6 @@ export interface AssistantPanelModel {
   selectedTicketID: SourceAccessor<string | undefined>;
   interviewOwnsComposer: () => boolean;
   sendConversationMessage: (event: SubmitEvent) => Promise<void>;
+  sendProjectMessage?: ((text: string) => Promise<void>) | undefined;
   conversationPlaceholder: () => AssistantConversationPlaceholder;
 }

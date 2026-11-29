@@ -368,11 +368,22 @@ test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimi
   await page.keyboard.press("Escape");
   await expect(tooltip).toHaveCount(0);
 
-  // 2. Keyboard shortcuts dialog (?) and G -> W / G -> H chords
+  // 2. Keyboard shortcuts dialog (?) includes Board J/K triage and G -> W / G -> H chords
   await page.keyboard.press("?");
-  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(shortcutsDialog).toBeVisible();
+  await expect(shortcutsDialog).toContainText("Move across Board cards");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
+  await expect(shortcutsDialog).toHaveCount(0);
+
+  // 2b. Board keyboard triage: J focuses the first Ticket card cleanly, Escape blurs
+  await page.keyboard.press("j");
+  const triageCard = page
+    .getByRole("region", { name: "Ticket board" })
+    .getByRole("button", { name: /Instant optimistic ticket paint/ });
+  await expect(triageCard).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(triageCard).not.toBeFocused();
 
   // G -> W navigates directly to Wiki
   await page.keyboard.press("g");
@@ -403,8 +414,9 @@ test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimi
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page.getByRole("region", { name: "Ticket board" })).toBeVisible();
 
-  // 5. Thread Switcher keyboard navigation & focus return to trigger on Escape
+  // 5. Contextual project-aware starters + Thread Switcher keyboard navigation & focus return
   await page.locator(".dock-orchestrator-button").click();
+  await expect(page.locator(".chat-starter-chips")).toContainText(/Refine TCK-/);
   await page.locator(".chat-header-switcher-trigger").click();
   await expect(page.locator(".chat-thread-switcher")).toBeVisible();
   await page.keyboard.press("ArrowDown");
@@ -439,6 +451,10 @@ test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimi
   releaseTicketRead?.();
   await expect(page.locator(".ticket-optimistic-shell")).toHaveCount(0);
   await expect(page.getByRole("article", { name: "Ticket document", exact: true })).toBeVisible();
+  // Consolidated single Ticket header: duplicate TCK-ref in inner eyebrow stays hidden inside WindowHeader
+  await expect(
+    page.locator(".workspace-window-ticket .ticket-eyebrow-left > .ticket-meta-ref"),
+  ).toBeHidden();
 
   expect(errors).toEqual([]);
 });
