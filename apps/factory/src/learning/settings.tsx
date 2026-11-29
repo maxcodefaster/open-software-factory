@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { LearningView } from "#conversation-domain/learning";
 import { APIRequestError } from "../api-client";
 import { plainErrorMessage } from "../command-error";
@@ -12,11 +12,42 @@ import {
 import { serverCall } from "../server-functions/result";
 import { LearningDashboard } from "./dashboard";
 
+type InsightsScope = "project" | "personal" | "system";
+
 export function LearningSettings(props: {
   projectID?: string | undefined;
+  project?: { id: string; name: string } | undefined;
+  systemManager?: boolean | undefined;
   onOpenTicket?: ((id: string, projectId: string) => void) | undefined;
 }) {
-  const [personal, setPersonal] = createSignal(false);
+  const effectiveProjectID = () => props.project?.id ?? props.projectID;
+  const scopes = createMemo(() => {
+    const items: Array<{ id: InsightsScope; label: string }> = [];
+    if (effectiveProjectID()) {
+      items.push({ id: "project", label: "Shared Project work" });
+      items.push({ id: "personal", label: "My private work" });
+    }
+    if (props.systemManager || !effectiveProjectID()) {
+      items.push({ id: "system", label: "Factory overview" });
+    }
+    return items;
+  });
+
+  const [selectedScope, setSelectedScope] = createSignal<InsightsScope>(
+    untrack(() => (effectiveProjectID() ? "project" : "system")),
+  );
+  createEffect(
+    () => scopes(),
+    (available) => {
+      if (!available.some((item) => item.id === untrack(selectedScope))) {
+        setSelectedScope(available[0]?.id ?? "system");
+      }
+    },
+  );
+
+  const personal = () => selectedScope() === "personal";
+  const activeProjectID = () => (selectedScope() === "system" ? undefined : effectiveProjectID());
+
   const [revision, setRevision] = createSignal(0);
   const [view, setView] = createSignal<LearningView>();
   const [busy, setBusy] = createSignal(false);
@@ -26,11 +57,11 @@ export function LearningSettings(props: {
   let retry: { key: string; commandId: string } | undefined;
   let focusAfterRead: string | undefined;
   let waitingRead: { version: number; resolve: () => void } | undefined;
-  const target = () => `${props.projectID ?? "factory"}:${personal()}`;
+  const target = () => `${activeProjectID() ?? "factory"}:${personal()}`;
   const read = createMemo(() => {
     const version = revision();
     const scope = target();
-    return serverCall(getLearning({ data: [props.projectID ?? null, personal()] })).then(
+    return serverCall(getLearning({ data: [activeProjectID() ?? null, personal()] })).then(
       (value) => ({ scope, version, value }),
       (cause: unknown) => ({
         scope,
@@ -38,7 +69,7 @@ export function LearningSettings(props: {
         error:
           cause instanceof APIRequestError
             ? plainErrorMessage(cause.message)
-            : "Monitoring could not be loaded. Check your connection and refresh.",
+            : "Insights could not be loaded. Check your connection and refresh.",
       }),
     );
   });
@@ -122,23 +153,28 @@ export function LearningSettings(props: {
   }
   return (
     <div class="work-settings">
-      <Show when={props.projectID}>
-        <fieldset class="work-scope" aria-label="Learning context">
-          <button
-            type="button"
-            aria-pressed={!personal() ? "true" : "false"}
-            onClick={() => setPersonal(false)}
-          >
-            Shared Project work
-          </button>
-          <button
-            type="button"
-            aria-pressed={personal() ? "true" : "false"}
-            onClick={() => setPersonal(true)}
-          >
-            My private work
-          </button>
-        </fieldset>
+      <Show when={scopes().length > 1}>
+        <div class="settings-scope-bar">
+          <p>
+            {personal()
+              ? "Private learning from your work. Nothing is promoted to the Project without your decision."
+              : selectedScope() === "system"
+                ? "Last 28 days of settled work across Factory."
+                : "Last 28 days of settled work and retained review evidence."}
+          </p>
+          <label class="settings-scope-picker">
+            Scope
+            <select
+              aria-label="Insights scope"
+              value={selectedScope()}
+              onChange={(event) => setSelectedScope(event.currentTarget.value as InsightsScope)}
+            >
+              <For each={scopes()} keyed={(item) => item.id}>
+                {(item) => <option value={item().id}>{item().label}</option>}
+              </For>
+            </select>
+          </label>
+        </div>
       </Show>
       <Show when={error()}>
         <p class="work-error" role="alert">
@@ -148,7 +184,7 @@ export function LearningSettings(props: {
             class="text-button"
             onClick={() => setRevision((value) => value + 1)}
           >
-            Refresh monitoring
+            Refresh observations
           </button>
         </p>
       </Show>
@@ -161,13 +197,8 @@ export function LearningSettings(props: {
         when={view()}
         fallback={
           <Show when={!error()}>
-            <div
-              class="work-loading"
-              role="status"
-              aria-label="Loading monitoring"
-              aria-busy="true"
-            >
-              Loading monitoring…
+            <div class="work-loading" role="status" aria-label="Loading insights" aria-busy="true">
+              Loading insights…
             </div>
           </Show>
         }
@@ -180,7 +211,7 @@ export function LearningSettings(props: {
             onRefresh={() => setRevision((value) => value + 1)}
             onOpenTicket={props.onOpenTicket}
             onToggle={() => {
-              const projectId = props.projectID;
+              const projectId = activeProjectID();
               if (!projectId) return;
               const value = current();
               void command(`policy:${target()}:${value.version}:${!value.enabled}`, (id) =>
@@ -201,7 +232,7 @@ export function LearningSettings(props: {
               );
             }}
             onAutomaticToggle={() => {
-              const projectId = props.projectID;
+              const projectId = activeProjectID();
               if (!projectId) return;
               const value = current();
               void command(
@@ -224,7 +255,7 @@ export function LearningSettings(props: {
               );
             }}
             onReviewNow={({ developerOnly, cases }) => {
-              const projectId = props.projectID;
+              const projectId = activeProjectID();
               if (!projectId) return;
               const scope = personal() ? "personal" : "project";
               void command(

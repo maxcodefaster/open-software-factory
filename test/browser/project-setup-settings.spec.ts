@@ -155,7 +155,7 @@ for (const device of [
       await page.clock.fastForward(2500);
       await expect(preparation.getByRole("img", { name: "running", exact: true })).toBeVisible();
       await expect(retry).toBeFocused();
-      await chooseSettingsPage(page, "Models", "Project · Invoice workspace");
+      await chooseSettingsPage(page, "Models", "AI & Tools");
       const readsBeforeLeaving = statusReads;
       await page.clock.fastForward(10_000);
       expect(statusReads).toBe(readsBeforeLeaving);

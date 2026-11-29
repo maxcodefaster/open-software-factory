@@ -1,16 +1,36 @@
+import c from "@shikijs/langs/c";
+import cpp from "@shikijs/langs/cpp";
+import csharp from "@shikijs/langs/csharp";
 import css from "@shikijs/langs/css";
+import diff from "@shikijs/langs/diff";
 import dockerfile from "@shikijs/langs/dockerfile";
+import dotenv from "@shikijs/langs/dotenv";
+import go from "@shikijs/langs/go";
+import graphql from "@shikijs/langs/graphql";
+import hcl from "@shikijs/langs/hcl";
 import html from "@shikijs/langs/html";
+import java from "@shikijs/langs/java";
 import javascript from "@shikijs/langs/javascript";
 import json from "@shikijs/langs/json";
 import jsonc from "@shikijs/langs/jsonc";
 import jsx from "@shikijs/langs/jsx";
+import less from "@shikijs/langs/less";
+import makefile from "@shikijs/langs/makefile";
 import markdown from "@shikijs/langs/markdown";
+import php from "@shikijs/langs/php";
+import prisma from "@shikijs/langs/prisma";
+import proto from "@shikijs/langs/proto";
 import python from "@shikijs/langs/python";
+import ruby from "@shikijs/langs/ruby";
+import rust from "@shikijs/langs/rust";
+import scss from "@shikijs/langs/scss";
 import shell from "@shikijs/langs/shellscript";
 import sql from "@shikijs/langs/sql";
+import svelte from "@shikijs/langs/svelte";
+import toml from "@shikijs/langs/toml";
 import tsx from "@shikijs/langs/tsx";
 import typescript from "@shikijs/langs/typescript";
+import xml from "@shikijs/langs/xml";
 import yaml from "@shikijs/langs/yaml";
 import { injectable } from "@theia/core/shared/inversify";
 import type { LanguageGrammarDefinitionContribution } from "@theia/monaco/lib/browser/textmate/textmate-contribution";
@@ -31,7 +51,54 @@ const codeConfiguration: monaco.languages.LanguageConfiguration = {
     { open: '"', close: '"', notIn: ["string"] },
     { open: "'", close: "'", notIn: ["string", "comment"] },
     { open: "`", close: "`", notIn: ["string", "comment"] },
+    { open: "/**", close: " */", notIn: ["string"] },
   ],
+  surroundingPairs: [
+    { open: "{", close: "}" },
+    { open: "[", close: "]" },
+    { open: "(", close: ")" },
+    { open: '"', close: '"' },
+    { open: "'", close: "'" },
+    { open: "`", close: "`" },
+    { open: "<", close: ">" },
+  ],
+  indentationRules: {
+    increaseIndentPattern: /^((?!\/\/).)*(\{[^}"'`]*|\([^)"'`]*|\[[^\]"'`]*)$/,
+    decreaseIndentPattern: /^\s*[}\])]/,
+  },
+  onEnterRules: [
+    {
+      beforeText: /^\s*\/\*\*(?!\/)([^*]|\*(?!\/))*$/,
+      afterText: /^\s*\*\/$/,
+      action: { indentAction: 2 as monaco.languages.IndentAction, appendText: " * " },
+    },
+    {
+      beforeText: /^\s*\/\*\*(?!\/)([^*]|\*(?!\/))*$/,
+      action: { indentAction: 0 as monaco.languages.IndentAction, appendText: " * " },
+    },
+    {
+      beforeText: /^(\t|[ ])*[ ]\*([ ]([^*]|\*(?!\/))*)?$/,
+      action: { indentAction: 0 as monaco.languages.IndentAction, appendText: "* " },
+    },
+  ],
+};
+
+const pythonConfiguration: monaco.languages.LanguageConfiguration = {
+  comments: { lineComment: "#" },
+  brackets: codeConfiguration.brackets,
+  autoClosingPairs: [
+    { open: "{", close: "}" },
+    { open: "[", close: "]" },
+    { open: "(", close: ")" },
+    { open: '"', close: '"', notIn: ["string"] },
+    { open: "'", close: "'", notIn: ["string", "comment"] },
+  ],
+  surroundingPairs: codeConfiguration.surroundingPairs,
+  indentationRules: {
+    increaseIndentPattern:
+      /^\s*(?:def|class|for|if|elif|else|while|try|with|finally|except|async|match|case)\b.*:\s*$/,
+    decreaseIndentPattern: /^\s*(?:elif|else|except|finally)\b.*:\s*$/,
+  },
 };
 
 const jsonConfiguration: monaco.languages.LanguageConfiguration = {
@@ -44,6 +111,50 @@ const jsonConfiguration: monaco.languages.LanguageConfiguration = {
     { open: "[", close: "]" },
     { open: '"', close: '"', notIn: ["string"] },
   ],
+  surroundingPairs: [
+    { open: "{", close: "}" },
+    { open: "[", close: "]" },
+    { open: '"', close: '"' },
+  ],
+  indentationRules: codeConfiguration.indentationRules,
+};
+
+const markupConfiguration: monaco.languages.LanguageConfiguration = {
+  comments: { blockComment: ["<!--", "-->"] },
+  brackets: [
+    ["<!--", "-->"],
+    ["<", ">"],
+    ["{", "}"],
+    ["(", ")"],
+  ],
+  autoClosingPairs: [
+    { open: "{", close: "}" },
+    { open: "[", close: "]" },
+    { open: "(", close: ")" },
+    { open: '"', close: '"' },
+    { open: "'", close: "'" },
+  ],
+  surroundingPairs: [
+    { open: '"', close: '"' },
+    { open: "'", close: "'" },
+    { open: "{", close: "}" },
+    { open: "[", close: "]" },
+    { open: "(", close: ")" },
+    { open: "<", close: ">" },
+  ],
+};
+
+const hashCommentConfiguration: monaco.languages.LanguageConfiguration = {
+  comments: { lineComment: "#" },
+  brackets: codeConfiguration.brackets,
+  autoClosingPairs: [
+    { open: "{", close: "}" },
+    { open: "[", close: "]" },
+    { open: "(", close: ")" },
+    { open: '"', close: '"', notIn: ["string"] },
+    { open: "'", close: "'", notIn: ["string", "comment"] },
+  ],
+  surroundingPairs: codeConfiguration.surroundingPairs,
 };
 
 export const factoryLanguages = [
@@ -52,10 +163,7 @@ export const factoryLanguages = [
     label: "Python",
     extensions: [".py", ".pyi"],
     grammars: python,
-    configuration: {
-      ...codeConfiguration,
-      comments: { lineComment: "#" },
-    },
+    configuration: pythonConfiguration,
   },
   {
     id: "typescript",
@@ -86,6 +194,20 @@ export const factoryLanguages = [
     configuration: codeConfiguration,
   },
   {
+    id: "go",
+    label: "Go",
+    extensions: [".go"],
+    grammars: go,
+    configuration: codeConfiguration,
+  },
+  {
+    id: "rust",
+    label: "Rust",
+    extensions: [".rs"],
+    grammars: rust,
+    configuration: codeConfiguration,
+  },
+  {
     id: "css",
     label: "CSS",
     extensions: [".css"],
@@ -96,11 +218,39 @@ export const factoryLanguages = [
     },
   },
   {
+    id: "scss",
+    label: "SCSS",
+    extensions: [".scss"],
+    grammars: scss,
+    configuration: codeConfiguration,
+  },
+  {
+    id: "less",
+    label: "Less",
+    extensions: [".less"],
+    grammars: less,
+    configuration: codeConfiguration,
+  },
+  {
     id: "html",
     label: "HTML",
     extensions: [".html", ".htm"],
     grammars: html,
-    configuration: { comments: { blockComment: ["<!--", "-->"] as [string, string] } },
+    configuration: markupConfiguration,
+  },
+  {
+    id: "xml",
+    label: "XML",
+    extensions: [".xml", ".svg", ".plist", ".xsd"],
+    grammars: xml,
+    configuration: markupConfiguration,
+  },
+  {
+    id: "svelte",
+    label: "Svelte",
+    extensions: [".svelte"],
+    grammars: svelte,
+    configuration: markupConfiguration,
   },
   {
     id: "json",
@@ -120,16 +270,39 @@ export const factoryLanguages = [
   {
     id: "markdown",
     label: "Markdown",
-    extensions: [".md", ".markdown"],
+    extensions: [".md", ".markdown", ".mdx"],
     grammars: markdown,
-    configuration: {},
+    configuration: {
+      surroundingPairs: [
+        { open: "*", close: "*" },
+        { open: "_", close: "_" },
+        { open: "`", close: "`" },
+        { open: "[", close: "]" },
+        { open: "(", close: ")" },
+      ],
+    },
   },
   {
     id: "yaml",
     label: "YAML",
     extensions: [".yml", ".yaml"],
     grammars: yaml,
-    configuration: { comments: { lineComment: "#" } },
+    configuration: hashCommentConfiguration,
+  },
+  {
+    id: "toml",
+    label: "TOML",
+    extensions: [".toml"],
+    grammars: toml,
+    configuration: hashCommentConfiguration,
+  },
+  {
+    id: "dotenv",
+    label: "Environment",
+    extensions: [".env"],
+    filenames: [".env", ".env.local", ".env.example", ".env.development", ".env.production"],
+    grammars: dotenv,
+    configuration: hashCommentConfiguration,
   },
   {
     id: "sql",
@@ -142,11 +315,32 @@ export const factoryLanguages = [
     },
   },
   {
+    id: "graphql",
+    label: "GraphQL",
+    extensions: [".graphql", ".gql"],
+    grammars: graphql,
+    configuration: hashCommentConfiguration,
+  },
+  {
+    id: "prisma",
+    label: "Prisma",
+    extensions: [".prisma"],
+    grammars: prisma,
+    configuration: codeConfiguration,
+  },
+  {
+    id: "proto",
+    label: "Protocol Buffers",
+    extensions: [".proto"],
+    grammars: proto,
+    configuration: codeConfiguration,
+  },
+  {
     id: "shellscript",
     label: "Shell Script",
     extensions: [".sh", ".bash", ".zsh"],
     grammars: shell,
-    configuration: { comments: { lineComment: "#" } },
+    configuration: hashCommentConfiguration,
   },
   {
     id: "dockerfile",
@@ -154,7 +348,72 @@ export const factoryLanguages = [
     extensions: [".dockerfile"],
     filenames: ["Dockerfile", "Containerfile"],
     grammars: dockerfile,
-    configuration: { comments: { lineComment: "#" } },
+    configuration: hashCommentConfiguration,
+  },
+  {
+    id: "makefile",
+    label: "Makefile",
+    extensions: [".mk"],
+    filenames: ["Makefile", "GNUmakefile"],
+    grammars: makefile,
+    configuration: hashCommentConfiguration,
+  },
+  {
+    id: "hcl",
+    label: "HCL / Terraform",
+    extensions: [".hcl", ".tf", ".tfvars"],
+    grammars: hcl,
+    configuration: hashCommentConfiguration,
+  },
+  {
+    id: "diff",
+    label: "Diff",
+    extensions: [".diff", ".patch"],
+    grammars: diff,
+    configuration: {},
+  },
+  {
+    id: "java",
+    label: "Java",
+    extensions: [".java"],
+    grammars: java,
+    configuration: codeConfiguration,
+  },
+  {
+    id: "c",
+    label: "C",
+    extensions: [".c", ".h"],
+    grammars: c,
+    configuration: codeConfiguration,
+  },
+  {
+    id: "cpp",
+    label: "C++",
+    extensions: [".cc", ".cpp", ".cxx", ".hpp", ".hh"],
+    grammars: cpp,
+    configuration: codeConfiguration,
+  },
+  {
+    id: "csharp",
+    label: "C#",
+    extensions: [".cs"],
+    grammars: csharp,
+    configuration: codeConfiguration,
+  },
+  {
+    id: "ruby",
+    label: "Ruby",
+    extensions: [".rb", ".rake"],
+    filenames: ["Gemfile", "Rakefile"],
+    grammars: ruby,
+    configuration: hashCommentConfiguration,
+  },
+  {
+    id: "php",
+    label: "PHP",
+    extensions: [".php"],
+    grammars: php,
+    configuration: codeConfiguration,
   },
 ];
 

@@ -98,6 +98,8 @@ type SharedDocumentBase = {
   diskVersion: string;
   file: DiskFileRecord;
   missing: boolean;
+  /** True when reconciling against disk created or mutated the persisted state. */
+  changed: boolean;
 };
 
 export type SharedDocumentState =
@@ -169,7 +171,9 @@ export function reconcileDocumentWithDisk(
   const text = doc.getText("text");
   let phase: SharedDocumentState["phase"] = persisted?.syncState ?? "clean";
   let diskVersion = persisted?.diskVersion ?? current.file.version;
+  let changed = !persisted;
   if (current.file.version !== diskVersion) {
+    changed = true;
     if (text.toString() === current.content) {
       phase = "clean";
       diskVersion = current.file.version;
@@ -184,7 +188,7 @@ export function reconcileDocumentWithDisk(
       phase = "clean";
     }
   }
-  return { phase, doc, diskVersion, file: current.file, missing: current.missing };
+  return { phase, doc, diskVersion, file: current.file, missing: current.missing, changed };
 }
 
 export function applyClientDocumentUpdate(
@@ -194,8 +198,8 @@ export function applyClientDocumentUpdate(
   const before = state.doc.getText("text").toString();
   Y.applyUpdate(state.doc, Buffer.from(updateBase64, "base64"));
   if (state.doc.getText("text").toString() !== before && state.phase === "clean")
-    return { ...state, phase: "dirty" };
-  return state;
+    return { ...state, phase: "dirty", changed: true };
+  return { ...state, changed: true };
 }
 
 export function applyIndexedDocumentEdits(

@@ -110,7 +110,7 @@ export class FactorySourceClient implements SourceTransport {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
-      signal,
+      ...(signal ? { signal } : {}),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });

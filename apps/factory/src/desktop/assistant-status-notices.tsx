@@ -5,18 +5,6 @@ import type { AssistantPanelModel } from "./assistant-panel-model";
 export function AssistantStatusNotices(props: { model: AssistantPanelModel }) {
   return (
     <>
-      <Show when={props.model.preparingImplementation()}>
-        <div class="agent-status">
-          <span class="agent-state">Ready to build</span>
-          <button
-            type="button"
-            class="quiet-button"
-            onClick={() => props.model.setImplementationPreparation(undefined)}
-          >
-            Back to conversation
-          </button>
-        </div>
-      </Show>
       <Show when={props.model.conversationMode() === "build" && props.model.selectedChange()}>
         <div class="agent-status">
           <span class="agent-state">

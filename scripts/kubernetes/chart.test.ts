@@ -1093,6 +1093,7 @@ test("every workload container drops capabilities and uses the runtime seccomp p
     "portable-openbao",
     "portable-postgres",
     "portable-preflight",
+    "portable-voice",
     "portable-zero",
   ]);
   for (const workload of found) {

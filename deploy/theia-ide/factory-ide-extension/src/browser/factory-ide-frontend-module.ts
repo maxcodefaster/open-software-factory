@@ -6,6 +6,7 @@ import { StatusBar, StatusBarImpl } from "@theia/core/lib/browser/status-bar/sta
 import { WidgetFactory } from "@theia/core/lib/browser/widget-manager";
 import { ResourceResolver } from "@theia/core/lib/common/resource";
 import { ContainerModule } from "@theia/core/shared/inversify";
+import { FileSearchService } from "@theia/file-search/lib/common/file-search-service";
 import { FileServiceContribution } from "@theia/filesystem/lib/browser/file-service";
 import { LanguageGrammarDefinitionContribution } from "@theia/monaco/lib/browser/textmate/textmate-contribution";
 import { createFileNavigatorContainer } from "@theia/navigator/lib/browser/navigator-container";
@@ -32,7 +33,8 @@ import {
   FactoryTerminalWidget,
   factoryTerminalWidgetID,
 } from "./factory-terminal-widget";
-import { FactoryWorkspaceFileContribution, FactoryWorkspaceFiles } from "./factory-workspace-files";
+import { FactoryWorkspaceFileSearch } from "./factory-workspace-file-search";
+import { FactoryWorkspaceFiles, FactoryWorkspaceFileContribution } from "./factory-workspace-files";
 import { FactoryWorkspaceLabels } from "./factory-workspace-labels";
 import { FactoryWorkspaceNavigator } from "./factory-workspace-navigator";
 import { FactoryWorkspaceSearch } from "./factory-workspace-search";
@@ -81,6 +83,11 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bind(FactoryWorkspaceFiles)
     .toDynamicValue(
       (context) => new FactoryWorkspaceFiles(context.container.get(FactorySourceClient)),
+    )
+    .inSingletonScope();
+  rebind(FileSearchService)
+    .toDynamicValue(
+      (context) => new FactoryWorkspaceFileSearch(context.container.get(FactorySourceClient)),
     )
     .inSingletonScope();
   rebind(SearchInWorkspaceServer)

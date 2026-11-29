@@ -122,6 +122,10 @@ function Surface() {
     },
     modelRelayConfigured: () => true, chosenCodingReasoning: () => undefined,
     blockersFor: () => [], conversationPlaceholder: () => "Ask about this Ticket…",
+    nextInboxItem: () => undefined,
+    ticketArtifactMode: () => "document",
+    openTicketDocument: () => {},
+    collapseTicketChat: () => {},
   };
   return <main class="factory-desktop agent-is-open" data-background="river-landscape">
     <section class="workspace-window">
@@ -132,7 +136,7 @@ function Surface() {
       <p>{"Research sends: " + research() + " · Coding sends: " + coding() +
         " · New contexts: " + creates() + " · Stops: " + stops() + " · Reads: " + reads()}</p>
     </section>
-    <AssistantPanel model={model} />
+    <AssistantPanel model={model} surface="full" />
   </main>;
 }
 render(() => <Surface />, document.getElementById("root"));

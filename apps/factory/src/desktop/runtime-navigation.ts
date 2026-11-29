@@ -26,6 +26,8 @@ interface RuntimeNavigationDependencies {
   resetAgentView: () => void;
   setConversation: (value: ConversationView | undefined) => void;
   openWorkspaceTab: (tab: WorkspaceTab, publish?: boolean) => void;
+  upsertBackgroundTab: (tab: WorkspaceTab) => void;
+  onShowTicketIDE?: () => void;
   mutate: DesktopMutation;
   updateWorkspaceTab: (tab: WorkspaceTab, key?: string | undefined) => void;
   refreshServerState: () => Promise<void>;
@@ -43,7 +45,11 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
   const preparingPreviews = new Set<string>();
   async function startPersonalIDE() {
     const projectID = dependencies.selectedProjectID();
-    const tab = dependencies.activeWorkspaceTab();
+    const tab =
+      dependencies
+        .workspaceTabs()
+        .find((candidate) => candidate.id === `ide:personal:${projectID}`) ??
+      dependencies.activeWorkspaceTab();
     if (
       !projectID ||
       !dependencies.canDevelopProject() ||
@@ -64,32 +70,28 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
     });
   }
 
-  async function openIDETarget(target: RuntimeDockTarget) {
+  async function openIDETarget(target: RuntimeDockTarget, options?: { activate?: boolean }) {
     if (!dependencies.canDevelopProject()) return;
     const projectID = dependencies.selectedProjectID();
     if (!projectID) return;
+    const activate = options?.activate !== false;
     const tabID = `ide:${target.id}`;
     const change = target.changeId
       ? dependencies.changes().find((candidate) => candidate.id === target.changeId)
       : undefined;
-    if (change) dependencies.loadTicketContext(change.ticketId);
-    else {
-      dependencies.setSelectedTicketID(undefined);
-      dependencies.setDetail(undefined);
-      dependencies.resetAgentView();
-      dependencies.setConversation(undefined);
-    }
     const previous = dependencies.workspaceTabs().find((tab) => tab.id === tabID);
+    const workspaceID = previous?.workspaceID ?? target.workspaceId;
     const opening: WorkspaceTab = {
       id: tabID,
       view: "ide",
       label: `IDE · ${target.label}`,
-      ...(previous?.workspaceID ? { workspaceID: previous.workspaceID } : {}),
+      ...(workspaceID ? { workspaceID } : {}),
       ...(target.attemptId ? { attemptID: target.attemptId } : {}),
       ...(target.changeId ? { changeID: target.changeId } : {}),
       ...(change ? { ticketID: change.ticketId } : {}),
     };
-    dependencies.openWorkspaceTab(opening);
+    if (activate) dependencies.openWorkspaceTab(opening);
+    else dependencies.upsertBackgroundTab(opening);
     await dependencies.mutate(async () => {
       const source = await untilReachable(() =>
         serverCall(
@@ -135,15 +137,17 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
     const target = dependencies.ideTargets().find((candidate) => candidate.changeId === changeID);
     if (!navigation || !projectID || !changeID || !target || !dependencies.canDevelopProject())
       return;
-    await openIDETarget(target);
-    const tab = dependencies.activeWorkspaceTab();
-    if (
-      dependencies.selectedProjectID() !== projectID ||
-      tab?.changeID !== changeID ||
-      tab.view !== "ide" ||
-      !tab.workspaceID
-    )
-      return;
+    const inTicketDesktop = dependencies.activeWorkspaceTab()?.view === "ticket";
+    if (inTicketDesktop) {
+      dependencies.onShowTicketIDE?.();
+      await openIDETarget(target, { activate: false });
+    } else {
+      await openIDETarget(target);
+    }
+    const tab = dependencies
+      .workspaceTabs()
+      .find((candidate) => candidate.view === "ide" && candidate.changeID === changeID);
+    if (dependencies.selectedProjectID() !== projectID || !tab?.workspaceID) return;
     dependencies.setIDENavigation({
       id: crypto.randomUUID(),
       workspaceID: tab.workspaceID,
@@ -154,7 +158,8 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
     });
   }
 
-  async function openPreviewTarget(target: RuntimeDockTarget) {
+  async function openPreviewTarget(target: RuntimeDockTarget, options?: { activate?: boolean }) {
+    const activate = options?.activate !== false;
     const existing = dependencies
       .workspaceTabs()
       .find(
@@ -167,26 +172,27 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
                 tab.appChannel === target.appChannel,
             )),
       );
-    const sameAttempt = target.attemptId
-      ? existing?.attemptID === target.attemptId
-      : !existing?.attemptID;
-    if (
+    const readyOrPreparing =
       existing &&
       (preparingPreviews.has(existing.id) ||
-        (sameAttempt && (existing.attemptID || existing.appChannel)))
-    ) {
-      dependencies.activateWorkspaceTab(existing);
+        (target.attemptId
+          ? existing.attemptID === target.attemptId
+          : Boolean(existing.attemptID) || (!target.projectId && Boolean(existing.appChannel))));
+    if (existing && readyOrPreparing) {
+      if (activate) dependencies.activateWorkspaceTab(existing);
       return;
     }
     const projectID = dependencies.selectedProjectID();
     const tabID = `preview:${target.id}`;
-    dependencies.openWorkspaceTab({
+    const previewTab: WorkspaceTab = {
       id: tabID,
       view: "preview",
       label: `Preview · ${target.label}`,
       ...(target.attemptId ? { attemptID: target.attemptId } : {}),
       ...(target.appChannel ? { appChannel: target.appChannel } : {}),
-    });
+    };
+    if (activate) dependencies.openWorkspaceTab(previewTab);
+    else dependencies.upsertBackgroundTab(previewTab);
     if (target.attemptId) {
       return;
     }

@@ -19,12 +19,14 @@ export function SkillLibraryHeader(props: {
   managing: boolean;
   filters: SkillFilters;
   filtersOpen: boolean;
+  actionsOpen: boolean;
   filterID: string;
-  onActionMenuRef: (element: HTMLDetailsElement) => void;
-  onActionTriggerRef: (element: HTMLElement) => void;
+  onActionMenuRef: (element: HTMLDivElement) => void;
+  onActionTriggerRef: (element: HTMLButtonElement) => void;
   onNewButtonRef: (element: HTMLButtonElement) => void;
   onFilterRootRef: (element: HTMLDivElement) => void;
   onFilterButtonRef: (element: HTMLButtonElement) => void;
+  onToggleActions: () => void;
   onCloseActions: () => void;
   onOpenImport: () => void;
   onEnterManage: () => void;
@@ -47,47 +49,65 @@ export function SkillLibraryHeader(props: {
         </Show>
       </div>
       <WorkspaceActionBar label="Skills library actions" leading={props.navigation}>
-        <details
-          class="skill-action-menu"
-          ref={props.onActionMenuRef}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              props.onCloseActions();
-              event.currentTarget.querySelector("summary")?.focus();
-            }
-          }}
-        >
-          <summary
+        <div class="skill-action-menu" ref={props.onActionMenuRef}>
+          <button
+            type="button"
             class="workspace-action workspace-menu-trigger"
             aria-label="Library actions"
+            aria-haspopup="menu"
+            aria-expanded={props.actionsOpen ? "true" : "false"}
             ref={props.onActionTriggerRef}
+            onClick={props.onToggleActions}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && props.actionsOpen) {
+                event.preventDefault();
+                event.stopPropagation();
+                props.onCloseActions();
+              }
+            }}
           >
             <Icon name="more" />
-          </summary>
-          <div class="skill-action-options">
-            <button
-              type="button"
-              class="quiet-button"
-              disabled={props.busy || props.hasDraft || !props.browsing}
-              title={props.hasDraft ? "Finish or discard your draft before importing" : undefined}
-              onClick={props.onOpenImport}
+          </button>
+          <Show when={props.actionsOpen}>
+            <div
+              class="skill-action-options"
+              role="menu"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  props.onCloseActions();
+                  event.currentTarget
+                    .closest(".skill-action-menu")
+                    ?.querySelector<HTMLButtonElement>("button")
+                    ?.focus();
+                }
+              }}
             >
-              Import
-            </button>
-            <Show when={props.canManage}>
               <button
                 type="button"
+                role="menuitem"
                 class="quiet-button"
-                disabled={!props.browsing}
-                onClick={props.onEnterManage}
+                disabled={props.busy || props.hasDraft || !props.browsing}
+                title={props.hasDraft ? "Finish or discard your draft before importing" : undefined}
+                onClick={props.onOpenImport}
               >
-                Manage
+                Import
               </button>
-            </Show>
-          </div>
-        </details>
+              <Show when={props.canManage}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="quiet-button"
+                  disabled={!props.browsing}
+                  onClick={props.onEnterManage}
+                >
+                  Manage
+                </button>
+              </Show>
+            </div>
+          </Show>
+        </div>
         <button
           ref={props.onNewButtonRef}
           type="button"

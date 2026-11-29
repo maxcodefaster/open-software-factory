@@ -334,7 +334,6 @@ export function createTicketCommands(dependencies: TicketCommandsDependencies) {
       reasoning,
       failure: undefined,
     });
-    dependencies.setAgentOpen(true);
   }
 
   async function implementTicket(revisionID: string, codingReasoning?: CodingReasoning) {

@@ -32,6 +32,7 @@ export class RuntimeChannelState {
   readonly #activity = new Map<string, AttemptActivity>();
   readonly idleClaims = new Set<string>();
   readonly #appRunning: Array<(attemptID: string, app: string) => void> = [];
+  readonly #updateWaiters = new Map<string, Set<() => void>>();
   readonly #now: () => number;
 
   constructor(
@@ -40,6 +41,42 @@ export class RuntimeChannelState {
   ) {
     this.#onStatus = onStatus;
     this.#now = now;
+  }
+
+  #notifyWaiters(attemptID: string) {
+    const waiters = this.#updateWaiters.get(attemptID);
+    if (!waiters) return;
+    this.#updateWaiters.delete(attemptID);
+    for (const wake of waiters) wake();
+  }
+
+  /** Resolves on the next lifecycle/readiness update for this Attempt, timeout, or abort. */
+  waitForUpdate(attemptID: string, timeoutMS: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", done);
+        const set = this.#updateWaiters.get(attemptID);
+        if (set) {
+          set.delete(done);
+          if (set.size === 0) this.#updateWaiters.delete(attemptID);
+        }
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMS);
+      timer.unref?.();
+      signal?.addEventListener("abort", done, { once: true });
+      let set = this.#updateWaiters.get(attemptID);
+      if (!set) {
+        set = new Set();
+        this.#updateWaiters.set(attemptID, set);
+      }
+      set.add(done);
+    });
   }
 
   onAppRunning(listener: (attemptID: string, app: string) => void) {
@@ -66,6 +103,7 @@ export class RuntimeChannelState {
       if (this.statusObservations.get(key) !== observation) return;
       if (observation.timer) clearTimeout(observation.timer);
       this.statusObservations.delete(key);
+      this.#notifyWaiters(attemptID);
     };
     const relevant = () => {
       if (
@@ -338,6 +376,7 @@ export class RuntimeChannelState {
       } else if (this.sourceParents.has(socket)) {
         this.observeStatus(socket, "source-ready");
       }
+      this.#notifyWaiters(socket.data.attemptID);
       return true;
     }
     return false;

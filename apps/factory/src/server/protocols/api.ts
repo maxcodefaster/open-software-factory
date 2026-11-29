@@ -27,7 +27,9 @@ type ApiServices = Pick<
   | "runtimeReady"
   | "sourceProtocol"
   | "wikiSourceUpdates"
->;
+> & {
+  voiceRoutes?: FactoryApplication["voiceRoutes"];
+};
 export function createApiProtocol(services: ApiServices) {
   const {
     accessController,
@@ -47,6 +49,7 @@ export function createApiProtocol(services: ApiServices) {
     runtimeHub,
     runtimeReady,
     sourceProtocol,
+    voiceRoutes,
     wikiSourceUpdates,
   } = services;
   return async (request: Request): Promise<Response> => {
@@ -110,6 +113,8 @@ export function createApiProtocol(services: ApiServices) {
         if (mcpResponse) return mcpResponse;
         const sourceResponse = await sourceProtocol(request, session.user.id);
         if (sourceResponse) return sourceResponse;
+        const voiceResponse = await voiceRoutes?.(request, session.user.id);
+        if (voiceResponse) return voiceResponse;
       }
       if (url.pathname === "/api/developer-ide/access" && request.method === "GET") {
         const session = await requireSession(request);

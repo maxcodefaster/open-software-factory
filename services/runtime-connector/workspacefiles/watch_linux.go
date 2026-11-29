@@ -147,6 +147,21 @@ func (watch *sourceWatch) run(ctx context.Context) {
 	defer watch.source.watchers.Done()
 	defer close(watch.changes)
 	defer unix.Close(watch.fd)
+	var wakePipe [2]int
+	hasWakePipe := unix.Pipe2(wakePipe[:], unix.O_CLOEXEC|unix.O_NONBLOCK) == nil
+	stopWake := make(chan struct{})
+	if hasWakePipe {
+		defer unix.Close(wakePipe[0])
+		go func() {
+			defer unix.Close(wakePipe[1])
+			select {
+			case <-ctx.Done():
+			case <-watch.source.closed:
+			case <-stopWake:
+			}
+		}()
+		defer close(stopWake)
+	}
 	buffer := make([]byte, 64<<10)
 	for {
 		select {
@@ -156,7 +171,19 @@ func (watch *sourceWatch) run(ctx context.Context) {
 			return
 		default:
 		}
-		_, err := unix.Poll([]unix.PollFd{{Fd: int32(watch.fd), Events: unix.POLLIN}}, 100)
+		var err error
+		if hasWakePipe {
+			fds := []unix.PollFd{
+				{Fd: int32(watch.fd), Events: unix.POLLIN},
+				{Fd: int32(wakePipe[0]), Events: unix.POLLIN},
+			}
+			_, err = unix.Poll(fds, -1)
+			if err == nil && fds[1].Revents&(unix.POLLIN|unix.POLLHUP|unix.POLLERR) != 0 {
+				return
+			}
+		} else {
+			_, err = unix.Poll([]unix.PollFd{{Fd: int32(watch.fd), Events: unix.POLLIN}}, 100)
+		}
 		if err != nil {
 			if errors.Is(err, unix.EINTR) {
 				continue

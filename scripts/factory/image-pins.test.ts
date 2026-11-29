@@ -12,6 +12,7 @@ test("one nonsecret service image owner supplies development, Helm and offline r
     "openbao",
     "postgres",
     "rclone",
+    "voice",
     "zero",
   ]);
   for (const image of Object.values(imagePins))
@@ -54,6 +55,7 @@ test("real Compose configuration consumes the service pins without daemon access
         FACTORY_POSTGRES_IMAGE: imagePins.postgres,
         FACTORY_FORGEJO_IMAGE: imagePins.forgejo,
         FACTORY_ZERO_IMAGE: imagePins.zero,
+        FACTORY_VOICE_IMAGE: imagePins.voice,
       },
       stdout: "pipe",
       stderr: "pipe",

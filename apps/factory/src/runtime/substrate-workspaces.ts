@@ -2,7 +2,10 @@ import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql as query } from "drizzle-orm";
 import { type createDatabase, type DatabaseTransaction, drizzleTransaction } from "#db/client";
 import { project as projectModel, runtimeAttempt, substrateProvision } from "#db/schema";
-import { createSubstrateControl, type SubstrateCall } from "#runtime-kubernetes/substrate-control";
+import {
+  createPersistentSubstrateControl,
+  type SubstrateCall,
+} from "#runtime-kubernetes/substrate-control";
 import { createCodingRuntimeShutdown } from "../agent/runtime-api";
 import { CommandError } from "../command-error";
 import type { SourceStartupConfiguration, SubstrateSourceHandoff } from "../workspace/source-api";
@@ -64,8 +67,8 @@ export function createSubstrateWorkspaces(
   const desiredConfiguration = config;
   if (config.deployment === "owned-test" && !/^owned_[a-f0-9]{32}$/.test(config.database))
     throw new Error("Owned native proof requires its explicitly owned database");
-  const editor = editorCall ?? createSubstrateControl(config.connection);
-  const owner = provisionerCall ?? createSubstrateControl(config.provisioner);
+  const editor = editorCall ?? createPersistentSubstrateControl(config.connection);
+  const owner = provisionerCall ?? createPersistentSubstrateControl(config.provisioner);
 
   async function saved(
     workspaceID: string,

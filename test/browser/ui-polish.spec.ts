@@ -34,33 +34,22 @@ const settingsGroups = [
   {
     scope: "project",
     heading: "Project · UI polish",
-    labels: [
-      "Models",
-      "Environments",
-      "Inputs",
-      "Releases",
-      "Monitoring",
-      "Usage & limits",
-      "People & access",
-    ],
+    labels: ["Environments", "Inputs & delivery", "Releases", "Members", "Setup"],
   },
-  { scope: "libraries", heading: "Libraries", labels: ["Skills", "MCP connections"] },
   {
-    scope: "personal",
-    heading: "Personal",
-    labels: ["Model overrides", "Login & security"],
+    scope: "ai-tools",
+    heading: "AI & Tools",
+    labels: ["Models", "Skills", "MCP connections", "Insights", "Usage & limits"],
+  },
+  {
+    scope: "account",
+    heading: "Account",
+    labels: ["Login & security"],
   },
   {
     scope: "system",
-    heading: "Factory administration",
-    labels: [
-      "Models",
-      "Monitoring",
-      "Usage & limits",
-      "Repository mirrors",
-      "People & access",
-      "Company sign-in",
-    ],
+    heading: "Administration",
+    labels: ["Accounts", "Company sign-in", "Repository mirrors"],
   },
 ];
 let projectID = "";
@@ -195,7 +184,7 @@ test("visual sweep keeps Project membership separate from Factory account action
   page,
 }) => {
   const navigation = await openSettings(page);
-  await navigation.getByRole("button", { name: "People & access", exact: true }).first().click();
+  await navigation.getByRole("button", { name: "Members", exact: true }).click();
   await expect(page.getByRole("region", { name: "Project membership" })).toBeVisible();
   await expect
     .soft(page.getByRole("region", { name: "Managed accounts" }))
@@ -203,7 +192,7 @@ test("visual sweep keeps Project membership separate from Factory account action
   await page.screenshot({ path: `${evidence}/sweep-project-access.png` });
   await navigation
     .locator('section[data-settings-scope="system"]')
-    .getByRole("button", { name: "People & access", exact: true })
+    .getByRole("button", { name: "Accounts", exact: true })
     .click();
   const accounts = page.getByRole("region", { name: "Managed accounts" });
   await expect(accounts).toBeVisible();

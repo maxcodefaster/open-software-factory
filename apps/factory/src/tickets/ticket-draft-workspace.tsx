@@ -169,14 +169,15 @@ export function TicketDraftWorkspace(props: {
                 {
                   id: "idea",
                   label: "Create as idea",
-                  primary: draft().stage === "inbox",
+                  title: "Save to Ideas for later triage.",
                   disabled: props.pending || !draft().title.trim(),
                   run: () => void create("inbox"),
                 },
                 {
                   id: "requirements",
                   label: "Write requirements",
-                  primary: draft().stage !== "inbox",
+                  title: "Create this Ticket directly in Requirements.",
+                  primary: true,
                   disabled: props.pending || !draft().title.trim(),
                   run: () => void create("ready"),
                 },

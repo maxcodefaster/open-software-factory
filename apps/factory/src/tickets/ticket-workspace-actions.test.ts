@@ -147,23 +147,31 @@ describe("selectPrimaryHeaderActionId", () => {
     ).toBe("follow-up");
   });
 
-  test("promotes Continue technical planning over disabled Implement when technical planning is pending", () => {
+  test("keeps Implement primary when technical planning is pending while retaining Continue technical planning fallback", () => {
     expect(
       selectPrimaryHeaderActionId([{ id: "interview" }, { id: "implement" }], {
         ticketState: "ready",
         continueTechnical: true,
         technicalPlanningPending: true,
       }),
-    ).toBe("interview");
+    ).toBe("implement");
 
-    // Contributors without continueTechnical do not get a disabled primary Implement either.
     expect(
       selectPrimaryHeaderActionId([{ id: "interview" }, { id: "implement" }], {
         ticketState: "ready",
         continueTechnical: false,
         technicalPlanningPending: true,
       }),
-    ).toBeUndefined();
+    ).toBe("implement");
+
+    // When Implement is absent (for example coding options open), Continue technical planning can lead.
+    expect(
+      selectPrimaryHeaderActionId([{ id: "interview" }], {
+        ticketState: "ready",
+        continueTechnical: true,
+        technicalPlanningPending: true,
+      }),
+    ).toBe("interview");
   });
 
   test("promotes Ask AI to clarify on inbox and backlog Ideas, and Open Epic on converted tickets", () => {
@@ -295,6 +303,75 @@ describe("createTicketWorkspaceActions", () => {
 
       const primaries = controller.headerActions().filter((action) => action.primary);
       expect(primaries.map((action) => action.id)).toEqual(["resume-coding"]);
+      dispose();
+    });
+  });
+
+  test("keeps Implement enabled and primary when technicalPlanningPending is true, while preserving dirty-draft and active-planning guards", () => {
+    createRoot((dispose) => {
+      const baseProps = makeWorkspaceProps();
+      const nonBlocking = createTicketWorkspaceActions({
+        props: makeWorkspaceProps({
+          current: { ...baseProps.current, technicalPlanningPending: true },
+        }),
+        proposal: () => undefined,
+        currentDocument: () => undefined,
+        hasChanges: () => false,
+        saving: () => false,
+        technical: () => undefined,
+        technicalDirty: () => false,
+        openReviewThreads: () => undefined,
+        reviewActions: () => undefined,
+        onConfirmProposal: async () => {},
+      });
+
+      const actions = nonBlocking.headerActions();
+      const implement = actions.find((action) => action.id === "implement");
+      const continueTechnical = actions.find((action) => action.id === "interview");
+      expect(implement?.primary).toBe(true);
+      expect(implement?.disabled).toBe(false);
+      expect(continueTechnical?.label).toBe("Continue technical planning");
+      expect(continueTechnical?.primary).toBeUndefined();
+      expect(continueTechnical?.disabled).toBe(false);
+
+      const dirtyDraft = createTicketWorkspaceActions({
+        props: makeWorkspaceProps({
+          current: { ...baseProps.current, technicalPlanningPending: true },
+        }),
+        proposal: () => undefined,
+        currentDocument: () => undefined,
+        hasChanges: () => false,
+        saving: () => false,
+        technical: () => undefined,
+        technicalDirty: () => true,
+        openReviewThreads: () => undefined,
+        reviewActions: () => undefined,
+        onConfirmProposal: async () => {},
+      });
+
+      expect(dirtyDraft.implementationDisabled()).toBe(true);
+      expect(dirtyDraft.visibleDisabledReason()).toBe(
+        "Save or discard your technical design edits.",
+      );
+
+      const activePlanning = createTicketWorkspaceActions({
+        props: makeWorkspaceProps({
+          current: { ...baseProps.current, technicalPlanningPending: true },
+          planningBusy: true,
+        }),
+        proposal: () => undefined,
+        currentDocument: () => undefined,
+        hasChanges: () => false,
+        saving: () => false,
+        technical: () => undefined,
+        technicalDirty: () => false,
+        openReviewThreads: () => undefined,
+        reviewActions: () => undefined,
+        onConfirmProposal: async () => {},
+      });
+
+      expect(activePlanning.implementationDisabled()).toBe(true);
+      expect(activePlanning.visibleDisabledReason()).toBe("Wait for Planning to finish.");
       dispose();
     });
   });

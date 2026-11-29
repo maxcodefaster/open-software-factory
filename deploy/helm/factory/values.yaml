@@ -34,8 +34,8 @@ objectStorage:
 
 postgres:
   resources:
-    requests: {cpu: 100m, memory: 128Mi}
-    limits: {cpu: "1", memory: 512Mi}
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
 
 forgejo:
   resources:
@@ -150,3 +150,26 @@ substrate:
   # Separately rotated, short-lived native global-owner credential (key: token).
   # Actor calls use the application's projected editor token, never this one.
   provisionerTokenSecret: ""
+
+# Built-in cluster-local Speech-to-Text service (OpenAI-compatible /v1/audio/transcriptions)
+# for zero-setup voice dictation in the Genie Bar, Chat, and Review composers.
+# Uses the digest-pinned multi-arch (arm64 + amd64) speaches CPU image from image-pins.json
+# running NVIDIA Parakeet TDT 0.6B v3 INT8 ONNX (~650Mi RAM, 20-50x real-time, 25 languages).
+voice:
+  enabled: true
+  # Optional digest-pinned image override; empty uses the chart's pinned image-pins.json entry.
+  image: ""
+  replicas: 1
+  port: 8000
+  model: "istupakov/parakeet-tdt-0.6b-v3-onnx"
+  # Optional external OpenAI-compatible transcription URL (used only when voice.enabled is false).
+  externalURL: ""
+  # Optional Secret name (key: api-key) for an authenticated external transcription endpoint.
+  apiKeySecret: ""
+  # PVC storing downloaded STT model weights across Pod restarts.
+  cacheSize: 4Gi
+  # Allows one-time initial weight pull into the retained PVC; set false for pre-seeded air-gapped installs.
+  allowModelDownloadEgress: true
+  resources:
+    requests: {cpu: 250m, memory: 768Mi}
+    limits: {cpu: "2", memory: 2Gi}

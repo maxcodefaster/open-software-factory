@@ -164,6 +164,7 @@ test("pin and configuration failures never disclose credentials", () => {
       services: {
         postgres: { image: pins.runtimeImage },
         forgejo: { image: pins.runtimeImage },
+        voice: { image: pins.runtimeImage },
         "zero-cache": { image: "image:latest" },
       },
     }),

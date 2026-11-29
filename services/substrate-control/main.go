@@ -3,7 +3,10 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -14,6 +17,7 @@ import (
 	"os/signal"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,12 +31,74 @@ import (
 )
 
 type command struct {
+	ID         string          `json:"id,omitempty"`
 	Endpoint   string          `json:"endpoint"`
 	ServerName string          `json:"serverName"`
 	CAFile     string          `json:"caFile"`
 	TokenFile  string          `json:"tokenFile"`
 	Method     string          `json:"method"`
 	Request    json.RawMessage `json:"request"`
+}
+
+type serveResponse struct {
+	ID     string          `json:"id"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type pooledConn struct {
+	caHash [32]byte
+	conn   *grpc.ClientConn
+}
+
+type connPool struct {
+	mu    sync.Mutex
+	conns map[string]*pooledConn
+}
+
+func newConnPool() *connPool {
+	return &connPool{conns: make(map[string]*pooledConn)}
+}
+
+func (p *connPool) get(endpoint, serverName, caFile string, ca []byte) (*grpc.ClientConn, error) {
+	hash := sha256.Sum256(ca)
+	key := endpoint + "\x00" + serverName + "\x00" + caFile
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if existing, ok := p.conns[key]; ok {
+		if existing.caHash == hash {
+			return existing.conn, nil
+		}
+		// CA rotated on disk: close the old channel cleanly and dial with the new trust root.
+		_ = existing.conn.Close()
+		delete(p.conns, key)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca) {
+		return nil, errors.New("invalid serving CA")
+	}
+	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+		MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: serverName,
+	})), grpc.WithDisableRetry())
+	if err != nil {
+		return nil, err
+	}
+	p.conns[key] = &pooledConn{caHash: hash, conn: conn}
+	return conn, nil
+}
+
+func (p *connPool) closeAll() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for k, entry := range p.conns {
+		_ = entry.conn.Close()
+		delete(p.conns, k)
+	}
 }
 
 var factoryAtespace = regexp.MustCompile(`^fa-[a-f0-9]{32}$`)
@@ -49,6 +115,10 @@ func commandContext(parent context.Context, method string) (context.Context, con
 }
 
 func call(ctx context.Context, c command) (proto.Message, error) {
+	return callWithPool(ctx, c, nil)
+}
+
+func callWithPool(ctx context.Context, c command, pool *connPool) (proto.Message, error) {
 	if c.Endpoint == "" || c.ServerName != "api.ate-system.svc" || c.CAFile == "" || c.TokenFile == "" {
 		return nil, errors.New("explicit endpoint, serving name api.ate-system.svc and projected CA/token files required")
 	}
@@ -58,10 +128,6 @@ func call(ctx context.Context, c command) (proto.Message, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read serving CA: %w", err)
 	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(ca) {
-		return nil, errors.New("invalid serving CA")
-	}
 	token, err := os.ReadFile(c.TokenFile)
 	if err != nil {
 		return nil, fmt.Errorf("read projected token: %w", err)
@@ -69,13 +135,25 @@ func call(ctx context.Context, c command) (proto.Message, error) {
 	if strings.TrimSpace(string(token)) == "" {
 		return nil, errors.New("empty projected token")
 	}
-	conn, err := grpc.NewClient(c.Endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
-		MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName,
-	})), grpc.WithDisableRetry())
-	if err != nil {
-		return nil, err
+	var conn *grpc.ClientConn
+	if pool != nil {
+		conn, err = pool.get(c.Endpoint, c.ServerName, c.CAFile, ca)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(ca) {
+			return nil, errors.New("invalid serving CA")
+		}
+		conn, err = grpc.NewClient(c.Endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+			MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName,
+		})), grpc.WithDisableRetry())
+		if err != nil {
+			return nil, err
+		}
+		defer conn.Close()
 	}
-	defer conn.Close()
 	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+strings.TrimSpace(string(token)))
 	client := ate.NewControlClient(conn)
 	decode := func(m proto.Message) error { return protojson.Unmarshal(c.Request, m) }
@@ -190,15 +268,92 @@ func call(ctx context.Context, c command) (proto.Message, error) {
 	}
 }
 
+func serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	pool := newConnPool()
+	defer pool.closeAll()
+	var writeMu sync.Mutex
+	writeResponse := func(resp serveResponse) {
+		b, err := json.Marshal(resp)
+		if err != nil {
+			b, _ = json.Marshal(serveResponse{
+				ID:    resp.ID,
+				Error: &rpcError{Code: "Internal", Message: "encode native response failed"},
+			})
+		}
+		writeMu.Lock()
+		_, _ = out.Write(append(b, '\n'))
+		writeMu.Unlock()
+	}
+
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 64<<10), 2<<20)
+	var wg sync.WaitGroup
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		raw := append([]byte(nil), line...)
+		var c command
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&c); err != nil {
+			writeResponse(serveResponse{
+				ID:    c.ID,
+				Error: &rpcError{Code: status.Code(err).String(), Message: err.Error()},
+			})
+			continue
+		}
+		if c.ID == "" {
+			writeResponse(serveResponse{
+				Error: &rpcError{Code: "InvalidArgument", Message: "request id is required in serve mode"},
+			})
+			continue
+		}
+		wg.Add(1)
+		go func(req command) {
+			defer wg.Done()
+			reqCtx, cancel := commandContext(ctx, req.Method)
+			defer cancel()
+			result, err := callWithPool(reqCtx, req, pool)
+			if err != nil {
+				writeResponse(serveResponse{
+					ID:    req.ID,
+					Error: &rpcError{Code: status.Code(err).String(), Message: err.Error()},
+				})
+				return
+			}
+			b, err := protojson.Marshal(result)
+			if err != nil {
+				writeResponse(serveResponse{
+					ID:    req.ID,
+					Error: &rpcError{Code: "Internal", Message: "encode native response failed"},
+				})
+				return
+			}
+			writeResponse(serveResponse{ID: req.ID, Result: json.RawMessage(b)})
+		}(c)
+	}
+	wg.Wait()
+	return scanner.Err()
+}
+
 func main() {
+	parent, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if len(os.Args) == 2 && os.Args[1] == "--serve" {
+		if err := serve(parent, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	var c command
 	d := json.NewDecoder(io.LimitReader(os.Stdin, 2<<20))
 	d.DisallowUnknownFields()
 	err := d.Decode(&c)
 	var result proto.Message
 	if err == nil {
-		parent, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
 		ctx, cancel := commandContext(parent, c.Method)
 		defer cancel()
 		result, err = call(ctx, c)

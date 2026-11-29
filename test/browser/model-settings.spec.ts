@@ -32,10 +32,11 @@ async function openFactoryModels(page: Page) {
     await expect(page.getByRole("button", { name: /open project menu$/i })).not.toContainText(
       "Choose project",
     );
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Open settings", exact: true }).click();
+  await page.getByRole("button", { name: /^Settings/ }).click();
   const settings = page.getByRole("region", { name: "Settings", exact: true });
-  await chooseSettingsPage(page, "Models", "Factory administration");
+  await chooseSettingsPage(page, "Models", "AI & Tools");
+  const scopeSelect = settings.getByRole("combobox", { name: "Models scope", exact: true });
+  if (await scopeSelect.isVisible()) await scopeSelect.selectOption("system");
   return settings;
 }
 
@@ -160,7 +161,6 @@ test("a newly adopted connection stays selected while its check runs and after t
   });
   const settings = await openFactoryModels(page);
   const planning = settings.getByRole("region", { name: "Planning & knowledge", exact: true });
-  await planning.locator(".model-role-connection summary").click();
   await planning.getByLabel("Connection", { exact: true }).selectOption(selected.connectionID);
   await planning.getByLabel("Model", { exact: true }).selectOption("example-model");
   await planning.getByRole("button", { name: "Save & check", exact: true }).click();
@@ -194,20 +194,7 @@ test("model administration is readable and keyboard accessible at desktop and na
   await page.setViewportSize({ width: 1440, height: 960 });
   const settings = await openFactoryModels(page);
   const connections = await serverCall(browserFunction(page, "getModelConnections", []));
-  await expect
-    .poll(() =>
-      settings.locator(".settings-scope-description").evaluate((element) => {
-        const rows = element.closest(".settings-content")?.querySelector(".model-defaults");
-        return rows
-          ? Math.abs(
-              rows.getBoundingClientRect().x -
-                element.getBoundingClientRect().x -
-                Number.parseFloat(getComputedStyle(element).paddingLeft),
-            )
-          : Number.POSITIVE_INFINITY;
-      }),
-    )
-    .toBeLessThanOrEqual(1);
+  await expect(settings.locator(".settings-content details")).toHaveCount(0);
   for (const role of connections.roles) {
     const expected =
       role.active?.modelId ??
@@ -223,9 +210,6 @@ test("model administration is readable and keyboard accessible at desktop and na
     if (expected === "Not configured") await expect(card).toContainText(expected);
     else await expect(card.getByLabel("Model", { exact: true })).toHaveValue(expected);
   }
-  const connectionsPanel = settings.locator(".model-credentials");
-  if (!(await connectionsPanel.evaluate((element) => (element as HTMLDetailsElement).open)))
-    await connectionsPanel.locator("summary").first().click();
   await settings.getByRole("button", { name: "Add connection", exact: true }).click();
   await expect(settings.getByLabel("API key", { exact: true })).toHaveAttribute("type", "password");
   await expect(settings.getByLabel("API key", { exact: true })).toHaveValue("");
@@ -245,7 +229,7 @@ test("model administration is readable and keyboard accessible at desktop and na
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
   await page.screenshot({ path: ".factory/test-results/model-settings/models-narrow.png" });
-  await page.getByRole("button", { name: "Minimize workspace", exact: true }).click();
+  await page.getByRole("button", { name: /^Home/ }).click();
   await expect(settings).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -293,7 +277,7 @@ test("model permissions save with exact version and retain the draft on conflict
     },
   });
   const settings = await openFactoryModels(page);
-  await settings.getByText("Model override permissions", { exact: true }).click();
+  await settings.getByRole("button", { name: "Edit permissions", exact: true }).click();
   await expect(settings.locator(".model-policy details")).toHaveCount(0);
   const planning = settings.getByRole("group", { name: "Planning permissions", exact: true });
   const override = planning.getByLabel("Allow Project and personal overrides");
@@ -312,15 +296,17 @@ test("model permissions save with exact version and retain the draft on conflict
     },
   ]);
   conflict = true;
+  await settings.getByRole("button", { name: "Edit permissions", exact: true }).click();
   await override.check();
   await settings.getByRole("button", { name: "Save permissions" }).click();
   await expect(settings.getByRole("alert")).toHaveText(
     "Model settings changed elsewhere. Reload before saving.",
   );
   await expect(override).toBeChecked();
-  await page.getByRole("button", { name: "Minimize workspace", exact: true }).click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Open settings", exact: true }).click();
+  await settings.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await settings.getByRole("button", { name: "Edit permissions", exact: true }).click();
   await expect(override).toBeChecked();
   await settings.getByRole("button", { name: "Reload settings" }).click();
   await expect(override).not.toBeChecked();
@@ -466,8 +452,7 @@ test("connection setup is separate from model calls, recovers a rejected endpoin
   await settings.getByRole("button", { name: "Add connection", exact: true }).click();
   const key = settings.getByLabel("API key", { exact: true });
   await key.fill("owned-fake-provider-key");
-  await settings.getByText("Custom endpoint, including Azure", { exact: true }).click();
-  const endpoint = settings.getByLabel("Approved HTTPS endpoint", { exact: true });
+  const endpoint = settings.getByLabel("Approved HTTPS endpoint (optional)", { exact: true });
   await endpoint.fill("http://owned.invalid/v1");
   await settings.getByRole("button", { name: "Save connection", exact: true }).click();
   await expect(settings.getByRole("alert")).toHaveText("Model endpoint must use HTTPS");

@@ -57,7 +57,7 @@ test("a failed Project list on Repository mirrors offers a reload and never show
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Repository mirrors", "Factory administration");
+  await chooseSettingsPage(page, "Repository mirrors", "Administration");
   const region = page.getByRole("region", { name: "Repository mirrors", exact: true });
   await expect(region.getByRole("alert")).toContainText("Projects could not be loaded");
   await expect(region.getByText("Loading Projects…")).toHaveCount(0);
@@ -81,8 +81,8 @@ test("a failed Project member load does not claim the Project has no members", a
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "People & access", "Project · Invoice workspace");
-  const region = page.getByRole("region", { name: "People & access", exact: true });
+  await chooseSettingsPage(page, "Members", "Project · Invoice workspace");
+  const region = page.getByRole("region", { name: "Members", exact: true });
   await expect(region.getByRole("alert")).toBeVisible();
   await expect(region.getByText("No project members yet.")).toHaveCount(0);
   await page.screenshot({ path: `${evidence}/members-failed.png` });
@@ -106,7 +106,7 @@ test("a failed security load explains itself and reloads the sign-in and passwor
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Login & security", "Personal");
+  await chooseSettingsPage(page, "Login & security", "Account");
   const region = page.getByRole("region", { name: "Login & security", exact: true });
   await expect(region.getByRole("alert")).toBeVisible();
   await expect(region.getByRole("heading", { name: "Change password" })).toHaveCount(0);
@@ -131,7 +131,7 @@ test("a failed Usage read offers a reload on its own settings page instead of a 
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Usage & limits", "Factory administration");
+  await chooseSettingsPage(page, "Usage & limits", "AI & Tools");
   const usage = page.getByRole("region", { name: "Usage & limits", exact: true });
   await expect(usage.locator(".usage-load-error").getByRole("alert")).toBeVisible();
   await expect(usage.getByText("Loading usage…")).toHaveCount(0);
@@ -142,7 +142,9 @@ test("a failed Usage read offers a reload on its own settings page instead of a 
 
 test.describe("touch settings", () => {
   test.use({ viewport: { width: 390, height: 1000 }, isMobile: true, hasTouch: true });
-  test("disclosure rows on Models and Add account are at least 44px tall", async ({ page }) => {
+  test("action buttons on Models and Accounts are at least 44px tall and use zero accordions", async ({
+    page,
+  }) => {
     await mockFactoryFunctions(page, {
       access: { authentication, users: async () => ({ users: [] }) },
       models: {
@@ -171,24 +173,29 @@ test.describe("touch settings", () => {
       },
     });
     await page.goto(`${origin}/repository-mirrors.html`);
-    await chooseSettingsPage(page, "Models", "Factory administration");
-    const models = page.locator(".model-credentials > summary, .model-policy > summary");
-    await expect(models.first()).toBeVisible();
-    for (const summary of await models.all())
-      expect((await summary.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
-    await page.locator(".model-policy > summary").first().click();
+    await chooseSettingsPage(page, "Models", "AI & Tools");
+    await expect(page.locator(".settings-content details")).toHaveCount(0);
+    const editPermissions = page.getByRole("button", { name: "Edit permissions", exact: true });
+    await expect(editPermissions).toBeVisible();
+    expect((await editPermissions.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+    await editPermissions.click();
     const choices = page.locator(".model-policy .model-checkbox:visible");
     await expect(choices.first()).toBeVisible();
     for (const choice of await choices.all())
       expect((await choice.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
-    await page.getByRole("button", { name: "Add connection", exact: true }).click();
-    const endpoint = page.locator(".model-credential-form > details > summary");
-    await expect(endpoint).toBeVisible();
-    expect((await endpoint.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
-    await chooseSettingsPage(page, "People & access", "Factory administration");
-    const add = page.locator(".access-add-account > summary");
-    await expect(add).toBeVisible();
-    expect((await add.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    const addConnection = page.getByRole("button", { name: "Add connection", exact: true });
+    expect((await addConnection.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+    await addConnection.click();
+    await expect(
+      page.getByLabel("Approved HTTPS endpoint (optional)", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await chooseSettingsPage(page, "Accounts", "Administration");
+    await expect(page.locator(".settings-content details")).toHaveCount(0);
+    const addAccount = page.getByRole("button", { name: "Add account", exact: true });
+    await expect(addAccount).toBeVisible();
+    expect((await addAccount.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
     await page.screenshot({ path: `${evidence}/touch-disclosures.png` });
   });
 });

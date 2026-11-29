@@ -9,8 +9,9 @@ import type { ConversationView } from "../project-agent/contracts";
 import { ticketReference } from "../projects/ticket-content";
 import type { createProjectSetupInteraction } from "../setup/panel";
 import type { createWorkspaceState } from "../workspace/state";
-import type { WorkspaceTab } from "../workspace-tabs";
+import { selectedWorkspaceTab, type WorkspaceTab } from "../workspace-tabs";
 import type { DesktopProject, ReadTicketDetail, TicketDetail } from "./contracts";
+import type { RuntimeSplitMode, TicketArtifactMode } from "./desktop-space-state";
 
 export interface FactoryWorkspaceActionsDependencies {
   workspaces: ReturnType<typeof createWorkspaceState>;
@@ -19,6 +20,10 @@ export interface FactoryWorkspaceActionsDependencies {
   workspaceVisible: SourceAccessor<boolean>;
   setWorkspaceVisible: (value: boolean) => void;
   setWorkspaceFocusTarget: Setter<string | undefined>;
+  setRuntimeSplit: Setter<RuntimeSplitMode>;
+  setTicketArtifactMode: Setter<TicketArtifactMode>;
+  setTicketChatOpen: Setter<boolean>;
+  setNarrowSplitPane: Setter<"primary" | "secondary">;
   captureWorkspaceOpener: () => void;
   captureSettingsOpener: () => void;
   captureReopenOpener: () => void;
@@ -66,13 +71,54 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
     dependencies.workspaces.open(tab);
     dependencies.setWorkspaceVisible(true);
     dependencies.setWorkspaceFocusTarget(tab.id);
+    if (tab.view !== "ide" && tab.view !== "preview") {
+      dependencies.setRuntimeSplit("none");
+    }
+    if (tab.view !== "ticket") {
+      dependencies.setTicketChatOpen(false);
+    }
     if (publish) dependencies.publishWorkspaceLocation(tab);
   }
 
-  function openSettings() {
+  function upsertBackgroundTab(tab: WorkspaceTab) {
+    const previous = selectedWorkspaceTab(dependencies.workspaces.current());
+    dependencies.workspaces.open(tab);
+    if (previous && previous.id !== tab.id) {
+      dependencies.workspaces.activate(previous);
+    }
+  }
+
+  function openBoard() {
+    dependencies.closeMenus();
+    dependencies.setRuntimeSplit("none");
+    dependencies.setTicketChatOpen(false);
+    dependencies.setWorkspaceVisible(false);
+    const projectID = dependencies.selectedProjectID();
+    if (projectID) dependencies.publishLocation({ view: "project", projectID });
+  }
+
+  function openChat(projectID = dependencies.selectedProjectID()) {
+    if (!projectID) return;
+    dependencies.closeMenus();
+    dependencies.setSelectedTicketID(undefined);
+    dependencies.setDetail(undefined);
+    dependencies.resetAgentView();
+    openWorkspaceTab(
+      {
+        id: `chat:${projectID}`,
+        view: "chat",
+        label: "Chat",
+      },
+      false,
+    );
+  }
+
+  function openSettings(selection?: {
+    scope: "personal" | "project" | "system";
+    category: "people" | "security" | "monitoring";
+  }) {
     dependencies.captureSettingsOpener();
     dependencies.closeMenus();
-    if (dependencies.narrowViewport()) dependencies.setAgentOpen(false);
     const setupProject = dependencies.projectSetup?.draft();
     const project = dependencies.setupVisible()
       ? setupProject?.projectID
@@ -85,14 +131,19 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
         (candidate) =>
           candidate.view === "settings" && candidate.settingsProject?.id === project?.id,
       );
-    openWorkspaceTab(
-      tab ?? {
-        id: `settings:${project?.id ?? "factory"}`,
-        view: "settings",
-        label: "Settings",
-        ...(project ? { settingsProject: { id: project.id, name: project.name } } : {}),
-      },
-    );
+    const target: WorkspaceTab = tab
+      ? {
+          ...tab,
+          ...(selection ? { settingsSelection: selection } : {}),
+        }
+      : {
+          id: `settings:${project?.id ?? "factory"}`,
+          view: "settings",
+          label: "Settings",
+          ...(project ? { settingsProject: { id: project.id, name: project.name } } : {}),
+          ...(selection ? { settingsSelection: selection } : {}),
+        };
+    openWorkspaceTab(target);
   }
 
   function loadTicketContext(ticketID: string, read = true) {
@@ -144,27 +195,60 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
 
   // An unavailable link keeps its URL and notice, but leaves no blank Ticket window or stray tab.
   function discardUnavailableTicket(ticketID: string) {
+    const wasActive = Boolean(
+      dependencies.workspaceVisible() &&
+        dependencies.activeWorkspaceTab()?.id === `ticket:${ticketID}`,
+    );
     const result = dependencies.workspaces.close(`ticket:${ticketID}`);
     if (dependencies.selectedTicketID() === ticketID) {
       dependencies.setSelectedTicketID(undefined);
       dependencies.setDetail(undefined);
+      dependencies.setDelivery(undefined);
+      dependencies.resetAgentView();
+      dependencies.setTicketChatOpen(false);
     }
     if (!result?.closed) return;
-    if (result.next) activateWorkspaceTab(result.next, false);
-    else if (!result.state.tabs.length) dependencies.setWorkspaceVisible(false);
+    if (wasActive || !result.state.tabs.length) {
+      dependencies.setRuntimeSplit("none");
+      dependencies.setWorkspaceVisible(false);
+    }
   }
 
   function closeWorkspaceTab(tabID: string) {
+    const wasVisible = dependencies.workspaceVisible();
+    const activeBefore = dependencies.activeWorkspaceTab();
+    const closingTab = dependencies.workspaceTabs().find((tab) => tab.id === tabID);
+    const wasActive = Boolean(wasVisible && activeBefore?.id === tabID);
     const result = dependencies.workspaces.close(tabID);
     if (!result?.closed) return;
-    if (!result.state.tabs.length) dependencies.setWorkspaceVisible(false);
-    if (result.next) activateWorkspaceTab(result.next);
-    else dependencies.publishWorkspaceLocation();
+    if (
+      closingTab?.view === "ticket" &&
+      closingTab.ticketID &&
+      dependencies.selectedTicketID() === closingTab.ticketID
+    ) {
+      dependencies.setSelectedTicketID(undefined);
+      dependencies.setDetail(undefined);
+      dependencies.setDelivery(undefined);
+      dependencies.resetAgentView();
+      dependencies.setTicketChatOpen(false);
+      dependencies.setTicketArtifactMode("document");
+    }
+    if (!wasActive) return;
+    openBoard();
   }
 
-  function selectTicket(ticketID: string, fromInbox = false, read = true, publish = true) {
+  function selectTicket(
+    ticketID: string,
+    fromInbox = false,
+    read = true,
+    publish = true,
+    initialArtifactMode: "none" | "document" = "document",
+  ) {
     dependencies.clearInboxNavigation(!fromInbox);
     dependencies.setInboxFeedbackID(undefined);
+    dependencies.setTicketArtifactMode(initialArtifactMode);
+    dependencies.setTicketChatOpen(false);
+    dependencies.setNarrowSplitPane("primary");
     const ticket = dependencies.ticketList().find((candidate) => candidate.id === ticketID);
     const retained = dependencies
       .workspaceTabs()
@@ -187,6 +271,10 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
     dependencies.clearInboxNavigation(!fromInbox);
     if (publish || fromInbox) dependencies.projectSetup?.show(false);
     dependencies.resetAgentView();
+    dependencies.setRuntimeSplit("none");
+    dependencies.setTicketArtifactMode("document");
+    dependencies.setTicketChatOpen(false);
+    dependencies.setNarrowSplitPane("primary");
     dependencies.setSelectedProjectID(projectID);
     dependencies.setSelectedTicketID(undefined);
     dependencies.setDetail(undefined);
@@ -211,6 +299,9 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
 
   return {
     openWorkspaceTab,
+    upsertBackgroundTab,
+    openBoard,
+    openChat,
     openSettings,
     loadTicketContext,
     activateWorkspaceTab,

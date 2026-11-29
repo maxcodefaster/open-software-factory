@@ -25,6 +25,61 @@ import type {
   TicketWorkspaceProps,
 } from "./ticket-workspace-types";
 
+type WorkflowStepState = "done" | "current" | "upcoming";
+type WorkflowStep = {
+  id: "plan" | "build" | "review" | "delivered";
+  label: string;
+  state: WorkflowStepState;
+  complete?: boolean;
+};
+
+const WORKFLOW_STEPS = [
+  { id: "plan", label: "Plan" },
+  { id: "build", label: "Build" },
+  { id: "review", label: "Review" },
+  { id: "delivered", label: "Delivered" },
+] as const;
+
+function resolveTicketWorkflowSteps(options: {
+  workspace: TicketWorkspaceProps;
+  implementationBusy: boolean;
+}): readonly WorkflowStep[] | undefined {
+  const { workspace, implementationBusy } = options;
+  const ticket = workspace.current.ticket;
+  if (ticket.trashedAt || ticket.convertedToEpicId || ticket.state === "cancelled") {
+    return undefined;
+  }
+  const change = workspace.change;
+  if (change?.state === "cancelled") {
+    return undefined;
+  }
+  if (change?.state === "delivered" || ticket.state === "done") {
+    return WORKFLOW_STEPS.map((step, index) => ({
+      ...step,
+      state: index === 3 ? "current" : "done",
+      complete: true,
+    }));
+  }
+  let currentIndex = 0;
+  if (change?.state === "delivering") {
+    currentIndex = 3;
+  } else if (change) {
+    const correcting = ["pending", "dispatching", "running"].includes(
+      workspace.delivery?.correctionState ?? "",
+    );
+    const inBuild =
+      implementationBusy ||
+      Boolean(workspace.codingPause) ||
+      correcting ||
+      change.implementationState !== "committed";
+    currentIndex = inBuild ? 1 : 2;
+  }
+  return WORKFLOW_STEPS.map((step, index) => ({
+    ...step,
+    state: index < currentIndex ? "done" : index === currentIndex ? "current" : "upcoming",
+  }));
+}
+
 export function TicketDocumentHeader(props: {
   workspace: TicketWorkspaceProps;
   draft: TicketDraftController;
@@ -113,40 +168,86 @@ export function TicketDocumentHeader(props: {
     kind === "blocked" ||
     kind === "technical-dirty" ||
     kind === "proposal-review" ||
-    kind === "incomplete" ||
+    kind === "incomplete";
+  const actionableProgressBanner = () => {
+    const banner = visibleProgressBanner();
+    if (!banner) return undefined;
+    if (progressBannerActionable(banner.kind)) return banner;
+    if (banner.hasActionReasonId && !props.actions.visibleDisabledReason()) return banner;
+    return undefined;
+  };
+  const workflowSteps = () =>
+    resolveTicketWorkflowSteps({
+      workspace: props.workspace,
+      implementationBusy: props.actions.implementationBusy(),
+    });
+  const hasSecondaryMenu = () =>
     Boolean(
-      kind === "progress" &&
-        !props.workspace.change &&
-        !props.workspace.planningBusy &&
-        !props.workspace.awaitingAnswer &&
-        props.workspace.current.technicalPlanningPending,
+      !props.workspace.current.ticket.convertedToEpicId ||
+        props.workspace.current.revisions.length ||
+        props.workspace.current.documentRevisions.length,
+    );
+  const hasActions = () => props.actions.headerActions().length > 0;
+  const hasFlowStatus = () =>
+    Boolean(
+      props.workspace.change ||
+        visibleTechnicalBadge() ||
+        props.draft.proposal() ||
+        visibleClarificationStatus(),
     );
 
   return (
     <header class="ticket-document-heading">
-      <div class="ticket-status-row workspace-heading">
-        <RichTextSurface
-          value={props.draft.title()}
-          label="Ticket title"
-          field="title"
-          editable={props.actions.canEditSpecification()}
-          plain={true}
-          placeholder="Untitled ticket"
-          class="ticket-inline-title workspace-heading-title"
-          {...props.richTextHandlers({ update: props.draft.setTitle })}
-        />
-        <TicketActionBar
-          actions={props.actions.headerActions()}
-          people={props.workspace.people}
-          menu={
+      <div class="ticket-status-row">
+        <div class="ticket-eyebrow-bar">
+          <div class="ticket-eyebrow-left">
+            <span class="ticket-meta-ref">{props.workspace.ticketReference}</span>
+            <span class="ticket-eyebrow-sep" aria-hidden="true">
+              ·
+            </span>
             <Show
-              when={
-                !props.workspace.current.ticket.convertedToEpicId ||
-                props.workspace.current.revisions.length ||
-                props.workspace.current.documentRevisions.length
+              when={workflowSteps()}
+              fallback={
+                <span class="ticket-eyebrow-status">{props.actions.effectiveStatus()}</span>
               }
             >
+              {(steps) => (
+                <ol class="ticket-workflow-steps" aria-label="Ticket workflow">
+                  <For each={steps()} keyed={(step) => step.id}>
+                    {(step) => (
+                      <li
+                        class="ticket-workflow-step"
+                        data-state={step().state}
+                        data-complete={step().complete ? "true" : undefined}
+                        aria-current={step().state === "current" ? "step" : undefined}
+                      >
+                        <span class="ticket-workflow-mark" aria-hidden="true">
+                          {step().state === "done" || step().complete ? "✓" : ""}
+                        </span>
+                        <span>{step().label}</span>
+                      </li>
+                    )}
+                  </For>
+                </ol>
+              )}
+            </Show>
+          </div>
+          <div class="ticket-eyebrow-right">
+            <Switch>
+              <Match when={saveFeedback().kind === "proposal-private"}>
+                <Feedback
+                  class="save-feedback"
+                  state="idle"
+                  message="Proposal edits are private until you confirm."
+                />
+              </Match>
+              <Match when={standardSaveFeedback()}>
+                {(state) => <SaveFeedback state={state()} />}
+              </Match>
+            </Switch>
+            <Show when={hasSecondaryMenu()}>
               <TicketSecondaryActions
+                people={props.workspace.people}
                 compactActions={props.actions.compactActions()}
                 onReloadReview={props.reviewActions?.reload}
                 requestDetails={
@@ -204,54 +305,62 @@ export function TicketDocumentHeader(props: {
                 onHistory={props.onToggleHistory}
               />
             </Show>
-          }
-        />
-        <div class="ticket-status-context workspace-heading-meta">
-          <span class="ticket-meta-ref">{props.workspace.ticketReference}</span>
-          <Show
-            when={props.workspace.change}
-            fallback={<span>{props.actions.effectiveStatus()}</span>}
-          >
-            <TicketChecks
-              details={props.workspace.delivery}
-              fallback={props.actions.effectiveStatus()}
-              {...checksFlags()}
-            />
-          </Show>
-          <Show when={props.workspace.change && openThreads() !== undefined}>
-            <ReviewThreadStatus count={openThreads() ?? 0} />
-          </Show>
-          <Show when={visibleTechnicalBadge()}>
-            {(badge) => (
-              <span class="ticket-meta-accent" role={badge().live ? "status" : undefined}>
-                {badge().label}
-              </span>
-            )}
-          </Show>
-          <Show when={props.draft.proposal()}>
-            <span class="ticket-meta-accent">Review proposal</span>
-          </Show>
-          <Show when={visibleClarificationStatus()}>
-            {(label) => (
-              <span class="clarification-status" role="status">
-                {label()}
-              </span>
-            )}
-          </Show>
-          <Switch>
-            <Match when={saveFeedback().kind === "proposal-private"}>
-              <Feedback
-                class="save-feedback"
-                state="idle"
-                message="Proposal edits are private until you confirm."
-              />
-            </Match>
-            <Match when={standardSaveFeedback()}>
-              {(state) => <SaveFeedback state={state()} />}
-            </Match>
-          </Switch>
+          </div>
         </div>
-        <Show when={visibleProgressBanner()}>
+        <div class="ticket-title-row">
+          <RichTextSurface
+            value={props.draft.title()}
+            label="Ticket title"
+            field="title"
+            editable={props.actions.canEditSpecification()}
+            plain={true}
+            placeholder="Untitled ticket"
+            class="ticket-inline-title"
+            {...props.richTextHandlers({ update: props.draft.setTitle })}
+          />
+        </div>
+        <Show when={hasActions() || hasFlowStatus()}>
+          <div class="ticket-flow-bar">
+            <Show when={hasActions()}>
+              <TicketActionBar
+                actions={props.actions.headerActions()}
+                collapsible={hasSecondaryMenu()}
+              />
+            </Show>
+            <Show when={hasFlowStatus()}>
+              <div class="ticket-flow-status ticket-status-context">
+                <Show when={props.workspace.change}>
+                  <TicketChecks
+                    details={props.workspace.delivery}
+                    fallback={props.actions.effectiveStatus()}
+                    {...checksFlags()}
+                  />
+                </Show>
+                <Show when={props.workspace.change && (openThreads() ?? 0) > 0}>
+                  <ReviewThreadStatus count={openThreads() ?? 0} />
+                </Show>
+                <Show when={!props.workspace.change && visibleTechnicalBadge()}>
+                  {(badge) => (
+                    <span class="ticket-meta-accent" role={badge().live ? "status" : undefined}>
+                      {badge().label}
+                    </span>
+                  )}
+                </Show>
+                <Show when={!props.workspace.change && props.draft.proposal()}>
+                  <span class="ticket-meta-accent">Review proposal</span>
+                </Show>
+                <Show when={!props.workspace.change && visibleClarificationStatus()}>
+                  {(label) => (
+                    <span class="clarification-status" role="status">
+                      {label()}
+                    </span>
+                  )}
+                </Show>
+              </div>
+            </Show>
+          </div>
+        </Show>
+        <Show when={actionableProgressBanner()}>
           {(banner) => (
             <p
               class="ticket-progress"
@@ -267,7 +376,7 @@ export function TicketDocumentHeader(props: {
         </Show>
         <Show
           when={
-            !visibleProgressBanner()?.hasActionReasonId &&
+            !actionableProgressBanner()?.hasActionReasonId &&
             props.actions.canImplement() &&
             !props.workspace.codingOptionsOpen &&
             props.actions.visibleDisabledReason()
@@ -291,7 +400,7 @@ export function TicketDocumentHeader(props: {
           </p>
         </Show>
         <Show when={props.workspace.current.proposal && !props.draft.proposal()}>
-          <span class="ticket-document-notice workspace-heading-meta" role="status">
+          <span class="ticket-document-notice" role="status">
             The Ticket changed. Your current text is kept; clarify again for a new proposal.
           </span>
         </Show>

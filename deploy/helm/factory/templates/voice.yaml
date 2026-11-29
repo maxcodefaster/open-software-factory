@@ -1,0 +1,127 @@
+{{- if .Values.voice.enabled }}
+{{- $image := default (include "factory.serviceImage" (dict "root" . "name" "voice")) .Values.voice.image }}
+{{- $name := printf "%s-voice" (include "factory.name" .) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-cache
+  labels:
+    {{- include "factory.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  {{- include "factory.claim" (dict "root" . "size" .Values.voice.cacheSize) | nindent 2 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "factory.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/component: voice
+  ports:
+    - name: http
+      port: {{ .Values.voice.port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "factory.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.voice.replicas | default 1 }}
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+      app.kubernetes.io/component: voice
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
+        app.kubernetes.io/component: voice
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {kubernetes.io/os: linux}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: voice
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            {{- include "factory.containerSecurity" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.voice.port }}
+          env:
+            - name: UVICORN_HOST
+              value: "0.0.0.0"
+            - name: UVICORN_PORT
+              value: {{ .Values.voice.port | quote }}
+            - name: PRELOAD_MODELS
+              value: {{ list .Values.voice.model | toJson | quote }}
+            - name: STT_MODEL_TTL
+              value: "-1"
+            - name: WHISPER__INFERENCE_DEVICE
+              value: "cpu"
+            - name: WHISPER__COMPUTE_TYPE
+              value: "int8"
+            - name: OMP_NUM_THREADS
+              value: "2"
+            - name: ORT_NUM_THREADS
+              value: "2"
+            - name: HOME
+              value: "/var/lib/voice-cache"
+            - name: HF_HOME
+              value: "/var/lib/voice-cache/hf"
+            - name: XDG_CACHE_HOME
+              value: "/var/lib/voice-cache/xdg"
+            {{- if not .Values.voice.allowModelDownloadEgress }}
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.voice.resources | nindent 12 }}
+          volumeMounts:
+            - {name: cache, mountPath: /var/lib/voice-cache}
+            - {name: temporary, mountPath: /tmp}
+      volumes:
+        - name: cache
+          persistentVolumeClaim: {claimName: "{{ $name }}-cache"}
+        - name: temporary
+          emptyDir: {sizeLimit: 256Mi}
+{{- end }}

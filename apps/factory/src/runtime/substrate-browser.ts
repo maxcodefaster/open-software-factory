@@ -4,7 +4,10 @@ import {
   type SubstrateBrowserOperation,
   SubstrateBrowserOperationError,
 } from "#runtime-kubernetes/substrate-browser-client";
-import { createSubstrateControl, type SubstrateCall } from "#runtime-kubernetes/substrate-control";
+import {
+  createPersistentSubstrateControl,
+  type SubstrateCall,
+} from "#runtime-kubernetes/substrate-control";
 import { type RuntimeHub, RuntimeParentOperationError } from "./hub";
 import { trackNativeOperation } from "./native-lock";
 import {
@@ -44,7 +47,7 @@ export function createSubstrateBrowsers(
   } = {},
 ) {
   const connections = new Map<string, BrowserConnection>();
-  const call = options.call ?? createSubstrateControl(installation.connection);
+  const call = options.call ?? createPersistentSubstrateControl(installation.connection);
   const connect = options.connect ?? connectSubstrateBrowser;
   const token = (id: string) =>
     createHmac("sha256", secret).update(`factory-native-browser-v1:${id}`).digest("hex");

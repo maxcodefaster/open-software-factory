@@ -137,16 +137,24 @@ export async function confirmSourceCheckpoint(
     bundle,
   });
   const whole = createHash("sha256");
-  for (let i = 0; i < bundle.chunks.length; i++) {
-    const chunk = await call("chunk", { ...identity, chunk: i });
-    if (!chunk.ok)
-      throw new CommandError(
-        "unavailable",
-        "Source export chunk is unconfirmed; original owner retained",
-      );
-    const bytes = checkedBundle(new Uint8Array(await chunk.arrayBuffer()), saved, i);
-    whole.update(bytes);
-    await objects.put(objectKey(saved, `chunk-${i}`), bytes, "application/octet-stream");
+  const transferBatchSize = 8;
+  for (let start = 0; start < bundle.chunks.length; start += transferBatchSize) {
+    const end = Math.min(start + transferBatchSize, bundle.chunks.length);
+    const batch = await Promise.all(
+      Array.from({ length: end - start }, async (_, offset) => {
+        const index = start + offset;
+        const chunk = await call("chunk", { ...identity, chunk: index });
+        if (!chunk.ok)
+          throw new CommandError(
+            "unavailable",
+            "Source export chunk is unconfirmed; original owner retained",
+          );
+        const bytes = checkedBundle(new Uint8Array(await chunk.arrayBuffer()), saved, index);
+        await objects.put(objectKey(saved, `chunk-${index}`), bytes, "application/octet-stream");
+        return bytes;
+      }),
+    );
+    for (const bytes of batch) whole.update(bytes);
   }
   if (whole.digest("hex") !== bundle.sha256)
     throw new CommandError("unavailable", "Complete Source export checksum differs");
@@ -156,8 +164,15 @@ export async function confirmSourceCheckpoint(
     objectDigest(await objects.read(objectKey(saved, "manifest.json"))) !== objectDigest(manifest)
   )
     throw new Error("Source manifest confirmation failed");
-  for (let i = 0; i < bundle.chunks.length; i++)
-    checkedBundle(await objects.read(objectKey(saved, `chunk-${i}`)), saved, i);
+  for (let start = 0; start < bundle.chunks.length; start += transferBatchSize) {
+    const end = Math.min(start + transferBatchSize, bundle.chunks.length);
+    await Promise.all(
+      Array.from({ length: end - start }, async (_, offset) => {
+        const index = start + offset;
+        checkedBundle(await objects.read(objectKey(saved, `chunk-${index}`)), saved, index);
+      }),
+    );
+  }
   const result = await drizzleTransaction(sql)
     .update(substrateSource)
     .set({ generation: saved.generation, checkpoint: saved })

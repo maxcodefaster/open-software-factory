@@ -40,13 +40,7 @@ export async function preflight(ctx: LocalFactoryContext) {
   requireNativeForgeOrigin(process.env, nativeConfiguration);
   if (action === "publish-runtime" || !(await publishedRuntimeArtifacts(sharedStateDirectory)))
     requireNativeBrowserImage(process.env);
-  for (const value of [upstream.docker.image, upstream.nodeDevelopment.image])
-    requirePinnedImage(value);
-  if (
-    !/^\d+\.\d+\.\d+$/.test(upstream.devcontainersCli.version) ||
-    !/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(upstream.devcontainersCli.integrity)
-  )
-    throw new Error("Dev Containers CLI pin/integrity is invalid");
+  requirePinnedImage(upstream.nodeDevelopment.image);
   const dockerOS = await command(["docker", "info", "--format", "{{.OSType}}"], { quiet: true });
   if (dockerOS !== "linux") throw new Error("Factory requires a running Linux Docker daemon");
   await command(["git", "--version"], { quiet: true });

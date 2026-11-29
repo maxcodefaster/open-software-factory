@@ -26,16 +26,6 @@
     "sha256": "926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e",
     "sha3_256": "b6ced585c750916b1052667239a12c25a7ff34e7f06e1e6e01ecb0427657d9c4"
   },
-  "docker": {
-    "version": "29.9.0",
-    "image": "docker.io/library/docker:29.9.0-dind@sha256:0b6d18a4a222e71c88be6034926b4f6cde2fc33c2218643d03ccfddc65995470"
-  },
-  "dockerCompose": {
-    "version": "5.7.0-dev.1e1c577",
-    "commit": "1e1c577eab08ceb5ff0fcf4d8e3cbbc08a34ef35",
-    "source": "https://github.com/docker/compose/archive/1e1c577eab08ceb5ff0fcf4d8e3cbbc08a34ef35.tar.gz",
-    "sha256": "c7ba4001a9b927b78ef8a527ce3989428cd35a852d8fd7d679e9e460d1c54d8f"
-  },
   "node": {
     "version": "24.22.3",
     "image": "docker.io/library/node:24.22.3-alpine3.23@sha256:3946fb783fdce8a2812136ea694bc95c698c4f4096f3fd18568dc27a8ac389dc"
@@ -44,18 +34,10 @@
     "version": "24.22.3",
     "image": "docker.io/library/node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54"
   },
-  "gitFeature": {
-    "version": "1.3.8",
-    "image": "ghcr.io/devcontainers/features/git@sha256:fd75977de13a9979000e0e78baf949adb0ca71d2398995fa22e0a36d7e7e7fe2"
-  },
   "go": {
     "version": "1.27.4",
     "image": "docker.io/library/golang:1.27.4-alpine3.23@sha256:f70850ef6ce341e8b6427f677049145d63c0b7ce002d4d7e3d464828b1b96dcd",
     "testImage": "docker.io/library/golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea"
-  },
-  "devcontainersCli": {
-    "version": "0.89.0",
-    "integrity": "sha512-LzaoOGKQ/Zql6PsiZ4hVIYVZagzWkD65aG/1ou5/Kly5Y1PtjLg1yn7qu+LZCzVoAl6DZZ/pbz8qOO4RLNlqMg=="
   },
   "theia": {
     "version": "1.77.0",

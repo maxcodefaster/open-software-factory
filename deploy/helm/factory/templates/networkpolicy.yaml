@@ -18,7 +18,7 @@ not an internal HTTP Forgejo route. Neither path may reach PostgreSQL, OpenBao o
 {{- $runtime := dict "namespaceSelector" (dict "matchLabels" (dict "app.kubernetes.io/managed-by" "open-software-factory")) }}
 {{- $controller := dict "namespaceSelector" (default (dict) .Values.networkPolicy.ingressControllerNamespaceSelector) }}
 {{- $peers := dict }}
-{{- range $component := list "factory" "forgejo" "zero" "postgres" "openbao" "objects" "maintenance" "backup" }}
+{{- range $component := list "factory" "forgejo" "zero" "postgres" "openbao" "objects" "voice" "maintenance" "backup" }}
 {{- $_ := set $peers $component (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/instance" $instance "app.kubernetes.io/component" $component))) }}
 {{- end }}
 {{- /*
@@ -33,6 +33,9 @@ their labels. The backup steps retry their connections for that reason.
   (dict "component" "postgres" "port" 5432 "from" (concat (list (get $peers "factory") (get $peers "zero") (get $peers "maintenance")) $backup))
   (dict "component" "openbao" "port" 8200 "from" (concat (list (get $peers "factory") (get $peers "openbao")) $backup))
   (dict "component" "objects" "port" 3900 "from" (concat (list (get $peers "factory")) $backup)) }}
+{{- if .Values.voice.enabled }}
+{{- $rules = append $rules (dict "component" "voice" "port" .Values.voice.port "from" (list (get $peers "factory"))) }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -96,4 +99,27 @@ spec:
               app.kubernetes.io/component: openbao
       ports:
         - {protocol: TCP, port: 8200}
+{{- if .Values.voice.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-restrict-voice-egress
+  labels:
+    {{- include "factory.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $instance | quote }}
+      app.kubernetes.io/component: voice
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    {{- if .Values.voice.allowModelDownloadEgress }}
+    - ports:
+        - {protocol: TCP, port: 443}
+    {{- end }}
+{{- end }}
 {{- end }}

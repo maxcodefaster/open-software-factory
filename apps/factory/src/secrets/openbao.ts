@@ -145,3 +145,28 @@ export function createOpenBaoKV(input: OpenBaoOptions = openBaoEnvironment()) {
     },
   };
 }
+
+export type TypedOpenBaoStore<T> = {
+  readonly configured: boolean;
+  read(key: string): Promise<T | undefined>;
+  create(key: string, value: T): Promise<void>;
+  renew(): Promise<void>;
+  removeImport(key: string): Promise<void>;
+};
+
+/** Shared typed wrapper over Factory's OpenBao KV store. */
+export function createTypedOpenBaoStore<T>(
+  schema: z.ZodType<T>,
+  validateKey?: (key: string) => string,
+  options?: OpenBaoOptions,
+): TypedOpenBaoStore<T> {
+  const store = createOpenBaoKV(options);
+  const check = (key: string) => (validateKey ? validateKey(key) : key);
+  return {
+    configured: store.configured,
+    read: (key) => store.read(check(key), schema),
+    create: (key, value) => store.create(check(key), value, schema),
+    renew: store.renew,
+    removeImport: store.removeImport,
+  };
+}

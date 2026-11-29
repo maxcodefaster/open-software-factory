@@ -62,7 +62,7 @@ async function open(
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Login & security", "Personal");
+  await chooseSettingsPage(page, "Login & security", "Account");
   return { calls, logs, region: page.getByRole("region", { name: "Change password" }) };
 }
 
@@ -87,56 +87,58 @@ for (const width of [1440, 390]) {
       },
     });
     await expect(region.getByRole("heading", { name: "Change password" })).toBeVisible();
+    await region.getByRole("button", { name: "Change password", exact: true }).click();
+    const dialog = region.getByRole("dialog", { name: "Change password" });
     for (const field of ["Current password", "New password", "Confirm new password"])
-      await expect(region.getByLabel(field, { exact: true })).toHaveAttribute("type", "password");
-    const submit = region.getByRole("button", { name: "Change password", exact: true });
+      await expect(dialog.getByLabel(field, { exact: true })).toHaveAttribute("type", "password");
+    const submit = dialog.getByRole("button", { name: "Change password", exact: true });
 
     // Policy refusals are explicit and never reach the server.
-    await fill(region, {
+    await fill(dialog, {
       currentPassword: current,
       newPassword: "short",
       confirmPassword: "short",
     });
     await submit.click();
-    await expect(region.getByRole("alert")).toHaveText(/at least 12 characters/);
-    await fill(region, { newPassword: next, confirmPassword: typo });
+    await expect(dialog.getByRole("alert")).toHaveText(/at least 12 characters/);
+    await fill(dialog, { newPassword: next, confirmPassword: typo });
     await submit.click();
-    await expect(region.getByRole("alert")).toHaveText(
+    await expect(dialog.getByRole("alert")).toHaveText(
       "The new password and its confirmation differ.",
     );
-    await fill(region, {
+    await fill(dialog, {
       currentPassword: next,
       newPassword: next,
       confirmPassword: next,
     });
     await submit.click();
-    await expect(region.getByRole("alert")).toHaveText(/differs from the current/);
-    await fill(region, {
+    await expect(dialog.getByRole("alert")).toHaveText(/differs from the current/);
+    await fill(dialog, {
       currentPassword: "",
       newPassword: next,
       confirmPassword: next,
     });
     await submit.click();
-    await expect(region.getByRole("alert")).toHaveText("Enter your current password.");
+    await expect(dialog.getByRole("alert")).toHaveText("Enter your current password.");
     expect(calls).toHaveLength(0);
 
     // The server's refusal of a wrong current password is shown as written.
-    await fill(region, {
+    await fill(dialog, {
       currentPassword: "wrong-fixture-secret-0",
       newPassword: next,
       confirmPassword: next,
     });
     await submit.click();
-    await expect(region.getByRole("alert")).toHaveText("The current password is incorrect.");
+    await expect(dialog.getByRole("alert")).toHaveText("The current password is incorrect.");
     expect(calls).toHaveLength(1);
     await page.screenshot({ path: `${evidence}/refused-${width}.png`, fullPage: true });
 
     // Keyboard only: Tab through the fields and press Enter in the last one.
-    await region.getByLabel("Current password", { exact: true }).fill(current);
-    await region.getByLabel("New password", { exact: true }).focus();
-    await expect(region.getByLabel("New password", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Current password", { exact: true }).fill(current);
+    await dialog.getByLabel("New password", { exact: true }).focus();
+    await expect(dialog.getByLabel("New password", { exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(region.getByLabel("Confirm new password", { exact: true })).toBeFocused();
+    await expect(dialog.getByLabel("Confirm new password", { exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(region.getByRole("status")).toContainText(
       "Password changed. Other browser sessions were signed out.",
@@ -147,8 +149,7 @@ for (const width of [1440, 390]) {
       newPassword: next,
       confirmPassword: next,
     });
-    for (const field of ["Current password", "New password", "Confirm new password"])
-      await expect(region.getByLabel(field, { exact: true })).toHaveValue("");
+    await expect(dialog).toHaveCount(0);
     await page.screenshot({ path: `${evidence}/changed-${width}.png`, fullPage: true });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -169,12 +170,16 @@ test.describe("touch password change", () => {
   test.use({ viewport: { width: 390, height: 1000 }, isMobile: true, hasTouch: true });
   test("is operable by touch and keeps 44px targets", async ({ page }) => {
     const { calls, region } = await open(page);
-    await fill(region, {
+    const opener = region.getByRole("button", { name: "Change password", exact: true });
+    expect((await opener.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await opener.tap();
+    const dialog = region.getByRole("dialog", { name: "Change password" });
+    await fill(dialog, {
       currentPassword: current,
       newPassword: next,
       confirmPassword: next,
     });
-    const submit = region.getByRole("button", { name: "Change password", exact: true });
+    const submit = dialog.getByRole("button", { name: "Change password", exact: true });
     expect((await submit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await submit.tap();
     await expect(region.getByRole("status")).toContainText("Password changed.");
@@ -184,7 +189,7 @@ test.describe("touch password change", () => {
 
 test("accounts without a Factory password are not offered a change", async ({ page }) => {
   await open(page, { available: false });
-  await expect(page.getByRole("heading", { name: "Browser sessions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Change password" })).toHaveCount(0);
   await expect(page.getByLabel("Current password")).toHaveCount(0);
 });
@@ -197,11 +202,5 @@ test("a stale sign-in disables the change with its reason and never writes", asy
     region.getByText("Confirm your identity above before changing your password."),
   ).toBeVisible();
   await expect(submit).toHaveAccessibleDescription(/Confirm your identity above/);
-  await fill(region, {
-    currentPassword: current,
-    newPassword: next,
-    confirmPassword: next,
-  });
-  await region.getByLabel("Confirm new password", { exact: true }).press("Enter");
   expect(calls).toHaveLength(0);
 });

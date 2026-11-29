@@ -48,7 +48,7 @@ export const releaseDateLabel = (value: string) =>
   });
 
 export function focusDecision(trigger: HTMLElement) {
-  const entry = trigger.closest("li");
+  const entry = trigger.closest("li, dialog");
   queueMicrotask(() => {
     const decision = entry?.querySelector<HTMLElement>(".release-confirmation");
     decision?.querySelector<HTMLElement>("h4")?.focus();

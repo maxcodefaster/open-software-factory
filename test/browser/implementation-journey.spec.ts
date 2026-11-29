@@ -3813,11 +3813,11 @@ test("Settings is a retained Project-bound workspace tab with no modal", async (
   const navigation = settings.getByRole("navigation", { name: "Settings navigation" });
   await expect(navigation.getByRole("heading", { level: 3 })).toHaveText([
     "Project · Implementation UX",
-    "Libraries",
-    "Personal",
-    "Factory administration",
+    "AI & Tools",
+    "Account",
+    "Administration",
   ]);
-  await chooseSettingsScope(page, "libraries");
+  await chooseSettingsScope(page, "ai-tools");
   const skills = navigation.getByRole("button", { name: "Skills", exact: true });
   await skills.click();
   await page.getByRole("tab", { name: title, exact: true }).click();

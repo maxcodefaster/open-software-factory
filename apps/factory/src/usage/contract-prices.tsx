@@ -100,8 +100,7 @@ export function ContractPrices() {
     }
   }
   return (
-    <details class="usage-breakdown">
-      <summary>Contract prices</summary>
+    <div class="usage-contract-prices">
       <p class="usage-note">
         Provider catalogue prices are automatic. Override negotiated rates in USD per million
         tokens. Empty rates remain unknown; enter 0 only when that bucket is free.
@@ -241,6 +240,6 @@ export function ContractPrices() {
           <p role="status">{notice()}</p>
         </Show>
       </form>
-    </details>
+    </div>
   );
 }

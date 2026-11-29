@@ -118,7 +118,6 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
     "research"
       ? (dependencies.conversation()?.mode ?? "investigate")
       : dependencies.conversation()?.mode === "build" ||
-          preparingImplementation() ||
           (dependencies.correctionTarget() &&
             dependencies.assistantTicketID() &&
             dependencies.correctionTarget() === selectedChange()?.id)

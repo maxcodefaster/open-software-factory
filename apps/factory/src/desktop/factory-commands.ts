@@ -219,6 +219,11 @@ export function createFactoryCommands(dependencies: FactoryCommandsDependencies)
     resetAgentView: agentState.resetAgentView,
     setConversation: conversationState.replace,
     openWorkspaceTab: workspaceActions.openWorkspaceTab,
+    upsertBackgroundTab: workspaceActions.upsertBackgroundTab,
+    onShowTicketIDE: () => {
+      windowState.setTicketArtifactMode("ide");
+      if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+    },
     mutate: dependencies.mutate,
     updateWorkspaceTab: workspaces.update,
     refreshServerState: reads.refreshServerState,

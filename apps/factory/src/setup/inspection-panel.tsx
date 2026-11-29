@@ -10,6 +10,7 @@ import {
   startSetupInspection,
   stopSetupInspection,
 } from "../server-functions/setup";
+import { SettingsDialog } from "../ui/settings-dialog";
 
 const retainedCommand = z
   .object({
@@ -33,6 +34,7 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
   const [readFailed, setReadFailed] = createSignal(false);
   const [pending, setPending] = createSignal<z.infer<typeof retainedCommand>>();
   const [correcting, setCorrecting] = createSignal(false);
+  const [filesOpen, setFilesOpen] = createSignal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   let readVersion = 0;
@@ -242,17 +244,36 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
                   Only these missing configuration files will be added. Application code stays
                   unchanged.
                 </p>
-                <details>
-                  <summary>Configuration files</summary>
+                <div class="control-actions">
+                  <button type="button" class="quiet-button" onClick={() => setFilesOpen(true)}>
+                    Inspect configuration files ({output().files.length})
+                  </button>
+                </div>
+                <SettingsDialog
+                  open={filesOpen()}
+                  title="Configuration files"
+                  subtitle="Only these missing configuration files will be added."
+                  wide
+                  onClose={() => setFilesOpen(false)}
+                  footer={
+                    <button
+                      type="button"
+                      class="primary-button"
+                      onClick={() => setFilesOpen(false)}
+                    >
+                      Done
+                    </button>
+                  }
+                >
                   <For each={output().files}>
                     {(file) => (
-                      <details>
-                        <summary>{file.path}</summary>
+                      <section class="setup-file-preview">
+                        <h4>{file.path}</h4>
                         <pre>{file.content}</pre>
-                      </details>
+                      </section>
                     )}
                   </For>
-                </details>
+                </SettingsDialog>
                 <Show when={value()?.state === "proposal"}>
                   <button
                     type="button"

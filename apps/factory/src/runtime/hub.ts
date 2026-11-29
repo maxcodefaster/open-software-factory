@@ -49,6 +49,11 @@ export class RuntimeHub {
     this.#channels.onAppRunning(listener);
   }
 
+  /** Wait until the Attempt's readiness/source status changes, timeout expires, or signal aborts. */
+  waitForUpdate(attemptID: string, timeoutMS: number, signal?: AbortSignal) {
+    return this.#channels.waitForUpdate(attemptID, timeoutMS, signal);
+  }
+
   allow(
     attemptID: string,
     generation: number,

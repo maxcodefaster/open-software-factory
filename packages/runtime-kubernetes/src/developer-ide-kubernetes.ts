@@ -2,6 +2,7 @@ import { z } from "zod";
 import { runCommand } from "./command";
 import { kubernetesCommand } from "./config";
 import type { renderDeveloperIDEResources } from "./developer-ide-manifest";
+import { inClusterKubernetesRequest, isInClusterKubernetes } from "./kubernetes-api";
 
 type Resources = readonly ReturnType<typeof renderDeveloperIDEResources>[number][];
 export interface DeveloperIDEKubernetesClient {
@@ -28,6 +29,33 @@ function readFailure(message: string) {
 }
 
 async function kubectl(args: string[], input?: string) {
+  if (isInClusterKubernetes()) {
+    if (args[0] === "get" && args[1] === "namespace" && args[2]) {
+      const res = await inClusterKubernetesRequest(
+        "GET",
+        `/api/v1/namespaces/${encodeURIComponent(args[2])}`,
+      );
+      if (res.status === 404) return { exitCode: 1, stdout: "", stderr: "NotFound" };
+      if (res.status < 200 || res.status >= 300)
+        return { exitCode: 1, stdout: "", stderr: res.body.slice(0, 1024) };
+      return { exitCode: 0, stdout: res.body, stderr: "" };
+    }
+    if (args[0] === "create" && input) {
+      const parsed = JSON.parse(input) as { kind?: string; metadata?: { namespace?: string } };
+      const path =
+        parsed.kind === "Namespace"
+          ? "/api/v1/namespaces"
+          : parsed.kind === "Pod" && parsed.metadata?.namespace
+            ? `/api/v1/namespaces/${encodeURIComponent(parsed.metadata.namespace)}/pods`
+            : null;
+      if (path) {
+        const res = await inClusterKubernetesRequest("POST", path, input);
+        if (res.status < 200 || res.status >= 300)
+          return { exitCode: 1, stdout: "", stderr: res.body.slice(0, 1024) };
+        return { exitCode: 0, stdout: res.body, stderr: "" };
+      }
+    }
+  }
   return runCommand(kubernetesCommand(["--request-timeout=10s", ...args]), input);
 }
 const metadata = z.object({

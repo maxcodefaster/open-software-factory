@@ -53,7 +53,12 @@ for (const destination of ["Skills", "MCP connections"])
     expect(await button.isVisible()).toBe(true);
     await expect(navigation.locator(".settings-scope-hint")).toHaveCount(0);
     await expect(navigation.getByRole("combobox", { name: "Settings scope" })).toHaveCount(0);
-    await expect(navigation.getByRole("heading", { name: "Libraries", exact: true })).toBeVisible();
+    await expect(
+      navigation.getByRole("heading", { name: "AI & Tools", exact: true }),
+    ).toBeVisible();
+    // Ensure zero duplicate navigation entries exist across the sidebar.
+    const navLabels = await navigation.locator("button").allInnerTexts();
+    expect(new Set(navLabels).size).toBe(navLabels.length);
     await button.click();
     await expect(button).toHaveAttribute("aria-current", "page");
     await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
@@ -77,7 +82,7 @@ for (const destination of ["Skills", "MCP connections"])
     });
   });
 
-test("Monitoring does not load or show allowance editors until Usage & limits is selected", async ({
+test("Insights does not load or show allowance editors until Usage & limits is selected", async ({
   page,
 }) => {
   const usage = await factoryFunctionMatcher("getUsage");
@@ -89,18 +94,17 @@ test("Monitoring does not load or show allowance editors until Usage & limits is
     if (compute(url)) reads.push("compute");
   });
   const navigation = page.getByRole("navigation", { name: "Settings navigation" });
-  const projectSection = navigation.locator("section").filter({
-    has: page.getByRole("heading", { name: "Project · Settings discovery", exact: true }),
+  const aiToolsSection = navigation.locator("section").filter({
+    has: page.getByRole("heading", { name: "AI & Tools", exact: true }),
   });
-  await projectSection.getByRole("button", { name: "Monitoring", exact: true }).click();
+  await aiToolsSection.getByRole("button", { name: "Insights", exact: true }).click();
   await expect(page.getByRole("region", { name: "Factory monitoring", exact: true })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Optional limits", exact: true })).toHaveCount(0);
+  await expect(page.locator(".settings-content details")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit limits", exact: true })).toHaveCount(0);
   expect(reads).toEqual([]);
-  await expect(page.locator(".work-history")).not.toHaveAttribute("open", "");
-  await expect(page.locator(".work-method")).not.toHaveAttribute("open", "");
   await expect(page.locator(".work-chart")).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
-  await page.locator(".workspace-window").evaluate(async (element) => {
+  await page.locator(".workspace-window:not([hidden])").evaluate(async (element) => {
     await Promise.all(
       element.getAnimations({ subtree: true }).map((animation) => animation.finished),
     );
@@ -115,8 +119,8 @@ test("Monitoring does not load or show allowance editors until Usage & limits is
     .getByRole("button", { name: /choose settings page$/i })
     .filter({ visible: true })
     .click();
-  await projectSection.getByRole("button", { name: "Usage & limits", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Optional limits", exact: true })).toBeVisible();
+  await aiToolsSection.getByRole("button", { name: "Usage & limits", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Usage & limits", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Factory monitoring", exact: true })).toHaveCount(
     0,
   );

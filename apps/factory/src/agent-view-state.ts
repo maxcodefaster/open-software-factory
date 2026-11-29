@@ -107,7 +107,12 @@ export function buildAgentActivityNotice(view: AgentView) {
     (view.state === "idle" || view.state === "starting")
   )
     return undefined;
-  if (view.runtimeState === "stopped" && view.sessionAvailable)
+  if (
+    (view.runtimeState === "stopped" ||
+      view.runtimeState === "paused" ||
+      view.runtimeState === "pausing") &&
+    view.sessionAvailable
+  )
     return view.messages.length
       ? "Showing the last activity from this retained session."
       : "Activity will load when the Workspace resumes.";

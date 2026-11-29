@@ -72,35 +72,23 @@
   gap: var(--space-2) var(--space-4);
   min-width: 0;
 }
-.release-toolbar {
-  border-bottom: 1px solid var(--line-subtle);
-}
-.release-toolbar > button {
-  margin-inline-start: auto;
-  margin-bottom: var(--space-1);
-  background: transparent;
-  border-color: transparent;
-}
-.release-tabs {
+.release-history-row {
   display: flex;
-  gap: var(--space-5);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
 }
-.release-tabs button {
-  padding: var(--space-2) var(--space-1);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--color-ink-muted);
-  font: inherit;
+.release-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
 }
-.release-tabs button[aria-pressed="true"] {
-  border-bottom-color: var(--color-ink);
-  color: var(--color-ink);
-  font-weight: var(--weight-medium);
-}
-.release-tabs button:hover {
-  background: var(--material-accent);
+.release-history-meta strong {
+  font-variant-numeric: tabular-nums;
 }
 .release-fields,
 .release-bumps {
@@ -269,9 +257,6 @@
     float: none;
     display: block;
     margin: 0 var(--space-4);
-  }
-  .release-tabs {
-    gap: var(--space-3);
   }
   .release-toolbar {
     gap: var(--space-1);

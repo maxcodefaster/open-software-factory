@@ -29,6 +29,7 @@ export function TicketSecondaryActions(props: {
   onCodingOptions?: (() => void) | undefined;
   codingOptionsDisabled?: boolean | undefined;
   requestDetails?: JSX.Element;
+  people?: JSX.Element;
   reviewSourceURL?: string | undefined;
   onReloadReview?: (() => void) | undefined;
   compactActions?: readonly TicketHeaderAction[];
@@ -81,11 +82,29 @@ export function TicketSecondaryActions(props: {
     if (panel) observer.observe(panel);
     window.addEventListener("resize", position);
     window.addEventListener("scroll", position, true);
+    const isInsideNestedPopover = (target: Node | null) => {
+      if (!panel || !(target instanceof Node)) return false;
+      for (const trigger of panel.querySelectorAll<HTMLElement>(
+        '[aria-expanded="true"][aria-controls]',
+      )) {
+        const controlledID = trigger.getAttribute("aria-controls");
+        const controlled = controlledID ? document.getElementById(controlledID) : null;
+        if (controlled?.contains(target)) return true;
+      }
+      return target instanceof Element && Boolean(target.closest(".ticket-person-picker"));
+    };
     const outside = (event: PointerEvent) => {
-      if (!root?.contains(event.target as Node) && !panel?.contains(event.target as Node)) close();
+      const target = event.target as Node | null;
+      if (!root?.contains(target) && !panel?.contains(target) && !isInsideNestedPopover(target)) {
+        close();
+      }
+    };
+    const closeWhenFocusLeaves = () => {
+      if (isInsideNestedPopover(document.activeElement)) return;
+      close();
     };
     window.addEventListener("pointerdown", outside);
-    const dispose = panel ? bindPopoverKeyboard(panel, opener, close) : undefined;
+    const dispose = panel ? bindPopoverKeyboard(panel, opener, closeWhenFocusLeaves) : undefined;
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", position);
@@ -132,6 +151,7 @@ export function TicketSecondaryActions(props: {
               }
             >
               <Show when={view() === "actions"}>
+                <div class="ticket-menu-people-row">{props.people}</div>
                 <For each={props.compactActions ?? []} keyed={(action) => action.id}>
                   {(action) => (
                     <button

@@ -1,0 +1,114 @@
+/* Apple/macOS-style frosted-glass right-click context menu */
+
+.factory-context-menu {
+  position: fixed;
+  z-index: calc(var(--layer-modal, 200) + 20);
+  display: grid;
+  min-width: 196px;
+  max-width: min(260px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: var(--space-1);
+  gap: var(--space-0-5);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md);
+  color: var(--color-ink);
+  background: var(--material-popover, var(--material-window));
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  animation: context-menu-in var(--duration-fast) var(--ease-spring);
+}
+
+.factory-context-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--color-ink);
+  background: transparent;
+  font: var(--weight-medium) var(--text-sm) / 1.2 var(--font-interface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.factory-context-item:hover:not(:disabled),
+.factory-context-item:focus-visible:not(:disabled) {
+  color: var(--color-river-deep);
+  background: var(--material-accent);
+  outline: none;
+}
+
+.factory-context-item[data-danger="true"] {
+  color: var(--color-danger);
+}
+
+.factory-context-item[data-danger="true"]:hover:not(:disabled),
+.factory-context-item[data-danger="true"]:focus-visible:not(:disabled) {
+  color: var(--color-danger);
+  background: var(--material-danger);
+}
+
+.factory-context-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.factory-context-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--color-ink-muted);
+}
+
+.factory-context-item:hover:not(:disabled) .factory-context-icon,
+.factory-context-item:focus-visible:not(:disabled) .factory-context-icon {
+  color: inherit;
+}
+
+.factory-context-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.factory-context-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-context-shortcut {
+  flex: none;
+  color: var(--color-ink-faint);
+  font: var(--weight-medium) 11px / 1 var(--font-technical);
+}
+
+.factory-context-separator {
+  height: 1px;
+  margin: var(--space-1) var(--space-1);
+  border: 0;
+  background: var(--line-subtle);
+}
+
+@keyframes context-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@media (pointer: coarse) {
+  .factory-context-item {
+    min-height: 36px;
+  }
+}

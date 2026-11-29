@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-type SettingsScope = "project" | "libraries" | "personal" | "system";
+type SettingsScope = "project" | "ai-tools" | "account" | "system";
 
 async function openSettingsNavigation(page: Page) {
   const workspace = page
@@ -32,9 +32,7 @@ export async function chooseSettingsPage(page: Page, label: string, group?: stri
 }
 
 export async function openSetupRecovery(page: Page, group?: string) {
-  await chooseSettingsPage(page, "Environments", group);
-  const disclosure = page.locator(".settings-setup-recovery");
-  if ((await disclosure.getAttribute("open")) === null) await disclosure.locator("summary").click();
+  await chooseSettingsPage(page, "Setup", group);
   await expect(
     page.getByRole("region", { name: "Project setup settings", exact: true }),
   ).toBeVisible();

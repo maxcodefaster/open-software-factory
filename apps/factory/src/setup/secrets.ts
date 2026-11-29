@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createOpenBaoKV, type OpenBaoOptions } from "../secrets/openbao";
+import { createTypedOpenBaoStore, type OpenBaoOptions } from "../secrets/openbao";
 
 const importCredential = z
   .object({
@@ -16,11 +16,11 @@ export type ImportSecrets = {
   remove(key: string): Promise<void>;
 };
 export function createImportSecrets(options?: OpenBaoOptions): ImportSecrets {
-  const store = createOpenBaoKV(options);
+  const store = createTypedOpenBaoStore(importCredential, undefined, options);
   return {
     configured: store.configured,
-    read: (key) => store.read(key, importCredential),
-    create: (key, value) => store.create(key, value, importCredential),
+    read: store.read,
+    create: store.create,
     remove: store.removeImport,
   };
 }

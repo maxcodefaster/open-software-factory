@@ -111,7 +111,7 @@ test("a waiting Interview question is not reported as saved requirements ready t
 });
 
 for (const width of [1440, 390]) {
-  test(`unfinished technical planning resumes from the single Ticket action at ${width}px`, async ({
+  test(`unfinished technical planning keeps Implement enabled while offering Continue technical planning at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -119,30 +119,25 @@ for (const width of [1440, 390]) {
     await expect(page.getByLabel("Ticket progress", { exact: true })).toContainText(
       "Technical planning is unfinished",
     );
-    if (width <= 760) {
-      await page.getByRole("button", { name: "Ticket actions", exact: true }).click();
-      await expect(page.getByRole("menuitem", { name: "Implement", exact: true })).toBeDisabled();
-      await page.keyboard.press("Escape");
-    } else {
-      await expect(page.getByRole("button", { name: "Implement", exact: true })).toBeDisabled();
-    }
+    await expect(page.getByRole("button", { name: "Implement", exact: true })).toBeEnabled();
     await expect(page.getByRole("navigation", { name: "Ticket chapters" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Ask AI to clarify", exact: true })).toHaveCount(
       0,
       { timeout: 1_500 },
     );
-    await page.getByRole("button", { name: "Continue technical planning", exact: true }).click();
+    if (width <= 760) {
+      await page.getByRole("button", { name: "Ticket actions", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Continue technical planning", exact: true })
+        .click();
+    } else {
+      await page.getByRole("button", { name: "Continue technical planning", exact: true }).click();
+    }
     await expect(page.getByLabel("Fixture action")).toHaveText("Technical planning commissioned");
     await expect(page.getByLabel("Fixture commands")).toHaveText(
       JSON.stringify({ work: 1, saves: 0, approvals: 0 }),
     );
-    if (width <= 760) {
-      await page.getByRole("button", { name: "Ticket actions", exact: true }).click();
-      await expect(page.getByRole("menuitem", { name: "Implement", exact: true })).toBeDisabled();
-      await page.keyboard.press("Escape");
-    } else {
-      await expect(page.getByRole("button", { name: "Implement", exact: true })).toBeDisabled();
-    }
+    await expect(page.getByRole("button", { name: "Implement", exact: true })).toBeDisabled();
     await page.screenshot({ path: `${directory}/continue-technical-${width}.png`, fullPage: true });
   });
 }
@@ -763,7 +758,7 @@ test("stale scope, contributors and manual tickets keep their authority boundari
   );
   await page.screenshot({ path: `${directory}/technical-planning-pending.png`, fullPage: true });
   await page.goto(`${origin}/ticket-planning.html?empty&unresolved`);
-  await expect(page.getByRole("button", { name: "Implement", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Implement", exact: true })).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Continue technical planning", exact: true }),
   ).toBeVisible();

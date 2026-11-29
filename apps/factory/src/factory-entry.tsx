@@ -1,4 +1,14 @@
-import { createMemo, createSignal, Errored, Loading, lazy, Match, Show, Switch } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  Errored,
+  Loading,
+  lazy,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
 import { defaultDesktopBackgroundKey } from "#interface-domain/background";
 import { loadBootstrap } from "./bootstrap/client";
 import { plainErrorMessage } from "./command-error";
@@ -13,23 +23,30 @@ export function Factory() {
   const authorization = mcpAuthorizationQuery(window.location.href);
   const bootstrap = createMemo(() => loadBootstrap());
   const [error, setError] = createSignal("");
+  let bootBackoffMS = 1_500;
   const authenticated = () => {
     const value = bootstrap();
     return value?.session ? { ...value, session: value.session } : undefined;
   };
-  const opening = (message?: () => string, retry?: () => void) => (
-    <main class="loading" data-background={defaultDesktopBackgroundKey}>
-      <h1 class="sr-only">Open Software Factory</h1>
-      <Show when={message} fallback={<span>Opening Factory</span>}>
-        <div class="loading-error">
-          <p role="alert">{message?.()}</p>
-          <button type="button" class="quiet-button" onClick={retry}>
-            Retry opening Factory
-          </button>
-        </div>
-      </Show>
-    </main>
-  );
+  const opening = (message?: () => string, retry?: () => void) => {
+    if (retry) {
+      const delay = bootBackoffMS;
+      bootBackoffMS = Math.min(bootBackoffMS * 2, 10_000);
+      const timer = setTimeout(retry, delay);
+      onCleanup(() => clearTimeout(timer));
+    }
+    return (
+      <main class="loading" data-background={defaultDesktopBackgroundKey}>
+        <h1 class="sr-only">Open Software Factory</h1>
+        <Show when={message} fallback={<span>Opening Factory</span>}>
+          <div class="loading-error">
+            <p role="alert">{message?.()}</p>
+            <p role="status">Reconnecting automatically…</p>
+          </div>
+        </Show>
+      </main>
+    );
+  };
   return (
     <Errored
       fallback={(cause, retry) =>

@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { LearningDay } from "#conversation-domain/learning";
+import { SettingsDialog } from "../ui/settings-dialog";
 
 export const money = (nano: string | number) =>
   new Intl.NumberFormat("en-US", {
@@ -55,6 +56,7 @@ const duration = (seconds: number) =>
 export function WorkChart(props: { days: LearningDay[] }) {
   let plot: HTMLDivElement | undefined;
   const [chartWidth, setChartWidth] = createSignal(760);
+  const [tableOpen, setTableOpen] = createSignal(false);
   createEffect(
     () => props.days,
     () => {
@@ -129,23 +131,27 @@ export function WorkChart(props: { days: LearningDay[] }) {
   return (
     <section class="work-chart" aria-label="Work trends">
       <div class="work-chart-toolbar">
-        <fieldset class="work-chart-metrics" aria-label="Chart metric">
-          <For each={Object.entries(labels) as [Metric, string][]}>
-            {([key, label]) => (
-              <button
-                type="button"
-                aria-pressed={metric() === key ? "true" : "false"}
-                onClick={() => {
-                  setMetric(key);
-                  setSelected(undefined);
-                }}
-              >
-                {label}
-              </button>
-            )}
-          </For>
-        </fieldset>
-        <span class="work-period">28 days · UTC</span>
+        <label class="settings-scope-picker">
+          Metric
+          <select
+            aria-label="Chart metric"
+            value={metric()}
+            onChange={(event) => {
+              setMetric(event.currentTarget.value as Metric);
+              setSelected(undefined);
+            }}
+          >
+            <For each={Object.entries(labels) as [Metric, string][]}>
+              {([key, label]) => <option value={key}>{label}</option>}
+            </For>
+          </select>
+        </label>
+        <div class="settings-section-actions">
+          <span class="work-period">28 days · UTC</span>
+          <button type="button" class="quiet-button" onClick={() => setTableOpen(true)}>
+            View daily data
+          </button>
+        </div>
       </div>
       <div class="work-chart-plot" ref={plot}>
         {/* biome-ignore lint/a11y/useSemanticElements: SVG data marks need an accessible group; an HTML fieldset cannot replace the plot. */}
@@ -269,11 +275,20 @@ export function WorkChart(props: { days: LearningDay[] }) {
                 ? "Saved model-price estimates, including work review. Missing prices are not zero."
                 : "Settled model operations. Completed does not mean independently verified.")}
       </p>
-      <details class="work-chart-data">
-        <summary>View daily data</summary>
+      <SettingsDialog
+        open={tableOpen()}
+        title="Daily data"
+        subtitle="Last 28 days, UTC. Empty quality cells mean no reviewed evidence."
+        wide
+        onClose={() => setTableOpen(false)}
+        footer={
+          <button type="button" class="primary-button" onClick={() => setTableOpen(false)}>
+            Done
+          </button>
+        }
+      >
         <section class="work-data-scroll" aria-label="Daily data" tabindex="0">
           <table>
-            <caption>Last 28 days, UTC. Empty quality cells mean no reviewed evidence.</caption>
             <thead>
               <tr>
                 <th>Date</th>
@@ -311,7 +326,7 @@ export function WorkChart(props: { days: LearningDay[] }) {
             </tbody>
           </table>
         </section>
-      </details>
+      </SettingsDialog>
     </section>
   );
 }

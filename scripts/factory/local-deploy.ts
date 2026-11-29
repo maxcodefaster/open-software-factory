@@ -1,0 +1,177 @@
+import { resolve } from "node:path";
+
+const kubeconfig = process.env["KUBECONFIG"] ?? resolve(".factory/local-cluster.kubeconfig");
+const namespace = process.env["FACTORY_LOCAL_NAMESPACE"] ?? "factory-local";
+const deployment = process.env["FACTORY_LOCAL_DEPLOYMENT"] ?? "factory";
+const platform =
+  process.env["FACTORY_LOCAL_PLATFORM"] ??
+  (process.arch === "arm64" ? "linux/arm64" : "linux/amd64");
+const baseURL = process.env["FACTORY_LOCAL_URL"] ?? "https://factory.local";
+const skipPrecompress = process.env["FACTORY_SKIP_PRECOMPRESS"] ?? "1";
+
+function stripTagOrDigest(image: string) {
+  const withoutDigest = image.split("@")[0] ?? image;
+  const lastSlash = withoutDigest.lastIndexOf("/");
+  const lastColon = withoutDigest.lastIndexOf(":");
+  if (lastColon > lastSlash) return withoutDigest.slice(0, lastColon);
+  return withoutDigest;
+}
+
+function elapsedSeconds(since: number) {
+  return `${((Date.now() - since) / 1000).toFixed(1)}s`;
+}
+
+async function run(command: string[], env: Record<string, string | undefined> = process.env) {
+  const proc = Bun.spawn(command, {
+    env,
+    stdin: "inherit",
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const stdout = await new Response(proc.stdout).text();
+  const code = await proc.exited;
+  if (code !== 0) {
+    throw new Error(`Command failed (${code}): ${command.join(" ")}`);
+  }
+  return stdout.trim();
+}
+
+async function runStreaming(
+  command: string[],
+  env: Record<string, string | undefined> = process.env,
+) {
+  const proc = Bun.spawn(command, {
+    env,
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const code = await proc.exited;
+  if (code !== 0) {
+    throw new Error(`Command failed (${code}): ${command.join(" ")}`);
+  }
+}
+
+const totalStart = Date.now();
+const kenv = { ...process.env, KUBECONFIG: kubeconfig };
+
+let imageBase = process.env["FACTORY_LOCAL_IMAGE"]
+  ? stripTagOrDigest(process.env["FACTORY_LOCAL_IMAGE"])
+  : "";
+if (!imageBase) {
+  const currentImage = await run(
+    [
+      "kubectl",
+      "-n",
+      namespace,
+      "get",
+      "deployment",
+      deployment,
+      "-o",
+      "jsonpath={.spec.template.spec.containers[0].image}",
+    ],
+    kenv,
+  );
+  if (!currentImage) {
+    throw new Error(`Could not resolve current image for deployment/${deployment} in ${namespace}`);
+  }
+  imageBase = stripTagOrDigest(currentImage);
+}
+const imageTag = `${imageBase}:local-dev`;
+
+let runtimeArtifacts = process.env["FACTORY_RUNTIME_ARTIFACTS"];
+if (!runtimeArtifacts) {
+  const pod = await run(
+    [
+      "kubectl",
+      "-n",
+      namespace,
+      "get",
+      "pod",
+      "-l",
+      "app.kubernetes.io/component=factory",
+      "-o",
+      "jsonpath={.items[0].metadata.name}",
+    ],
+    kenv,
+  );
+  if (!pod) throw new Error(`No running factory pod found in namespace ${namespace}`);
+  runtimeArtifacts = await run(
+    ["kubectl", "-n", namespace, "exec", pod, "--", "cat", "/opt/factory/runtime-artifacts.json"],
+    kenv,
+  );
+}
+
+const buildStart = Date.now();
+console.log(
+  `[local-deploy] Building ${imageTag} (${platform}, skipPrecompress=${skipPrecompress})…`,
+);
+await runStreaming([
+  "docker",
+  "buildx",
+  "build",
+  "--platform",
+  platform,
+  "--push",
+  "-f",
+  "deploy/factory/Dockerfile",
+  "--build-arg",
+  `FACTORY_SKIP_PRECOMPRESS=${skipPrecompress}`,
+  "--build-arg",
+  `FACTORY_RUNTIME_ARTIFACTS=${runtimeArtifacts}`,
+  "-t",
+  imageTag,
+  ".",
+]);
+console.log(`[local-deploy] Build + push finished in ${elapsedSeconds(buildStart)}`);
+
+const inspectStart = Date.now();
+const digest = await run([
+  "docker",
+  "buildx",
+  "imagetools",
+  "inspect",
+  imageTag,
+  "--format",
+  "{{json .Manifest.Digest}}",
+]);
+const cleanDigest = digest.replaceAll('"', "").trim();
+if (!cleanDigest.startsWith("sha256:")) {
+  throw new Error(`Unexpected image digest: ${digest}`);
+}
+const clusterImage = `${imageBase}@${cleanDigest}`;
+console.log(
+  `[local-deploy] Patching deployment/${deployment} -> ${clusterImage} (${elapsedSeconds(inspectStart)})`,
+);
+
+const rolloutStart = Date.now();
+await runStreaming(
+  [
+    "kubectl",
+    "-n",
+    namespace,
+    "set",
+    "image",
+    `deployment/${deployment}`,
+    `factory=${clusterImage}`,
+  ],
+  kenv,
+);
+await runStreaming(
+  ["kubectl", "-n", namespace, "rollout", "status", `deployment/${deployment}`, "--timeout=180s"],
+  kenv,
+);
+
+const deadline = Date.now() + 30_000;
+while (Date.now() < deadline) {
+  const ready = await fetch(`${baseURL}/health/ready`, {
+    signal: AbortSignal.timeout(2_000),
+  })
+    .then((r) => r.ok)
+    .catch(() => false);
+  if (ready) break;
+  await Bun.sleep(400);
+}
+console.log(
+  `[local-deploy] Rollout ready in ${elapsedSeconds(rolloutStart)} (total ${elapsedSeconds(totalStart)}) — ${baseURL}`,
+);

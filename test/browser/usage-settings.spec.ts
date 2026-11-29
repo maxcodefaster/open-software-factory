@@ -201,11 +201,17 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
   });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsPage(page, "Usage & limits", "Factory administration");
+  await chooseSettingsPage(page, "Usage & limits", "AI & Tools");
   const usage = page.getByRole("region", { name: "Usage & limits" });
-  await expect(usage.getByLabel("Monthly Coding allowance")).toHaveValue("", { timeout: 5000 });
+  await expect(usage).toBeVisible();
+  const scopeSelect = usage.getByRole("combobox", { name: "Usage scope", exact: true });
+  await expect(scopeSelect).toBeVisible();
+  await scopeSelect.selectOption("system");
+  await expect(usage.getByText("Partial estimate.", { exact: false })).toBeVisible({
+    timeout: 5000,
+  });
+  await expect(usage.locator("details")).toHaveCount(0);
   navigations.length = 0;
-  await expect(usage.getByText("Partial estimate.", { exact: false })).toBeVisible();
   await expect(usage.getByText("Stale ·", { exact: false })).toBeVisible();
   await expect(
     usage.getByText("1 execution Sandbox · 500 millicores", { exact: false }),
@@ -215,6 +221,8 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
     "text-transform",
     "capitalize",
   );
+  await usage.getByRole("button", { name: "Edit limits", exact: true }).click();
+  await expect(usage.getByLabel("Monthly Coding allowance")).toHaveValue("", { timeout: 5000 });
   await usage.getByLabel("Monthly Coding allowance").fill("1");
   await usage.getByRole("button", { name: "Save limits", exact: true }).click();
   await expect(usage.getByRole("alert")).toBeVisible();
@@ -222,7 +230,6 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
   await expect(usage.getByText("Saved. Existing work is retained.")).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
-  await usage.getByText("Model usage", { exact: true }).click();
   await expect(usage.getByRole("cell").filter({ hasText: "exact-coding" })).toBeVisible();
   const usageTable = usage.getByRole("region", { name: "Model usage table" });
   await usageTable.focus();
@@ -230,7 +237,7 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
   expect(navigations).toEqual([]);
   await mkdir(".factory/test-results/usage-limits", { recursive: true });
   await page.screenshot({ path: ".factory/test-results/usage-limits/desktop.png" });
-  await usage.getByText("Contract prices", { exact: true }).click();
+  await usage.getByRole("button", { name: "Contract prices", exact: true }).click();
   await usage.getByLabel("Model", { exact: true }).fill("exact-coding");
   await usage.getByLabel("Input", { exact: true }).fill("2");
   await usage.getByLabel("Output", { exact: true }).fill("10");
@@ -249,7 +256,7 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
     })
     .toBeLessThanOrEqual(390);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  for (const control of await usage.locator("input,button").all()) {
+  for (const control of await usage.locator("dialog[open] input, dialog[open] button").all()) {
     const box = await control.boundingBox();
     if (!box) continue;
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -259,6 +266,7 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
     .getByRole("button", { name: "Save contract prices", exact: true })
     .scrollIntoViewIfNeeded();
   await page.screenshot({ path: ".factory/test-results/usage-limits/narrow.png" });
+  await usage.getByRole("button", { name: "Close Contract prices", exact: true }).click();
   await openProjectMenu(page);
   await page
     .getByRole("region", { name: "Projects", exact: true })
@@ -267,13 +275,11 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
     .click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsPage(page, "Usage & limits", "Project · Usage transport proof");
-  await expect(usage.getByLabel("Monthly Coding allowance")).toBeDisabled();
-  await expect(usage.getByText("Effective: 5 USD")).toBeVisible();
-  await expect(usage.getByRole("button", { name: "Save limits" })).toHaveCount(0);
-  await expect(usage.getByLabel("Installation timezone")).toHaveCount(0);
-  await expect(usage.getByText("Contract prices", { exact: true })).toHaveCount(0);
-  await usage.getByText("Your model usage", { exact: true }).click();
+  await chooseSettingsPage(page, "Usage & limits", "AI & Tools");
+  if (await scopeSelect.isVisible()) await scopeSelect.selectOption("project");
+  await expect(usage.getByText("Coding allowance $5", { exact: false })).toBeVisible();
+  await expect(usage.getByRole("button", { name: "Edit limits", exact: true })).toHaveCount(0);
+  await expect(usage.getByRole("button", { name: "Contract prices", exact: true })).toHaveCount(0);
   await expect(usage.getByRole("cell", { name: "your-exact-model openai" })).toBeVisible();
   await page.screenshot({ path: ".factory/test-results/usage-limits/project-readonly-narrow.png" });
   await page.setViewportSize({ width: 1440, height: 960 });

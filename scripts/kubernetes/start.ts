@@ -119,62 +119,90 @@ const runtimeEnvironment = runtimeArtifactEnvironment(
 if (process.env["FACTORY_STARTER_IMAGES"])
   runtimeEnvironment.FACTORY_STARTER_IMAGES = JSON.stringify(requireNativeStarterImages());
 
-console.log("Checking the installation's actual writable runtime storage");
-await requireWritableRuntimeStorage({
-  stateDirectory: directory,
+const storageReceiptFile = resolve(directory, "storage-ready-verified.json");
+const storageReceiptExpected = JSON.stringify({
+  namespace,
+  storageClass: identity.storageClass,
   image: artifacts["runtime-host"],
 });
+const pendingStorageIntent = await readFile(resolve(directory, "storage-readiness.json"), "utf8")
+  .then(() => true)
+  .catch(() => false);
+const cachedStorageReceipt = pendingStorageIntent
+  ? null
+  : await readFile(storageReceiptFile, "utf8").catch(() => null);
+if (previousIdentity !== null && cachedStorageReceipt === storageReceiptExpected) {
+  console.log("Retained runtime storage verification matches current installation; skipping probe");
+} else {
+  console.log("Checking the installation's actual writable runtime storage");
+  await requireWritableRuntimeStorage({
+    stateDirectory: directory,
+    image: artifacts["runtime-host"],
+  });
+  await writeFile(storageReceiptFile, storageReceiptExpected, { mode: 0o600 });
+}
 console.log("Preparing encrypted secrets and retained data services");
 const openbaoAddress = required("FACTORY_OPENBAO_URL");
 const openbaoName = new URL(openbaoAddress).hostname.split(".")[0] ?? "";
 if (!/^[a-z0-9][a-z0-9-]{0,62}-openbao$/.test(openbaoName))
   throw new Error("Invalid OpenBao Service name");
 
-const openbao = await bootstrapOpenBao({
-  directory: resolve(directory, "openbao"),
-  address: openbaoAddress,
-  caFile: required("FACTORY_OPENBAO_CA_FILE"),
-});
-// The backup Job mounts this Secret. The state claim stays the source; the Secret is a projection
-// that is rewritten on every start, so deleting it only needs a Factory restart.
-await execute(
-  [
-    "apply",
-    "--server-side",
-    "--force-conflicts",
-    "--field-manager=factory-bootstrap",
-    "-n",
-    namespace,
-    "-f",
-    "-",
-  ],
-  JSON.stringify({
-    apiVersion: "v1",
-    kind: "Secret",
-    metadata: {
-      name: `${openbaoName.slice(0, -"-openbao".length)}-backup-openbao`,
-      labels: {
-        "app.kubernetes.io/name": "factory",
-        "app.kubernetes.io/instance": release,
-        "app.kubernetes.io/component": "backup",
+const openbaoTask = (async () => {
+  const bootstrapped = await bootstrapOpenBao({
+    directory: resolve(directory, "openbao"),
+    address: openbaoAddress,
+    caFile: required("FACTORY_OPENBAO_CA_FILE"),
+  });
+  // The backup Job mounts this Secret. The state claim stays the source; the Secret is a projection
+  // that is rewritten on every start, so deleting it only needs a Factory restart.
+  await execute(
+    [
+      "apply",
+      "--server-side",
+      "--force-conflicts",
+      "--field-manager=factory-bootstrap",
+      "-n",
+      namespace,
+      "-f",
+      "-",
+    ],
+    JSON.stringify({
+      apiVersion: "v1",
+      kind: "Secret",
+      metadata: {
+        name: `${openbaoName.slice(0, -"-openbao".length)}-backup-openbao`,
+        labels: {
+          "app.kubernetes.io/name": "factory",
+          "app.kubernetes.io/instance": release,
+          "app.kubernetes.io/component": "backup",
+        },
       },
-    },
-    type: "Opaque",
-    data: {
-      "role-id": Buffer.from(openbao.backup.role_id).toString("base64"),
-      "secret-id": Buffer.from(openbao.backup.secret_id).toString("base64"),
-    },
-  }),
-);
-const migrated = Bun.spawn([process.execPath, "packages/db/src/migrate.ts"], {
-  env: process.env,
-  stdin: "ignore",
-  stdout: "ignore",
-  stderr: "ignore",
-});
-if ((await migrated.exited) !== 0)
-  throw new Error("Native database baseline initialization failed; existing data was preserved");
-await waitHTTP(new URL("/api/healthz", apiURL).href);
+      type: "Opaque",
+      data: {
+        "role-id": Buffer.from(bootstrapped.backup.role_id).toString("base64"),
+        "secret-id": Buffer.from(bootstrapped.backup.secret_id).toString("base64"),
+      },
+    }),
+  );
+  return bootstrapped;
+})();
+
+const migrateTask = (async () => {
+  const migrated = Bun.spawn([process.execPath, "packages/db/src/migrate.ts"], {
+    env: process.env,
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  if ((await migrated.exited) !== 0)
+    throw new Error("Native database baseline initialization failed; existing data was preserved");
+})();
+
+const [openbao] = await Promise.all([
+  openbaoTask,
+  migrateTask,
+  waitHTTP(new URL("/api/healthz", apiURL).href),
+]);
 
 async function observedForgePod() {
   const pod = z

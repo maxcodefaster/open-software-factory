@@ -47,7 +47,8 @@ export function createDesktopFocusController(options: DesktopFocusControllerOpti
         const target = isFocusableElement(openers.workspace)
           ? openers.workspace
           : (replacement ??
-            document.querySelector<HTMLElement>('.workspace-dock button[aria-label="Desktop"]'));
+            document.querySelector<HTMLElement>('.rail-app-tiles button[data-active="true"]') ??
+            document.querySelector<HTMLElement>(".rail-corner-pill"));
         target?.focus({ preventScroll: true });
       });
   }
@@ -105,20 +106,23 @@ export function createDesktopFocusController(options: DesktopFocusControllerOpti
   function projectMenuOpener(): HTMLButtonElement | undefined {
     const button =
       refs.projectControlElement?.querySelector<HTMLButtonElement>(".project-selector");
-    return button?.getClientRects().length
-      ? button
-      : (refs.settingsControlElement?.querySelector<HTMLButtonElement>("button") ?? undefined);
+    return button?.getClientRects().length ? button : refs.railToggleElement;
   }
 
   function activeMenuControl(menu: DesktopMenuOverlay): HTMLElement | undefined {
     if (menu === "project-menu") return refs.projectControlElement;
     if (menu === "settings-menu") return refs.settingsControlElement;
+    if (menu === "board-menu" || menu === "wallpaper-menu") return refs.wallpaperControlElement;
+    if (menu === "profile-menu") return refs.profileControlElement;
     return undefined;
   }
 
   function activeMenuPopover(menu: DesktopMenuOverlay): HTMLElement | undefined {
     if (menu === "project-menu") return refs.projectPopover;
     if (menu === "settings-menu") return refs.settingsPopover;
+    if (menu === "board-menu") return refs.boardMenuPopover;
+    if (menu === "wallpaper-menu") return refs.wallpaperPopover;
+    if (menu === "profile-menu") return refs.profilePopover;
     return undefined;
   }
 
@@ -126,6 +130,10 @@ export function createDesktopFocusController(options: DesktopFocusControllerOpti
     if (menu === "project-menu") return projectMenuOpener();
     if (menu === "settings-menu")
       return refs.settingsControlElement?.querySelector<HTMLButtonElement>("button") ?? undefined;
+    if (menu === "board-menu" || menu === "wallpaper-menu")
+      return refs.wallpaperControlElement?.querySelector<HTMLButtonElement>("button") ?? undefined;
+    if (menu === "profile-menu")
+      return refs.profileControlElement?.querySelector<HTMLButtonElement>("button") ?? undefined;
     return undefined;
   }
 

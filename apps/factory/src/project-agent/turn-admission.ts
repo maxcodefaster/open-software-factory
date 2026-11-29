@@ -6,8 +6,15 @@ import {
   interviewQuestionInput,
   normalizeInterviewAnswer,
 } from "#conversation-domain/conversation";
+import type { ModelConnectionReference } from "#conversation-domain/model-connection";
 import { type DatabaseTransaction, drizzleTransaction } from "#db/client";
-import { conversationEntry, requirementApproval, technicalDesignRevision } from "#db/schema";
+import {
+  conversationEntry,
+  requirementApproval,
+  requirementRevision,
+  technicalDesignRevision,
+  ticketConversation,
+} from "#db/schema";
 import { technicalPlanningBaseInput } from "#requirement-domain/technical-design";
 import { projectAuthorityIn, projectDevelopmentAuthorityIn } from "../access/authority";
 import type { AgentTurnRecord } from "../agent/turn-record";
@@ -19,12 +26,117 @@ import {
   lockConversation,
 } from "../conversations/api";
 import { admittedProjectContext, admittedTicketContext } from "./ticket-context";
-import type { ProjectTurnAdmissionDeps, ProjectTurnRequest } from "./turn-types";
+import type {
+  ProjectAgentDatabase,
+  ProjectTurnAdmissionDeps,
+  ProjectTurnRequest,
+} from "./turn-types";
 
 type AdmittedTicketContext = Awaited<ReturnType<typeof admittedTicketContext>>;
 type AdmittedProjectContext = Awaited<ReturnType<typeof admittedProjectContext>>;
 type ProjectMessageCommand = Extract<AgentTurnCommand, { kind: "project-message" }>;
 type ProjectAnswerCommand = Extract<AgentTurnCommand, { kind: "project-answer" }>;
+
+export async function hasCurrentTechnicalDesign(
+  database: ProjectAgentDatabase,
+  ticketID: string,
+): Promise<boolean> {
+  const [latestRequirement] = await database.db
+    .select({ id: requirementRevision.id })
+    .from(requirementRevision)
+    .where(eq(requirementRevision.ticketId, ticketID))
+    .orderBy(desc(requirementRevision.ordinal))
+    .limit(1);
+  if (!latestRequirement) return false;
+  const [approval] = await database.db
+    .select({ id: requirementApproval.id })
+    .from(requirementApproval)
+    .where(eq(requirementApproval.ticketId, ticketID))
+    .limit(1);
+  if (approval) return false;
+  const [conversation] = await database.db
+    .select({ mode: ticketConversation.mode })
+    .from(ticketConversation)
+    .where(eq(ticketConversation.ticketId, ticketID))
+    .limit(1);
+  if (conversation && conversation.mode !== "plan") return false;
+  const [latestDesign] = await database.db
+    .select({ requirementRevisionId: technicalDesignRevision.requirementRevisionId })
+    .from(technicalDesignRevision)
+    .where(eq(technicalDesignRevision.ticketId, ticketID))
+    .orderBy(desc(technicalDesignRevision.ordinal))
+    .limit(1);
+  return latestDesign?.requirementRevisionId === latestRequirement.id;
+}
+
+export async function resolveTechnicalDesignModel(
+  deps: Pick<ProjectTurnAdmissionDeps, "modelSettings" | "modelConnections">,
+  tx: DatabaseTransaction,
+  scope: { projectID: string; userID: string },
+): Promise<{ modelId: string; modelConnection?: ModelConnectionReference }> {
+  const [buildConnection, planningConnection] = await Promise.all([
+    deps.modelConnections.reference("build", tx),
+    deps.modelConnections.reference("planning", tx),
+  ]);
+  const envBuildConfigured =
+    !planningConnection &&
+    Boolean(process.env["FACTORY_AGENT_MODEL_ID"]?.trim()) &&
+    Boolean(process.env["FACTORY_MODEL_API_KEY"]?.trim());
+  if (buildConnection || envBuildConfigured) {
+    try {
+      const modelId = await deps.modelSettings.resolve("build", tx, scope);
+      return {
+        modelId,
+        ...(buildConnection ? { modelConnection: buildConnection } : {}),
+      };
+    } catch (cause) {
+      if (!(cause instanceof CommandError && cause.code === "unavailable")) throw cause;
+    }
+  }
+  const modelId = await deps.modelSettings.resolve("planning", tx, scope);
+  return {
+    modelId,
+    ...(planningConnection ? { modelConnection: planningConnection } : {}),
+  };
+}
+
+async function isTechnicalPlanningAnswer(
+  tx: DatabaseTransaction,
+  conversationID: string,
+  command: ProjectAnswerCommand,
+): Promise<boolean> {
+  const db = drizzleTransaction(tx);
+  const [question] = await db
+    .select({ ordinal: conversationEntry.ordinal })
+    .from(conversationEntry)
+    .where(
+      and(
+        eq(conversationEntry.id, command.questionEntryId),
+        eq(conversationEntry.conversationId, conversationID),
+        eq(conversationEntry.kind, "question"),
+        sql<boolean>`${conversationEntry.payload}->>'contextId' IS NOT DISTINCT FROM ${command.contextId ?? null}`,
+      ),
+    );
+  if (!question) return false;
+  const [request] = await db
+    .select({
+      intent: sql<string | null>`${conversationEntry.payload}->>'intent'`,
+      hasTechnicalBase: sql<boolean>`${conversationEntry.payload} ? 'technicalBase'`,
+    })
+    .from(conversationEntry)
+    .where(
+      and(
+        eq(conversationEntry.conversationId, conversationID),
+        sql<boolean>`${conversationEntry.ordinal} < ${question.ordinal}`,
+        eq(conversationEntry.kind, "user-message"),
+        sql<boolean>`${conversationEntry.payload}->>'contextId' IS NOT DISTINCT FROM ${command.contextId ?? null}`,
+        sql<boolean>`coalesce(${conversationEntry.payload}->>'intent','') != 'project-research'`,
+      ),
+    )
+    .orderBy(desc(conversationEntry.ordinal))
+    .limit(1);
+  return request?.intent === "technical-planning" || Boolean(request?.hasTechnicalBase);
+}
 
 async function resolveTechnicalPlanningBase(
   transaction: DatabaseTransaction,
@@ -32,11 +144,18 @@ async function resolveTechnicalPlanningBase(
   turnID: string,
   sourceCommit: string | undefined,
   ticketContext: AdmittedTicketContext,
-): Promise<z.infer<typeof technicalPlanningBaseInput>> {
-  if (!ticketID) throw new Error("Technical Planning Ticket required");
+  requireExistingDesign = false,
+): Promise<z.infer<typeof technicalPlanningBaseInput> | undefined> {
+  if (!ticketID) {
+    if (requireExistingDesign) return undefined;
+    throw new Error("Technical Planning Ticket required");
+  }
   const db = drizzleTransaction(transaction);
   const [latest] = await db
-    .select({ id: technicalDesignRevision.id })
+    .select({
+      id: technicalDesignRevision.id,
+      requirementRevisionId: technicalDesignRevision.requirementRevisionId,
+    })
     .from(technicalDesignRevision)
     .where(eq(technicalDesignRevision.ticketId, ticketID))
     .orderBy(desc(technicalDesignRevision.ordinal))
@@ -45,11 +164,15 @@ async function resolveTechnicalPlanningBase(
     .select({ id: requirementApproval.id })
     .from(requirementApproval)
     .where(eq(requirementApproval.ticketId, ticketID));
-  if (!ticketContext?.revisionId || ticketContext.implementationAdmitted || scope)
+  if (!ticketContext?.revisionId || ticketContext.implementationAdmitted || scope) {
+    if (requireExistingDesign) return undefined;
     throw new CommandError(
       "conflict",
       "Save complete product requirements before Technical Planning.",
     );
+  }
+  if (requireExistingDesign && latest?.requirementRevisionId !== ticketContext.revisionId)
+    return undefined;
   return technicalPlanningBaseInput.parse({
     requestId: turnID,
     requirementRevisionId: ticketContext.revisionId,
@@ -76,7 +199,16 @@ async function admitMessageEntry(
           command.sourceCommit,
           ticketContext,
         )
-      : undefined;
+      : command.intent === undefined && command.sourceCommit && command.ticketId
+        ? await resolveTechnicalPlanningBase(
+            transaction,
+            command.ticketId,
+            record.id,
+            command.sourceCommit,
+            ticketContext,
+            true,
+          )
+        : undefined;
 
   await appendConversationEntry(transaction, current.id, {
     kind: "user-message",
@@ -232,7 +364,9 @@ export async function admitProjectTurn(
     const command = agentTurnCommandInput.parse({ ...request, conversationId: current.id });
     if (
       command.kind === "project-message" &&
-      (command.intent === "full-planning" || command.intent === "technical-planning")
+      (command.intent === "full-planning" ||
+        command.intent === "technical-planning" ||
+        Boolean(command.sourceCommit))
     ) {
       await projectDevelopmentAuthorityIn(tx, command.createdBy, command.projectId);
       if (!command.ticketId || !command.sourceCommit || current.mode !== "plan")
@@ -243,8 +377,20 @@ export async function admitProjectTurn(
     }
 
     const scope = { projectID: request.projectId, userID: request.createdBy };
-    const modelId = await modelSettings.resolve("planning", tx, scope);
-    const modelConnection = await modelConnections.reference("planning", tx);
+    const isTechnicalDesign =
+      (command.kind === "project-message" &&
+        (command.intent === "technical-planning" ||
+          (command.intent === undefined &&
+            Boolean(command.ticketId) &&
+            Boolean(command.sourceCommit)))) ||
+      (command.kind === "project-answer" &&
+        (await isTechnicalPlanningAnswer(tx, current.id, command)));
+    const { modelId, modelConnection } = isTechnicalDesign
+      ? await resolveTechnicalDesignModel({ modelSettings, modelConnections }, tx, scope)
+      : {
+          modelId: await modelSettings.resolve("planning", tx, scope),
+          modelConnection: await modelConnections.reference("planning", tx),
+        };
     const assignedSkills = await skills.resolveAssignment("planning", tx, scope);
     const authority = {
       mode: current.mode,

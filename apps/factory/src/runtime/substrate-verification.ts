@@ -13,7 +13,10 @@ import {
   runtimeIdentity,
   runtimeProjectEntryToken,
 } from "#runtime-domain/identity";
-import { createSubstrateControl, type SubstrateCall } from "#runtime-kubernetes/substrate-control";
+import {
+  createPersistentSubstrateControl,
+  type SubstrateCall,
+} from "#runtime-kubernetes/substrate-control";
 import { runtimeVerificationProcess } from "#runtime-kubernetes/verification-process";
 import { createCodingRuntimeShutdown } from "../agent/runtime-api";
 import { substrateRepositoryCloneURL } from "./endpoints";
@@ -83,8 +86,8 @@ export function createSubstrateVerification(
   const desiredConfiguration = config;
   if (config.deployment === "owned-test" && !/^owned_[a-f0-9]{32}$/.test(config.database))
     throw new Error("Owned native Verification requires its explicitly owned database");
-  const editor = editorCall ?? createSubstrateControl(config.connection);
-  const owner = provisionerCall ?? createSubstrateControl(config.provisioner);
+  const editor = editorCall ?? createPersistentSubstrateControl(config.connection);
+  const owner = provisionerCall ?? createPersistentSubstrateControl(config.provisioner);
   async function saved(
     verificationID: string,
     attemptID: string,
@@ -330,7 +333,7 @@ export function createSubstrateVerification(
               version: 1,
               runtimeAttemptId: attemptID,
               generation,
-              workspaceFolder: "/home/rootless/persist/project",
+              workspaceFolder: "/var/lib/factory/source/project",
               remoteWorkspaceFolder: "/workspace/project",
               repositoryUrl: repositoryURL,
               repositoryIdentity: config.projectID,
@@ -338,7 +341,7 @@ export function createSubstrateVerification(
               revision: scope.revision,
               actorTemplatePath: scope.actorTemplatePath,
               controlUrl: config.connectorURL,
-              connectorStateDir: "/home/rootless/persist/connector",
+              connectorStateDir: "/var/lib/factory/control",
               environmentVersion: environment.version,
               channels: [
                 {

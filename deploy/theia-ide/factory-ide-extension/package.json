@@ -14,8 +14,10 @@
   },
   "dependencies": {
     "@shikijs/langs": "4.6.0",
+    "@shikijs/themes": "4.6.0",
     "@theia/core": "1.77.0",
     "@theia/editor": "1.77.0",
+    "@theia/file-search": "1.77.0",
     "@theia/filesystem": "1.77.0",
     "@theia/markers": "1.77.0",
     "@theia/monaco": "1.77.0",

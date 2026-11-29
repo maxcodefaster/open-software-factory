@@ -657,3 +657,104 @@ test("investigate mode uses lean instructions and forces synthesis at its step b
     await model.stop(true);
   }
 });
+
+test("technical design prompt instructs internal self-grilling, 30-second readability and follow-up refinement", async () => {
+  let captured = "";
+  const commit = "b".repeat(40);
+  const projectID = crypto.randomUUID();
+  const model = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const body = (await request.json()) as { messages?: unknown };
+      captured = JSON.stringify(body.messages ?? []);
+      return Response.json({
+        id: "chat-technical-design",
+        object: "chat.completion",
+        created: 1,
+        model: "owned-coding-model",
+        choices: [
+          {
+            index: 0,
+            message: {
+              role: "assistant",
+              content: JSON.stringify({
+                output: {
+                  kind: "technical-design",
+                  message: "Technical design ready; edit inline or reply with adjustments.",
+                  design: {
+                    context: "- `src/invoices.ts#authorizedInvoices` enforces access checks.",
+                    proposedChanges: "- `src/invoices.ts`: add `exportInvoicesCSV`.",
+                    decisions: ["Reuse `authorizedInvoices` so access checks cannot diverge."],
+                    assumptions: ["Invoice totals are already canonical decimal strings."],
+                    risks: ["CSV escaping must quote commas and newlines."],
+                    validation: [{ criterion: 1, check: "Run `bun test src/invoices.test.ts`." }],
+                    diagrams: [],
+                  },
+                  citations: [
+                    {
+                      source: "code",
+                      id: projectID,
+                      label: "src/invoices.ts",
+                      commitSha: commit,
+                      path: "src/invoices.ts",
+                      reference: null,
+                    },
+                  ],
+                },
+              }),
+            },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+      });
+    },
+  });
+  try {
+    const result = await generateProjectResponse({
+      mode: "plan",
+      modelId: "owned-coding-model",
+      connection: {
+        baseURL: `http://127.0.0.1:${model.port}/v1`,
+        apiKey: "owned-not-a-secret",
+      },
+      technicalPlanning: {
+        requirementRevisionId: crypto.randomUUID(),
+        documentId: null,
+        previousDesignId: null,
+        sourceCommit: commit,
+      },
+      prompt: "Prepare the technical design for the confirmed product specification.",
+      history: [],
+      signal: AbortSignal.timeout(5000),
+      research: {
+        search: async () => [],
+        read: async () => {
+          throw new Error("Unused");
+        },
+        code: {
+          projectID,
+          paths: async () => ({ commitSha: commit, paths: ["src/invoices.ts"], truncated: false }),
+          read: async (value) => ({
+            ...value,
+            body: "1: export async function authorizedInvoices() {}",
+            truncated: false,
+            url: "https://forge.invalid/src/invoices.ts",
+          }),
+        },
+      },
+    });
+    expect(result.kind).toBe("technical-design");
+    expect(captured).toContain("self-grill internally");
+    expect(captured).toContain("readable in ~30 seconds");
+    expect(captured).toContain("2–4 concise bullets");
+    expect(captured).toContain("file-by-file change plan");
+    expect(captured).toContain("at most 2–4 terse");
+    expect(captured).toContain("omit (empty array) for single-module or straightforward changes");
+    expect(captured).toContain("edit inline or reply in chat with adjustments");
+    expect(captured).toContain("When revising an existing design");
+  } finally {
+    await model.stop(true);
+  }
+});

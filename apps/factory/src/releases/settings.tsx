@@ -14,37 +14,21 @@ export function ReleaseSettings(props: { projectID: string; active: boolean }) {
       aria-label="Project releases"
       aria-busy={state.busy() ? "true" : "false"}
     >
-      <p class="release-note">
-        Publish versioned source and artifacts. Deployment and operation stay with your external
-        systems.
-      </p>
-      <div class="release-toolbar">
-        <Show when={state.view()?.canManageAccess}>
-          <nav class="release-tabs" aria-label="Release sections">
-            <button
-              type="button"
-              aria-pressed={state.panel() === "versions" ? "true" : "false"}
-              onClick={() => state.choosePanel("versions")}
-            >
-              Versions
-            </button>
-            <button
-              type="button"
-              aria-pressed={state.panel() === "access" ? "true" : "false"}
-              onClick={() => state.choosePanel("access")}
-            >
-              External access
-            </button>
-          </nav>
-        </Show>
-        <button
-          type="button"
-          class="quiet-button"
-          disabled={state.busy()}
-          onClick={() => state.refresh()}
-        >
-          Refresh releases
-        </button>
+      <div class="settings-scope-bar">
+        <p class="release-note">
+          Publish versioned source and artifacts. Deployment and operation stay with your external
+          systems.
+        </p>
+        <div class="settings-section-actions">
+          <button
+            type="button"
+            class="quiet-button"
+            disabled={state.busy()}
+            onClick={() => state.refresh()}
+          >
+            Refresh releases
+          </button>
+        </div>
       </div>
       <Show when={state.loadError()}>
         <p role="alert" class="release-error">
@@ -69,10 +53,8 @@ export function ReleaseSettings(props: { projectID: string; active: boolean }) {
       >
         {(data) => (
           <>
-            <Show when={state.panel() === "versions" || !data().canManageAccess}>
-              <ReleasePublishPanel data={data} state={state} />
-            </Show>
-            <Show when={state.panel() === "access" && data().canManageAccess}>
+            <ReleasePublishPanel active={props.active} data={data} state={state} />
+            <Show when={data().canManageAccess}>
               <ReleaseAccessPanel active={props.active} data={data} state={state} />
             </Show>
           </>

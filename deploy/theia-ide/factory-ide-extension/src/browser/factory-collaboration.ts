@@ -383,7 +383,10 @@ export class FactoryCollaboration implements FrontendApplicationContribution {
           return;
         }
       }
-      if (active) timer = setTimeout(() => void poll(), 250);
+      if (active) {
+        const nextDelay = localUpdates > acknowledgedUpdates || remote.size > 0 ? 250 : 1_500;
+        timer = setTimeout(() => void poll(), nextDelay);
+      }
     };
     const room = {
       add: (target: monaco.editor.IStandaloneCodeEditor) => {

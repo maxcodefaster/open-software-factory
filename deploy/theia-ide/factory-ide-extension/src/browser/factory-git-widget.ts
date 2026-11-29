@@ -1,5 +1,6 @@
 import { AbstractViewContribution } from "@theia/core/lib/browser/shell/view-contribution";
 import { BaseWidget, type Message } from "@theia/core/lib/browser/widgets/widget";
+import URI from "@theia/core/lib/common/uri";
 import { inject, injectable } from "@theia/core/shared/inversify";
 import { EditorManager } from "@theia/editor/lib/browser/editor-manager";
 import { FactoryGitClient, type FactoryGitStatus, factoryGitStatus } from "./factory-git-client";
@@ -101,6 +102,21 @@ export class FactoryGitWidget extends BaseWidget {
     identity.title = this.#status?.head ?? "";
     const actions = document.createElement("div");
     actions.append(
+      ...(this.#selected
+        ? [
+            this.#button(
+              "Open file",
+              () => {
+                if (!this.#selected) return;
+                const resource = new URI(`${workspaceScheme}://${runtime.workspaceID}/`).resolve(
+                  this.#selected,
+                );
+                void this.editors.open(resource, { mode: "activate" });
+              },
+              this.#busy,
+            ),
+          ]
+        : []),
       this.#button("Refresh", () => void this.#read(), this.#busy),
       this.#button("Fetch", () => void this.#mutate("fetch"), disabled || !this.#status),
       this.#button("Pull", () => void this.#mutate("pull"), disabled || !this.#status),
@@ -155,9 +171,29 @@ export class FactoryGitWidget extends BaseWidget {
       files.append(copy);
     }
     const diff = document.createElement("pre");
-    diff.className = "factory-runtime-output wrap";
+    diff.className = "factory-runtime-output factory-git-diff wrap";
     diff.setAttribute("aria-label", "Selected file diff");
-    diff.textContent = this.#diff || "Select a changed file to inspect its diff.";
+    if (this.#diff) {
+      const lines = this.#diff.split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? "";
+        const span = document.createElement("span");
+        span.className = "factory-diff-line";
+        if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ")) {
+          span.classList.add("is-meta");
+        } else if (line.startsWith("@@")) {
+          span.classList.add("is-hunk");
+        } else if (line.startsWith("+")) {
+          span.classList.add("is-add");
+        } else if (line.startsWith("-")) {
+          span.classList.add("is-del");
+        }
+        span.textContent = i < lines.length - 1 ? `${line}\n` : line;
+        diff.append(span);
+      }
+    } else {
+      diff.textContent = "Select a changed file to inspect its diff.";
+    }
     body.append(files, diff);
     const error = document.createElement("p");
     error.className = "factory-git-notice";

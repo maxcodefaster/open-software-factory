@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { factoryTheme } from "../../../deploy/theia-ide/factory-ide-extension/src/browser/factory-theme";
+import {
+  factoryDarkTheme,
+  factoryTheme,
+} from "../../../deploy/theia-ide/factory-ide-extension/src/browser/factory-theme";
 import { luminance } from "../../../test/support/visual-contrast";
 
 test("Factory's light IDE gives active and inactive navigation icons readable contrast", () => {
@@ -23,6 +26,7 @@ test("line numbers meet text contrast on the editor and its highlighted line", (
   const colors: Readonly<Record<string, string>> = factoryTheme.json.colors;
   const light = (key: string) => {
     const value = colors[key];
+    expect(value).toMatch(/^#[a-f0-9]{6}$/i);
     if (!value) throw new Error(`Missing IDE color ${key}`);
     return luminance([1, 3, 5].map((start) => Number.parseInt(value.slice(start, start + 2), 16)));
   };
@@ -33,4 +37,14 @@ test("line numbers meet text contrast on the editor and its highlighted line", (
       (Math.max(background, number) + 0.05) / (Math.min(background, number) + 0.05),
     ).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+test("Factory IDE themes use full upstream TextMate token palettes and semantic highlighting", () => {
+  expect(factoryTheme.json.semanticHighlighting).toBe(true);
+  expect(factoryTheme.json.tokenColors.length).toBeGreaterThan(100);
+  expect(Object.keys(factoryTheme.json.semanticTokenColors).length).toBeGreaterThan(10);
+
+  expect(factoryDarkTheme.uiTheme).toBe("vs-dark");
+  expect(factoryDarkTheme.json.semanticHighlighting).toBe(true);
+  expect(factoryDarkTheme.json.tokenColors.length).toBeGreaterThan(100);
 });

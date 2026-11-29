@@ -95,6 +95,7 @@ export async function createFactoryApplication() {
     startupID: config.startupID,
     staticAssets: services.staticAssets,
     startFetch: services.startFetch,
+    voiceRoutes: services.voiceRoutes,
     wikiSourceUpdates: product.wikiSourceUpdates,
     workspaceSources: runtime.workspaceSources,
     workspaceSharing: runtime.workspaceSharing,

@@ -139,7 +139,7 @@
 .skill-action-menu {
   flex-shrink: 0;
 }
-.skill-action-menu[open] > summary {
+.skill-action-menu > button[aria-expanded="true"] {
   background: var(--material-accent);
 }
 .skill-action-options,
@@ -567,7 +567,7 @@
   }
 }
 @media (pointer: coarse) {
-  .skill-library :is(button.quiet-button, input, select, .skill-action-menu > summary) {
+  .skill-library :is(button.quiet-button, input, select, .skill-action-menu > button) {
     min-height: 44px;
   }
   .skill-library details > summary:not(.workspace-menu-trigger) {

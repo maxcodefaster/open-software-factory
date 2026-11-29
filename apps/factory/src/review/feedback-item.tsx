@@ -364,6 +364,18 @@ export function FeedbackItem(props: {
           <Show when={replying()}>
             <form
               class="review-reply-composer"
+              onKeyDown={(event) => {
+                if (props.busy) return;
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setReplying(false);
+                  replyToggle?.focus();
+                } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault();
+                  event.currentTarget.requestSubmit();
+                }
+              }}
               onSubmit={async (event) => {
                 event.preventDefault();
                 const submitted = props.reply;

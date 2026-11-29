@@ -1,6 +1,11 @@
 import { and, eq, ne, sql as query } from "drizzle-orm";
 import { z } from "zod";
-import { type createDatabase, type DatabaseTransaction, drizzleTransaction } from "#db/client";
+import {
+  type createDatabase,
+  type DatabaseTransaction,
+  drizzleTransaction,
+  withAdvisoryLock,
+} from "#db/client";
 import { auditEvent, developmentWorkspace, workspaceSharedDocument } from "#db/schema";
 import { lockChangeWriterIn, workspaceWriteAuthorityIn } from "../access/change-writer";
 import { workspaceAuthorityIn } from "../access/workspace";
@@ -70,16 +75,7 @@ export function createWorkspaceCollaboration(
 
   async function locked<T>(workspaceID: string, path: string, run: () => Promise<T>) {
     if (closed) throw new CommandError("unavailable", "Factory is stopping");
-    const task = (async () => {
-      const lock = database.coordination();
-      try {
-        await lock`SELECT pg_advisory_lock(hashtext(${`shared-document:${workspaceID}:${path}`}))`;
-        return await run();
-      } finally {
-        await lock`SELECT pg_advisory_unlock_all()`.catch(() => {});
-        await lock.end({ timeout: 1 });
-      }
-    })();
+    const task = withAdvisoryLock(database, `shared-document:${workspaceID}:${path}`, () => run());
     pending.add(task);
     try {
       return await task;
@@ -223,19 +219,21 @@ export function createWorkspaceCollaboration(
         { write: Boolean(input.update), incomingEdits: Boolean(input.update), wakeCompute: false },
         async (loaded, access) => {
           const next = input.update ? applyClientDocumentUpdate(loaded, input.update) : loaded;
-          await persistAuthorized(
-            workspaceID,
-            actor.userID,
-            input.path,
-            next,
-            Boolean(input.update),
-          );
+          if (next.changed) {
+            await persistAuthorized(
+              workspaceID,
+              actor.userID,
+              input.path,
+              next,
+              Boolean(input.update),
+            );
+          }
           await room.touch(workspaceID, input.path, actor, input);
-          await authorize(workspaceID, actor.userID);
+          const participants = await room.participants(workspaceID, actor.userID, input.path);
           return {
             ...formatSyncDocumentPayload(next, input.vector),
             canWrite: access.canWrite,
-            participants: await room.participants(workspaceID, actor.userID, input.path),
+            participants,
             participantID: input.participantID,
           };
         },
@@ -259,7 +257,7 @@ export function createWorkspaceCollaboration(
     async read(userID: string, workspaceID: string, path: string) {
       sharedDocumentPathSchema.parse(path);
       return withLoadedDocument(workspaceID, userID, path, {}, async (loaded) => {
-        await persist(workspaceID, path, loaded);
+        if (loaded.changed) await persist(workspaceID, path, loaded);
         return formatReadDocumentPayload(path, loaded);
       });
     },

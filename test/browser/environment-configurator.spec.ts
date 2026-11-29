@@ -265,7 +265,6 @@ test("variable rows support search, filters, sorting, focused editing, imports a
     .getByRole("button", { name: "Environments", exact: true })
     .click();
   const area = page.getByRole("region", { name: "Project environment", exact: true });
-  const rows = area.locator(".environment-variable");
   const names = area.locator(".environment-variable-name");
   const search = area.getByRole("searchbox", { name: "Search variables" });
   const save = area.getByRole("button", { name: "Save environment", exact: true });
@@ -285,7 +284,9 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await expect(add).toHaveAttribute("data-primary", "true");
   await expect(add).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(add.locator("svg")).toHaveCount(0);
-  await expect(area.getByRole("combobox")).toHaveCount(0);
+  await expect(area.locator("nav.environment-tabs")).toHaveCount(0);
+  await expect(area.getByRole("combobox", { name: "Environment", exact: true })).toBeVisible();
+  await expect(area.getByRole("combobox")).toHaveCount(1);
   await expect(save).toHaveCount(0);
   await expect(area.getByText("Saved", { exact: true })).toHaveCount(0);
   await expectNativeEnvironmentControls(area);
@@ -316,6 +317,7 @@ test("variable rows support search, filters, sorting, focused editing, imports a
       .getByRole("group", { name: "Available to", exact: true })
       .getByRole("checkbox", { name: "Verification", exact: true })
       .setChecked(granted);
+    await area.getByRole("button", { name: "Done editing", exact: true }).click();
     await expect(save).toBeVisible();
     expect(bundles.get("development")?.variables[0]?.verification).toBe(!granted);
     await save.click();
@@ -366,8 +368,8 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await expect(replacement).toHaveCSS("-webkit-text-security", "none");
   await reveal.uncheck();
   await expect(replacement).toHaveCSS("-webkit-text-security", "disc");
-  await rows
-    .filter({ hasText: "API_KEY" })
+  await area
+    .getByRole("group", { name: "Available to", exact: true })
     .getByRole("checkbox", { name: "Verification", exact: true })
     .check();
   await expect(area.getByText(/Runtime values can be read by your application/)).toBeVisible();
@@ -392,6 +394,7 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await area
     .getByRole("textbox", { name: "Value for ANOTHER_TOKEN", exact: true })
     .fill("new-value");
+  await area.getByRole("button", { name: "Done editing", exact: true }).click();
   await save.click();
   await expect(area.getByRole("article", { name: "ANOTHER_TOKEN", exact: true })).toBeVisible();
   await area.getByRole("button", { name: "Actions for ANOTHER_TOKEN", exact: true }).click();
@@ -441,12 +444,16 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await expect(paste).toHaveValue("");
   await area.getByRole("button", { name: "Cancel import", exact: true }).click();
   await search.fill("missing");
-  await area.getByRole("button", { name: "Main-Preview", exact: true }).click();
+  await area
+    .getByRole("combobox", { name: "Environment", exact: true })
+    .selectOption("main-preview");
   await expect(area.getByText("No variables in Main-Preview.")).toBeVisible();
   await expect(search).toHaveValue("");
   await expectNativeEnvironmentControls(area);
   await expect(save).toHaveCount(0);
-  await area.getByRole("button", { name: "Development", exact: true }).click();
+  await area
+    .getByRole("combobox", { name: "Environment", exact: true })
+    .selectOption("development");
   await expect(names).toHaveCount(5);
 
   for (const width of [1024, 760, 390, 320]) {
@@ -501,7 +508,7 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await expect(paste).toBeFocused();
   await page.screenshot({ path: `${evidence}/import-phone.png` });
   await area.getByRole("button", { name: "Cancel import", exact: true }).click();
-  await chooseSettingsPage(page, "Inputs");
+  await chooseSettingsPage(page, "Inputs & delivery");
   await chooseSettingsPage(page, "Environments");
   await expect(area.getByRole("heading", { name: "Environments", exact: true })).toHaveCount(1);
   await expect(area.getByRole("button", { name: "Add variable", exact: true })).toBeVisible();
@@ -560,26 +567,14 @@ test("pending saves lock draft actions, retry the same command, and preserve rea
   await area
     .getByRole("textbox", { name: "Value for RETRY_TOKEN", exact: true })
     .fill("retry-value");
+  await area.getByRole("button", { name: "Done editing", exact: true }).click();
   await area.getByRole("button", { name: "Save environment", exact: true }).click();
   await expect(area.getByRole("alert")).toHaveText("Protected store did not confirm this save.");
   await expect(area.getByRole("button", { name: "Retry loading", exact: true })).toHaveCount(0);
   await expect(area.getByRole("button", { name: "Add variable", exact: true })).toBeDisabled();
-  await expect(area.getByRole("textbox", { name: "Variable 4 name" })).toBeDisabled();
+  await expect(area.getByRole("button", { name: "RETRY_TOKEN", exact: true })).toBeDisabled();
   await expect(
     area.getByRole("button", { name: "Actions for API_KEY", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    area.getByRole("textbox", { name: "Value for RETRY_TOKEN", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    area
-      .getByRole("group", { name: "Available to", exact: true })
-      .getByRole("checkbox", { name: "Runtime", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    area
-      .getByRole("group", { name: "Available to", exact: true })
-      .getByRole("checkbox", { name: "Verification", exact: true }),
   ).toBeDisabled();
   await expect(area.getByRole("button", { name: "Import .env", exact: true })).toBeDisabled();
   await page.screenshot({ path: `${evidence}/pending-save.png` });
@@ -607,7 +602,9 @@ test("pending saves lock draft actions, retry the same command, and preserve rea
   await expect(area.getByRole("button", { name: "Add variable", exact: true })).toBeEnabled();
 
   canManage = false;
-  await area.getByRole("button", { name: "Main-Preview", exact: true }).click();
+  await area
+    .getByRole("combobox", { name: "Environment", exact: true })
+    .selectOption("main-preview");
   await expect(area.getByRole("article", { name: "API_KEY", exact: true })).toBeVisible();
   await expect(area.getByRole("button", { name: "Add variable", exact: true })).toHaveCount(0);
   await expect(area.getByRole("button", { name: /^Actions for/ })).toHaveCount(0);

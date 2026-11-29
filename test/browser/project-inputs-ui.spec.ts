@@ -174,14 +174,11 @@ test("Inputs settings work on desktop and phone without a mode selector", async 
         .locator(".input-delivery-settings .input-help")
         .evaluateAll((notes) => notes.map((note) => getComputedStyle(note).fontSize)),
     ).toEqual(["13px", "13px"]);
-    await expect(navigation.locator("h3")).toHaveText(["Project · Invoice workspace", "Libraries"]);
-    await expect(
-      navigation.getByRole("combobox", { name: "Settings scope" }).locator("option"),
-    ).toHaveText([
+    await expect(navigation.locator("h3")).toHaveText([
       "Project · Invoice workspace",
-      "Libraries",
-      "Personal",
-      "Factory administration",
+      "AI & Tools",
+      "Account",
+      "Administration",
     ]);
     const sizes = await navigation
       .getByRole("button")
@@ -217,7 +214,7 @@ test("Inputs settings work on desktop and phone without a mode selector", async 
     await expect(page.getByRole("button", { name: "Choose settings page" })).toHaveText("Inputs");
     await chooseSettingsPage(page, "MCP connections");
     await expect(page.getByRole("heading", { name: "MCP connections", exact: true })).toBeVisible();
-    await chooseSettingsPage(page, "Inputs");
+    await chooseSettingsPage(page, "Inputs & delivery");
     await expect(editor.getByLabel("Name", { exact: true })).toHaveValue("Product feedback");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -293,8 +290,8 @@ test("Inputs settings work on desktop and phone without a mode selector", async 
     expect(modelCommands).toBe(0);
     view.canManage = view.canDelegate = view.canDisable = false;
     await page.goto(`${origin}/project-inputs.html?role=viewer`);
-    await chooseSettingsPage(page, "Inputs");
-    await expect(navigation.getByText("Factory administration", { exact: true })).toHaveCount(0);
+    await chooseSettingsPage(page, "Inputs & delivery");
+    await expect(navigation.getByText("Administration", { exact: true })).toHaveCount(0);
     await expect(inputs.getByRole("button", { name: "Add input", exact: true })).toHaveCount(0);
     await expect(inputs.getByLabel("Actions for Product feedback")).toHaveCount(0);
     await page.screenshot({ path: `${evidence}/read-only-desktop.png`, fullPage: true });
@@ -448,7 +445,7 @@ test("Inputs keep menus, long requests, errors and delegation usable at every si
           return route.fulfill({ status: 503, json: { error: "Outside this component proof." } });
         });
         await page.goto(`${origin}/project-inputs.html`);
-        await chooseSettingsPage(page, "Inputs");
+        await chooseSettingsPage(page, "Inputs & delivery");
         const inputs = page.getByRole("region", { name: "Project inputs", exact: true });
         await expect(inputs.getByRole("alert")).toHaveText(/temporarily unavailable/);
         await page.screenshot({ path: `${evidence}/error-${device.name}.png` });
@@ -456,7 +453,7 @@ test("Inputs keep menus, long requests, errors and delegation usable at every si
           await expect(page.getByRole("button", { name: /choose settings page$/i })).toBeVisible();
         await chooseSettingsPage(page, "MCP connections");
         await expect(page.getByRole("searchbox", { name: "Search MCP connections" })).toBeVisible();
-        await chooseSettingsPage(page, "Inputs");
+        await chooseSettingsPage(page, "Inputs & delivery");
         await expect(inputs.getByRole("alert")).toHaveText(/temporarily unavailable/);
         failRead = false;
         await inputs.getByRole("button", { name: "Retry loading inputs" }).click();

@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import { DeliverySettings } from "../delivery/settings";
+import { SettingsDialog } from "../ui/settings-dialog";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import { MonitoringHookEditor } from "./settings-hook-editor";
 import { MonitoringHookList } from "./settings-hook-list";
@@ -23,6 +24,9 @@ export function MonitoringSettings(props: {
       ? current
       : undefined;
   };
+  const editorOpen = () => props.active && state.screen().kind === "edit";
+  const editorTitle = () =>
+    state.editState()?.draft.input.expectedVersion ? "Edit input" : "New input";
 
   return (
     <section
@@ -43,17 +47,17 @@ export function MonitoringSettings(props: {
           </button>
         </div>
       </Show>
-      <Show when={state.error()}>
+      <Show when={state.error() && !editorOpen()}>
         <p class="input-message input-error" role="alert">
           {state.error()}
         </p>
       </Show>
-      <Show when={state.running() || state.notice()}>
+      <Show when={(state.running() || state.notice()) && !editorOpen()}>
         <p class="input-message input-help" role="status">
           {state.running() ? "Saving Input…" : state.notice()}
         </p>
       </Show>
-      <Show when={!state.running() && state.retryable()}>
+      <Show when={!state.running() && !editorOpen() && state.retryable()}>
         {(operation) => (
           <div class="input-confirmation">
             <p>
@@ -77,15 +81,12 @@ export function MonitoringSettings(props: {
       <Show when={Boolean(activeSecret())}>
         <MonitoringSecretView secret={activeSecret} state={state} />
       </Show>
-      <Show when={state.screen().kind === "edit"}>
-        <MonitoringHookEditor state={state} onOpenMCP={props.onOpenMCP} />
-      </Show>
-      <Show when={state.screen().kind === "list"}>
+      <Show when={!activeSecret()}>
         <Show when={state.view()}>
           {(current) => (
             <header class="input-overview-heading workspace-heading">
               <div class="workspace-heading-title">
-                <h2 class="input-wide-title">Inputs</h2>
+                <h2 class="input-wide-title">Inputs &amp; delivery</h2>
                 <div class="workspace-action-leading">{props.navigation}</div>
               </div>
               <WorkspaceActionBar label="Input actions">
@@ -116,6 +117,7 @@ export function MonitoringSettings(props: {
         <Show when={state.view()}>
           {(current) => (
             <MonitoringHookList
+              active={props.active}
               view={current}
               projectId={props.project?.id}
               state={state}
@@ -127,6 +129,17 @@ export function MonitoringSettings(props: {
           {(projectID) => <DeliverySettings projectID={projectID()} active={props.active} />}
         </Show>
       </Show>
+
+      <SettingsDialog
+        open={editorOpen()}
+        title={editorTitle()}
+        subtitle="Give this webhook a task. Factory clarifies incoming requests and prepares requirements automatically."
+        wide
+        closeDisabled={state.blocked()}
+        onClose={() => state.cancelEdit()}
+      >
+        <MonitoringHookEditor state={state} onOpenMCP={props.onOpenMCP} />
+      </SettingsDialog>
     </section>
   );
 }

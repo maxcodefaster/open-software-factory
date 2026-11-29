@@ -1,14 +1,15 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import {
   type LearningView,
   learningBatchAgeMs,
   maxCalibrationGrades,
 } from "#conversation-domain/learning";
+import { SettingsDialog } from "../ui/settings-dialog";
 import "./settings.css";
 import { type LearningDecision, LearningEditPreview } from "./edit-preview";
 import { learningTargetLabels } from "./flow";
 import { LearningFlow } from "./learning-flow";
-import { LearningHistory } from "./learning-history";
+import { LearningEvidenceDetails, LearningHistory } from "./learning-history";
 import { type LearningReviewNow, ReviewNow } from "./review-now";
 import { money, plural, sum, WorkChart, waitingDate } from "./work-chart";
 
@@ -53,20 +54,46 @@ export function LearningDashboard(props: {
   onOpenTicket?: ((id: string, projectId: string) => void) | undefined;
 }) {
   let dashboard: HTMLElement | undefined;
+  const [historyOpen, setHistoryOpen] = createSignal(false);
+  const [methodOpen, setMethodOpen] = createSignal(false);
+  const [evidenceProposalId, setEvidenceProposalId] = createSignal<string | undefined>();
+  const [focusedReviewId, setFocusedReviewId] = createSignal<string | undefined>();
+  const [focusedComparisonId, setFocusedComparisonId] = createSignal<string | undefined>();
+
   const total = (key: Parameters<typeof sum>[1]) => sum(props.view.days, key);
   const knownCost = () =>
     props.view.days.reduce((total, day) => total + BigInt(day.knownNanoUSD), 0n).toString();
   const proposed = () => props.view.proposals.filter((proposal) => proposal.state === "proposed");
+  const evidenceProposal = () =>
+    evidenceProposalId()
+      ? props.view.proposals.find((item) => item.id === evidenceProposalId())
+      : undefined;
+
   function inspectRecord(id: string) {
-    const target = dashboard?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
-    if (!target) return;
-    for (let element: HTMLElement | null = target; element; element = element.parentElement)
-      if (element instanceof HTMLDetailsElement) element.open = true;
-    target.scrollIntoView({ block: "center", behavior: "instant" });
-    const focus = target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
-    focus?.focus({ preventScroll: true });
+    if (id.startsWith("work-review-")) {
+      setFocusedReviewId(id.slice("work-review-".length));
+      setFocusedComparisonId(undefined);
+      setHistoryOpen(true);
+      return;
+    }
+    if (id.startsWith("work-comparison-")) {
+      setFocusedComparisonId(id.slice("work-comparison-".length));
+      setFocusedReviewId(undefined);
+      setHistoryOpen(true);
+      return;
+    }
+    setHistoryOpen(false);
+    queueMicrotask(() => {
+      const target = dashboard?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+      target?.scrollIntoView({ block: "center", behavior: "instant" });
+      target?.focus({ preventScroll: true });
+    });
   }
+
   function inspectSource(reviewId: string, reference: string, kind: "case" | "evidence") {
+    setEvidenceProposalId(undefined);
+    setFocusedReviewId(reviewId);
+    setHistoryOpen(true);
     const review = props.view.reviews.find((item) => item.id === reviewId);
     if (!review) return;
     let targetId: string | undefined;
@@ -76,42 +103,40 @@ export function LearningDashboard(props: {
       if (kind === "evidence" && evidenceIndex >= 0)
         targetId = `work-evidence-${reviewId}-${caseIndex}-${evidenceIndex}`;
     }
-    const target = targetId ? document.getElementById(targetId) : null;
-    if (!target) return;
-    for (let element: HTMLElement | null = target; element; element = element.parentElement)
-      if (element instanceof HTMLDetailsElement) element.open = true;
-    target.scrollIntoView({ block: "center", behavior: "instant" });
-    target.focus({ preventScroll: true });
+    if (!targetId) return;
+    const focusId = targetId;
+    requestAnimationFrame(() => {
+      const target = document.getElementById(focusId);
+      target?.scrollIntoView({ block: "center", behavior: "instant" });
+      target?.focus({ preventScroll: true });
+    });
   }
+
   return (
     <section class="learning-dashboard" aria-label="Factory monitoring" ref={dashboard}>
-      <Show when={props.view.projectId}>
-        <details class="work-history">
-          <summary>Learning history</summary>
-          <LearningFlow view={props.view} onInspect={inspectRecord} />
-        </details>
-      </Show>
       <div class="work-overview-heading work-section-heading">
         <div>
-          <h3>Work, quality & cost</h3>
+          <h3>Work, quality &amp; cost</h3>
           <p>
             {props.view.scope === "personal"
               ? "Private learning from your work. Nothing is promoted to the Project without your decision."
               : "Last 28 days of settled work and retained review evidence."}
           </p>
         </div>
-        <Show when={props.onRefresh}>
-          {(refresh) => (
-            <button
-              type="button"
-              class="workspace-action work-refresh"
-              disabled={props.refreshBusy ?? props.busy}
-              onClick={() => refresh()()}
-            >
-              Refresh observations
-            </button>
-          )}
-        </Show>
+        <div class="settings-section-actions">
+          <Show when={props.onRefresh}>
+            {(refresh) => (
+              <button
+                type="button"
+                class="workspace-action work-refresh"
+                disabled={props.refreshBusy ?? props.busy}
+                onClick={() => refresh()()}
+              >
+                Refresh observations
+              </button>
+            )}
+          </Show>
+        </div>
       </div>
       <dl class="work-summary">
         <div>
@@ -168,33 +193,102 @@ export function LearningDashboard(props: {
       <Show when={total("operations") || total("observed") || total("reviewed")}>
         <WorkChart days={props.view.days} />
       </Show>
+
       <Show when={props.view.projectId}>
-        <section class="work-learning" aria-labelledby="work-learning-title">
-          <div class="work-section-heading">
+        <section class="settings-section work-learning" aria-labelledby="work-learning-title">
+          <div class="settings-section-header">
             <div>
               <h3 id="work-learning-title">Learning from work</h3>
+              <p>
+                {total("observed")} observed · {total("selected")} selected · {total("reviewed")}{" "}
+                reviewed
+              </p>
             </div>
-            <Show when={props.view.canManage}>
+            <div class="settings-section-actions">
+              <button type="button" class="quiet-button" onClick={() => setMethodOpen(true)}>
+                How reviews work
+              </button>
               <button
                 type="button"
-                class="secondary-button"
-                disabled={
-                  props.busy || (!props.view.parentEnabled && props.view.scope === "personal")
-                }
-                onClick={props.onToggle}
+                class="quiet-button"
+                onClick={() => {
+                  setFocusedReviewId(undefined);
+                  setFocusedComparisonId(undefined);
+                  setHistoryOpen(true);
+                }}
               >
-                {props.view.enabled ? "Pause learning" : "Resume learning"}
+                History &amp; evidence ({props.view.reviews.length})
               </button>
-            </Show>
+            </div>
           </div>
-          <div class="work-learning-state">
-            <span class="work-state-dot" data-enabled={props.view.enabled ? "true" : "false"} />
-            <strong>{props.view.enabled ? "Automatic review on" : "Learning paused"}</strong>
-            <span>
-              {total("observed")} observed · {total("selected")} selected · {total("reviewed")}{" "}
-              reviewed
-            </span>
+
+          <div class="settings-rows">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <span class="work-learning-inline">
+                  <span
+                    class="work-state-dot"
+                    data-enabled={props.view.enabled ? "true" : "false"}
+                  />
+                  <strong>{props.view.enabled ? "Automatic review on" : "Learning paused"}</strong>
+                </span>
+                <small>
+                  {props.view.waiting
+                    ? `${props.view.waiting} selected ${props.view.waiting === 1 ? "case is" : "cases are"} waiting for review.`
+                    : props.view.reviewRunning
+                      ? "A review of this work is running."
+                      : "One batched review after six selected cases or 24 hours."}
+                </small>
+                <Show when={!props.view.parentEnabled && props.view.scope === "personal"}>
+                  <small>
+                    Project learning is paused. Your personal setting cannot override it.
+                  </small>
+                </Show>
+              </div>
+              <Show when={props.view.canManage}>
+                <div class="settings-row-control">
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={
+                      props.busy || (!props.view.parentEnabled && props.view.scope === "personal")
+                    }
+                    onClick={props.onToggle}
+                  >
+                    {props.view.enabled ? "Pause learning" : "Resume learning"}
+                  </button>
+                </div>
+              </Show>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <strong>
+                  Automatic Skill updates · {props.view.automaticSkills ? "Allowed" : "Off"}
+                </strong>
+                <small>
+                  Small compared edits to enabled, plain Planning Skills owned by this{" "}
+                  {props.view.scope === "personal" ? "personal context" : "Project"} after two
+                  isolated replays and a blinded judge pass.
+                </small>
+              </div>
+              <Show when={props.view.canManage}>
+                <div class="settings-row-control">
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={props.busy || (!props.view.enabled && !props.view.automaticSkills)}
+                    onClick={props.onAutomaticToggle}
+                  >
+                    {props.view.automaticSkills
+                      ? "Stop automatic Skill updates"
+                      : "Allow compared Skill updates"}
+                  </button>
+                </div>
+              </Show>
+            </div>
           </div>
+
           <Show when={props.view.waiting}>
             <p class="work-note" data-waiting={props.view.waiting}>
               {props.view.waiting} selected {props.view.waiting === 1 ? "case is" : "cases are"}{" "}
@@ -214,61 +308,12 @@ export function LearningDashboard(props: {
               A review of this work is running.
             </p>
           </Show>
-          <details class="work-method">
-            <summary>Review workflow & calibration</summary>
-            <p class="work-note">
-              One batched review after six selected cases or 24 hours. Failed work with retained
-              evidence and a stable one-in-five sample of completed work.
-            </p>
-            <Show when={["passed", "none"].includes(props.view.calibration.state)}>
-              <p class="work-note" data-calibration={props.view.calibration.state}>
-                {calibrationNote(props.view.calibration)}
-              </p>
-            </Show>
-            <p class="work-note">
-              Analysis grants no write authority. Existing approvals and Verification stay in force.
-            </p>
-          </details>
           <Show when={!["passed", "none"].includes(props.view.calibration.state)}>
             <p class="work-note" data-calibration={props.view.calibration.state}>
               {calibrationNote(props.view.calibration)}
             </p>
           </Show>
-          <details class="work-automatic">
-            <summary>
-              Automatic Skill updates · {props.view.automaticSkills ? "Allowed" : "Off"}
-            </summary>
-            <p class="work-note">
-              Allow future small edits to enabled, plain Planning Skills owned by this{" "}
-              {props.view.scope === "personal" ? "personal context" : "Project"}. Each edit needs
-              two observed method failures and a separate healthy task with complete retained
-              artifacts. Two isolated text replays and a blinded, calibrated judge must show a fix
-              with no control regression before adoption. Inconclusive results remain proposals.
-            </p>
-            <p class="work-note">
-              This does not replay tools or benchmark Build. Factory guidance, required rules,
-              packages, Wiki, Inputs, tests and CI are not automatically changed. Private work
-              cannot change shared guidance. Later sampled failures can trigger one compared,
-              version-protected recovery. Newer human edits always win.
-            </p>
-            <Show when={props.view.canManage}>
-              <button
-                type="button"
-                class="secondary-button"
-                disabled={props.busy || (!props.view.enabled && !props.view.automaticSkills)}
-                onClick={props.onAutomaticToggle}
-              >
-                {props.view.automaticSkills
-                  ? "Stop automatic Skill updates"
-                  : "Allow compared Skill updates"}
-              </button>
-            </Show>
-          </details>
-          <Show when={!props.view.parentEnabled && props.view.scope === "personal"}>
-            <p class="work-note">
-              Project learning is paused. Your personal setting cannot override it.
-            </p>
-          </Show>
+
           <Show
             when={proposed().length}
             fallback={
@@ -298,66 +343,24 @@ export function LearningDashboard(props: {
                       <span>{learningTargetLabels[proposal.content.target]}</span>
                     </div>
                     <p>{proposal.content.change}</p>
-                    <LearningEditPreview
-                      proposal={proposal}
-                      busy={props.busy ?? false}
-                      canRequest={props.view.canManage}
-                      onDecide={props.onDecide}
-                    />
-                    <details>
-                      <summary>Why this change, and how to check it</summary>
-                      <dl class="work-proposal-evidence">
-                        <dt>Expected effect, not measured yet</dt>
-                        <dd>{proposal.content.expectedEffect}</dd>
-                        <dt>Validation</dt>
-                        <dd>{proposal.content.validation}</dd>
-                        <dt>Source</dt>
-                        <dd>
-                          {proposal.content.caseIds.length}{" "}
-                          {proposal.content.caseIds.length === 1 ? "case" : "cases"} ·{" "}
-                          {proposal.content.evidenceIds.length} evidence references
-                          <ul class="work-source-references">
-                            <For each={proposal.content.caseIds}>
-                              {(id) => (
-                                <li>
-                                  <button
-                                    type="button"
-                                    class="text-button"
-                                    onClick={() => inspectSource(proposal.reviewId, id, "case")}
-                                  >
-                                    Case <code>{id}</code>
-                                  </button>
-                                </li>
-                              )}
-                            </For>
-                            <For each={proposal.content.evidenceIds}>
-                              {(id) => (
-                                <li>
-                                  <button
-                                    type="button"
-                                    class="text-button"
-                                    onClick={() => inspectSource(proposal.reviewId, id, "evidence")}
-                                  >
-                                    Evidence <code>{id}</code>
-                                  </button>
-                                </li>
-                              )}
-                            </For>
-                          </ul>
-                        </dd>
-                      </dl>
-                      <Show when={proposal.private}>
-                        <p class="work-note">
-                          Creating a Ticket shares the title, proposed change, expected effect and
-                          validation shown here. Your source packet and private chat are not shared.
-                        </p>
-                      </Show>
-                    </details>
-                    <Show when={props.view.canManage}>
-                      <div class="work-proposal-actions">
+                    <div class="work-proposal-actions">
+                      <LearningEditPreview
+                        proposal={proposal}
+                        busy={props.busy ?? false}
+                        canRequest={props.view.canManage}
+                        onDecide={props.onDecide}
+                      />
+                      <button
+                        type="button"
+                        class="quiet-button"
+                        onClick={() => setEvidenceProposalId(proposal.id)}
+                      >
+                        Why this change
+                      </button>
+                      <Show when={props.view.canManage}>
                         <Show when={!proposal.content.edit}>
                           <button
-                            class="secondary-button"
+                            class="quiet-button"
                             type="button"
                             disabled={props.busy}
                             onClick={() =>
@@ -377,13 +380,14 @@ export function LearningDashboard(props: {
                         >
                           Dismiss
                         </button>
-                      </div>
-                    </Show>
+                      </Show>
+                    </div>
                   </li>
                 )}
               </For>
             </ol>
           </Show>
+
           <LearningHistory
             view={props.view}
             busy={props.busy}
@@ -391,6 +395,125 @@ export function LearningDashboard(props: {
             onOpenTicket={props.onOpenTicket}
           />
         </section>
+
+        <SettingsDialog
+          open={methodOpen()}
+          title="Review workflow & automatic updates"
+          subtitle="How observations, calibration, and compared Skill updates operate."
+          onClose={() => setMethodOpen(false)}
+          footer={
+            <button type="button" class="primary-button" onClick={() => setMethodOpen(false)}>
+              Done
+            </button>
+          }
+        >
+          <p class="work-note">
+            One batched review after six selected cases or 24 hours. Failed work with retained
+            evidence and a stable one-in-five sample of completed work.
+          </p>
+          <p class="work-note" data-calibration={props.view.calibration.state}>
+            {calibrationNote(props.view.calibration)}
+          </p>
+          <p class="work-note">
+            Analysis grants no write authority. Existing approvals and Verification stay in force.
+          </p>
+          <p class="work-note">
+            Automatic Skill updates only apply to enabled, plain Planning Skills owned by this{" "}
+            {props.view.scope === "personal" ? "personal context" : "Project"}. Factory guidance,
+            required rules, packages, Wiki, Inputs, tests and CI are not automatically changed.
+            Private work cannot change shared guidance. Newer human edits always win.
+          </p>
+        </SettingsDialog>
+
+        <SettingsDialog
+          open={Boolean(evidenceProposal())}
+          title={evidenceProposal()?.content.title ?? "Proposal evidence"}
+          subtitle="Why this change, and how to check it"
+          wide
+          onClose={() => setEvidenceProposalId(undefined)}
+          footer={
+            <button
+              type="button"
+              class="primary-button"
+              onClick={() => setEvidenceProposalId(undefined)}
+            >
+              Done
+            </button>
+          }
+        >
+          <Show when={evidenceProposal()}>
+            {(proposal) => (
+              <>
+                <dl class="work-proposal-evidence">
+                  <dt>Expected effect, not measured yet</dt>
+                  <dd>{proposal().content.expectedEffect}</dd>
+                  <dt>Validation</dt>
+                  <dd>{proposal().content.validation}</dd>
+                  <dt>Source</dt>
+                  <dd>
+                    {proposal().content.caseIds.length}{" "}
+                    {proposal().content.caseIds.length === 1 ? "case" : "cases"} ·{" "}
+                    {proposal().content.evidenceIds.length} evidence references
+                    <ul class="work-source-references">
+                      <For each={proposal().content.caseIds}>
+                        {(id) => (
+                          <li>
+                            <button
+                              type="button"
+                              class="text-button"
+                              onClick={() => inspectSource(proposal().reviewId, id, "case")}
+                            >
+                              Case <code>{id}</code>
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                      <For each={proposal().content.evidenceIds}>
+                        {(id) => (
+                          <li>
+                            <button
+                              type="button"
+                              class="text-button"
+                              onClick={() => inspectSource(proposal().reviewId, id, "evidence")}
+                            >
+                              Evidence <code>{id}</code>
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </dd>
+                </dl>
+                <Show when={proposal().private}>
+                  <p class="work-note">
+                    Creating a Ticket shares the title, proposed change, expected effect and
+                    validation shown here. Your source packet and private chat are not shared.
+                  </p>
+                </Show>
+              </>
+            )}
+          </Show>
+        </SettingsDialog>
+
+        <SettingsDialog
+          open={historyOpen()}
+          title="Learning history & evidence"
+          subtitle="Timeline, matched text comparisons, and review evidence packets."
+          wide
+          onClose={() => setHistoryOpen(false)}
+          footer={
+            <button type="button" class="primary-button" onClick={() => setHistoryOpen(false)}>
+              Done
+            </button>
+          }
+        >
+          <LearningFlow view={props.view} onInspect={inspectRecord} />
+          <LearningEvidenceDetails
+            view={props.view}
+            selectedReviewId={focusedReviewId()}
+            selectedComparisonId={focusedComparisonId()}
+          />
+        </SettingsDialog>
       </Show>
     </section>
   );

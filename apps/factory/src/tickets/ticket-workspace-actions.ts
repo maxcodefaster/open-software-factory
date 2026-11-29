@@ -43,8 +43,8 @@ export function selectPrimaryHeaderActionId(
   if (has("revision")) return "revision";
   if (has("deliver")) return "deliver";
   if (has("follow-up")) return "follow-up";
+  if (has("implement")) return "implement";
   if (context.continueTechnical && has("interview")) return "interview";
-  if (!context.technicalPlanningPending && has("implement")) return "implement";
   if ((context.ticketState === "inbox" || context.ticketState === "backlog") && has("interview"))
     return "interview";
   if (has("epic")) return "epic";
@@ -115,8 +115,6 @@ export function createTicketWorkspaceActions(options: {
   const implementationDisabledReason = () => {
     if (options.props.pending) return "Finishing the current Ticket action.";
     if (options.props.planningBusy) return "Wait for Planning to finish.";
-    if (options.props.current.technicalPlanningPending)
-      return "Finish Technical Planning before implementation.";
     if (options.technicalDirty()) return "Save or discard your technical design edits.";
     if (options.props.current.technicalDesignPresent && !options.props.canDevelop)
       return "A developer must review and approve the technical design.";
@@ -172,7 +170,7 @@ export function createTicketWorkspaceActions(options: {
           ? "Continue technical planning"
           : options.props.clarificationAction.label,
         title: continueTechnical
-          ? "Continues the technical design for the confirmed product specification without restarting the product Interview."
+          ? "Prepares the optional technical design for the saved product specification without restarting the product Interview."
           : options.props.canDevelop && options.props.onFullPlanning
             ? "Clarifies the product requirements, then prepares the technical design after you confirm them."
             : undefined,
@@ -234,6 +232,9 @@ export function createTicketWorkspaceActions(options: {
       actions.push({
         id: "confirm",
         label: options.proposal()?.fullPlanning ? "Confirm product spec" : "Confirm answers",
+        title: options.proposal()?.fullPlanning
+          ? "Apply the proposed product specification to this Ticket and prepare the technical design in the background."
+          : "Apply these proposed requirements to this Ticket without starting implementation.",
         disabled:
           options.props.pending ||
           options.saving() ||

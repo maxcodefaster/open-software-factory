@@ -46,6 +46,12 @@ export type ServerConfig = {
   readonly planningCacheURL: string;
   readonly planningCacheEpoch?: string;
   readonly fallbackModelConfigured: boolean;
+  readonly voiceTranscription?: {
+    readonly url: string;
+    readonly model: string;
+    readonly apiKey?: string;
+    readonly mode: "cluster" | "external";
+  };
   readonly helmRelease?: string;
 };
 
@@ -88,6 +94,21 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const planningCacheEpoch = env["FACTORY_PLANNING_CACHE_EPOCH"];
   const webhookSecret = env["FACTORY_WIKI_WEBHOOK_SECRET"];
   const helmRelease = env["FACTORY_HELM_RELEASE"];
+  const rawVoiceURL = env["FACTORY_VOICE_TRANSCRIPTION_URL"]?.trim();
+  const voiceTranscription = rawVoiceURL
+    ? {
+        url: new URL(rawVoiceURL).toString(),
+        model:
+          env["FACTORY_VOICE_TRANSCRIPTION_MODEL"]?.trim() || "istupakov/parakeet-tdt-0.6b-v3-onnx",
+        ...(env["FACTORY_VOICE_TRANSCRIPTION_API_KEY"]?.trim()
+          ? { apiKey: env["FACTORY_VOICE_TRANSCRIPTION_API_KEY"].trim() }
+          : {}),
+        mode:
+          env["FACTORY_VOICE_TRANSCRIPTION_MODE"] === "external"
+            ? ("external" as const)
+            : ("cluster" as const),
+      }
+    : undefined;
 
   return {
     factoryHost,
@@ -121,6 +142,7 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     planningCacheURL,
     ...(planningCacheEpoch ? { planningCacheEpoch } : {}),
     fallbackModelConfigured: Boolean(env["FACTORY_MODEL_BASE_URL"] && env["FACTORY_MODEL_API_KEY"]),
+    ...(voiceTranscription ? { voiceTranscription } : {}),
     ...(helmRelease ? { helmRelease } : {}),
   };
 }

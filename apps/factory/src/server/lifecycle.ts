@@ -1,3 +1,4 @@
+import { closePersistentSubstrateBridges } from "#runtime-kubernetes/substrate-control";
 import { drainNativeOperations } from "../runtime/native-lock";
 import type { FactoryApplication } from "./application";
 import { createBackgroundJobs } from "./background-jobs";
@@ -75,16 +76,16 @@ export function startFactoryLifecycle(
   jobs.every(
     "Native worker capacity admission is unavailable",
     () => runtimeController.admitNativeCapacity(),
-    15_000,
+    30_000,
   );
   jobs.every(
     "Recorded runtime Stop cleanup is unavailable",
     () => runtimeController.reconcileStops(),
     15_000,
   );
-  jobs.every("Delivery observation failed", () => deliveryController.sweep(), 1_000, true);
-  jobs.every("Input observation failed", () => monitoringWorker.sweep(), 2_000, true);
-  jobs.every("Release observation is unavailable", () => releaseController.recover(), 5_000);
+  jobs.every("Delivery observation failed", () => deliveryController.sweep(), 5_000, true);
+  jobs.every("Input observation failed", () => monitoringWorker.sweep(), 10_000, true);
+  jobs.every("Release observation is unavailable", () => releaseController.recover(), 15_000);
   jobs.every("Runtime access refresh failed", () => runtimeAccess.sweep(), 60_000);
   jobs.every(
     "Environment secret store renewal failed",
@@ -102,17 +103,17 @@ export function startFactoryLifecycle(
   jobs.every(
     "Retained Build admission failed",
     async () => agentController?.dispatchReadyPending(),
-    2_000,
+    5_000,
   );
   jobs.every(
     "Retained Stop settlement is unavailable",
     async () => agentController?.recoverRetainedStops(),
-    2_000,
+    5_000,
   );
   jobs.every(
     "Browser cleanup observation is unavailable",
     () => buildBrowserController.reconcileCleanup(),
-    2_000,
+    10_000,
     true,
   );
   jobs.every(
@@ -130,17 +131,17 @@ export function startFactoryLifecycle(
     15 * 60_000,
     true,
   );
-  jobs.every("Wiki event admission failed", () => wikiSourceUpdates.drain(), 2_000);
+  jobs.every("Wiki event admission failed", () => wikiSourceUpdates.drain(), 10_000);
   jobs.every("MCP credential recovery is unavailable", () => mcpConnections.recover(), 30_000);
   jobs.every(
     "Shared submission observation is unavailable",
     () => application.workspaceSubmission.recover(),
-    5000,
+    15_000,
   );
   jobs.every(
     "Implementation order observation failed",
     () => implementationOrders.reconcile(),
-    1_000,
+    5_000,
   );
   let closing: Promise<void> | undefined;
   return () => {
@@ -169,6 +170,7 @@ export function startFactoryLifecycle(
         application.workspaceSources?.close(),
         agentController?.shutdown(),
       ]);
+      closePersistentSubstrateBridges();
     })();
     return closing;
   };

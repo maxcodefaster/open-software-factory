@@ -224,58 +224,68 @@ export function createMonitoringSettingsState(props: {
   async function execute(operation: MonitoringOperation) {
     if (running() || operation.projectId !== props.project?.id) return;
     setCommand({ kind: "running", operation });
-    try {
-      const value = await serverCall(
-        operation.action === "save"
-          ? saveProjectInput({ data: [operation.projectId, operation.input] })
-          : operation.action === "disable"
-            ? disableProjectInput({ data: [operation.projectId, operation.id, operation.input] })
-            : rotateProjectInput({ data: [operation.projectId, operation.id, operation.input] }),
-      );
+    const backoff = [500, 1_500, 3_000];
+    let lastCause: unknown;
+    for (let attempt = 0; attempt <= backoff.length; attempt++) {
       if (operation.projectId !== props.project?.id) {
         setCommand({ kind: "idle" });
         return;
       }
-      setScreen(
-        value.url
-          ? {
-              kind: "secret",
-              projectId: operation.projectId,
-              url: value.url,
-              rotated: operation.action === "rotate",
-              revealed: false,
-            }
-          : { kind: "list" },
-      );
-      await load();
-      setCommand(
-        operation.projectId === props.project?.id
-          ? { kind: "idle", notice: operation.notice }
-          : { kind: "idle" },
-      );
-      if (value.url) requestAnimationFrame(() => refs.setupHeading?.focus({ preventScroll: true }));
-    } catch (cause) {
-      const retryableOp =
-        cause instanceof APIRequestError && cause.status < 500 ? undefined : operation;
-      const message =
-        cause instanceof Error
-          ? plainErrorMessage(cause.message)
-          : "The Input command could not be confirmed.";
-      if (operation.projectId === props.project?.id) {
-        await load();
-        if (operation.projectId === props.project?.id) {
-          setCommand({
-            kind: "failed",
-            message,
-            ...(retryableOp ? { retryable: retryableOp } : {}),
-          });
+      try {
+        const value = await serverCall(
+          operation.action === "save"
+            ? saveProjectInput({ data: [operation.projectId, operation.input] })
+            : operation.action === "disable"
+              ? disableProjectInput({ data: [operation.projectId, operation.id, operation.input] })
+              : rotateProjectInput({ data: [operation.projectId, operation.id, operation.input] }),
+        );
+        if (operation.projectId !== props.project?.id) {
+          setCommand({ kind: "idle" });
           return;
         }
+        setScreen(
+          value.url
+            ? {
+                kind: "secret",
+                projectId: operation.projectId,
+                url: value.url,
+                rotated: operation.action === "rotate",
+                revealed: false,
+              }
+            : { kind: "list" },
+        );
+        await load();
+        setCommand(
+          operation.projectId === props.project?.id
+            ? { kind: "idle", notice: operation.notice }
+            : { kind: "idle" },
+        );
+        if (value.url)
+          requestAnimationFrame(() => refs.setupHeading?.focus({ preventScroll: true }));
+        return;
+      } catch (cause) {
+        lastCause = cause;
+        const retryable = !(cause instanceof APIRequestError && cause.status < 500);
+        const delay = backoff[attempt];
+        if (retryable && delay !== undefined) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          continue;
+        }
+        break;
       }
-      setCommand(
-        retryableOp ? { kind: "failed", message: "", retryable: retryableOp } : { kind: "idle" },
-      );
     }
+    const message =
+      lastCause instanceof Error
+        ? plainErrorMessage(lastCause.message)
+        : "The Input command could not be confirmed.";
+    if (operation.projectId === props.project?.id) {
+      await load();
+      if (operation.projectId === props.project?.id) {
+        setCommand({ kind: "failed", message });
+        return;
+      }
+    }
+    setCommand({ kind: "idle" });
   }
 
   function save(event: SubmitEvent) {

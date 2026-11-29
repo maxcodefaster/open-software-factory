@@ -228,12 +228,33 @@ export function createProjectCommands(dependencies: ProjectCommandsDependencies)
     return result.ok;
   }
 
+  async function createDirectTicket(title: string, description: string, projectID: string) {
+    const client = dependencies.zero();
+    if (!projectID || !client || !title.trim()) return false;
+    const id = crypto.randomUUID();
+    const result = await dependencies.mutate(async () => {
+      await dependencies.commitZeroMutation(
+        client.mutate(
+          zeroMutators.tickets.create({
+            id,
+            projectId: projectID,
+            title: title.trim(),
+            description,
+            state: "inbox",
+          }),
+        ).server,
+      );
+    });
+    return result.ok;
+  }
+
   return {
     saveEpic,
     assignTicketEpic,
     editDependency,
     openTicketDraft,
     publishTicketDraft,
+    createDirectTicket,
     moveTicket,
   };
 }

@@ -75,19 +75,12 @@ export async function wirePlatform({ config, database, runtimeSecret }: Platform
     access: accessController,
     signingKey: runtimeSecret,
   });
-  await modelConnections
-    .recover()
-    .catch(reportFailure("Model connection save recovery is unavailable"));
-
   const environmentSecrets = createOpenBaoEnvironmentSecrets();
   const environmentController = createEnvironmentController(
     database,
     environmentSecrets,
     runtimeSecret,
   );
-  await environmentController
-    .recover()
-    .catch(reportFailure("Environment save recovery is unavailable"));
 
   const skillService = createSkillService(createSkillController(database), accessController);
   const mcpConnections = createMCPConnections(
@@ -97,7 +90,15 @@ export async function wirePlatform({ config, database, runtimeSecret }: Platform
     factoryOrigin,
   );
   const mcpOAuthCallback = createMCPOAuthCallback(mcpConnections);
-  await mcpConnections.recover().catch(reportFailure("MCP credential recovery is unavailable"));
+  await Promise.all([
+    modelConnections
+      .recover()
+      .catch(reportFailure("Model connection save recovery is unavailable")),
+    environmentController
+      .recover()
+      .catch(reportFailure("Environment save recovery is unavailable")),
+    mcpConnections.recover().catch(reportFailure("MCP credential recovery is unavailable")),
+  ]);
 
   const usageService = createUsageService(database);
   const learningService = createLearningService(database);

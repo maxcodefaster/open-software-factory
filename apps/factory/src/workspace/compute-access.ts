@@ -11,7 +11,7 @@ import type { RuntimeHub } from "../runtime/transport-api";
 /** Demand resumes the original native Workspace, never inference or failed compute. */
 export function createWorkspaceComputeAccess(
   database: ReturnType<typeof createDatabase>,
-  hub: Pick<RuntimeHub, "ready" | "sourceConnected">,
+  hub: Pick<RuntimeHub, "ready" | "sourceConnected"> & Partial<Pick<RuntimeHub, "waitForUpdate">>,
   runtime: Pick<
     ReturnType<typeof createRuntimeController>,
     "start" | "startPersisted" | "resumeForSource" | "get"
@@ -90,6 +90,8 @@ export function createWorkspaceComputeAccess(
     }
     signal?.throwIfAborted();
     const deadline = Date.now() + nativeLifecycleWindowMS;
+    let lastObserveAt = 0;
+    let pollDelayMS = 250;
     for (;;) {
       signal?.throwIfAborted();
       if (closing())
@@ -110,27 +112,37 @@ export function createWorkspaceComputeAccess(
           : current.state === "ready" && hub.ready(attempt.id)
       )
         break;
-      const observed = await runtime.get(attempt.id);
-      signal?.throwIfAborted();
-      if (observed?.state === "starting" && observed.native?.state === "ACTOR_STATE_SUSPENDED")
-        throw new CommandError(
-          "unavailable",
-          "Compute startup is unconfirmed. No operation was dispatched; observe the existing startup before retrying.",
-        );
+      const now = Date.now();
       if (
-        !observed ||
-        !["create-intended", "starting", "ready", "paused", "resuming"].includes(observed.state)
-      )
-        throw new CommandError(
-          "conflict",
-          "Compute is unavailable. Observe its recorded outcome before retrying.",
-        );
+        !["create-intended", "starting", "ready", "paused", "resuming"].includes(current.state) ||
+        now - lastObserveAt >= 1_500
+      ) {
+        lastObserveAt = now;
+        const observed = await runtime.get(attempt.id);
+        signal?.throwIfAborted();
+        if (observed?.state === "starting" && observed.native?.state === "ACTOR_STATE_SUSPENDED")
+          throw new CommandError(
+            "unavailable",
+            "Compute startup is unconfirmed. No operation was dispatched; observe the existing startup before retrying.",
+          );
+        if (
+          !observed ||
+          !["create-intended", "starting", "ready", "paused", "resuming"].includes(observed.state)
+        )
+          throw new CommandError(
+            "conflict",
+            "Compute is unavailable. Observe its recorded outcome before retrying.",
+          );
+      }
       if (Date.now() >= deadline)
         throw new CommandError(
           "unavailable",
           "Compute preparation is not confirmed. No operation was dispatched.",
         );
-      await Bun.sleep(100);
+      const waitMS = Math.min(pollDelayMS, Math.max(10, deadline - Date.now()));
+      if (hub.waitForUpdate) await hub.waitForUpdate(attempt.id, waitMS, signal);
+      else await Bun.sleep(waitMS);
+      pollDelayMS = Math.min(pollDelayMS * 2, 1_500);
     }
     await authorize();
     signal?.throwIfAborted();

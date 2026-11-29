@@ -38,10 +38,6 @@ export function ModelRoleSettingsCard(props: {
     props.data.deployment.find(
       (entry) => entry.connectionID === draft().connectionID && entry.configured,
     );
-  const connectionSummary = () => {
-    const value = connection();
-    return value ? `Via ${connectionLabel(value)}` : "Choose a connection";
-  };
   const models = () =>
     availableModelsForRole({
       data: props.data,
@@ -112,6 +108,53 @@ export function ModelRoleSettingsCard(props: {
           class={`model-choice-row${props.role === "build" && connection()?.provider === "openai" ? " with-reasoning" : ""}`}
         >
           <div class="model-role">
+            <label for={`${props.role}-connection`}>Connection</label>
+            <select
+              id={`${props.role}-connection`}
+              value={draft().connectionID}
+              disabled={props.disabled}
+              onChange={(event) =>
+                updateDraft({
+                  connectionID: event.currentTarget.value,
+                  model: "",
+                  custom: false,
+                })
+              }
+            >
+              <option value="" selected={!draft().connectionID}>
+                Choose a connection
+              </option>
+              <For each={props.data.connections.filter((entry) => entry.configured)}>
+                {(entry) => (
+                  <option
+                    value={entry.connectionID}
+                    selected={entry.connectionID === draft().connectionID}
+                  >
+                    {connectionLabel(entry)}
+                  </option>
+                )}
+              </For>
+              <For
+                each={props.data.deployment.filter(
+                  (entry) =>
+                    entry.configured &&
+                    !props.data.connections.some(
+                      (saved) => saved.connectionID === entry.connectionID && saved.configured,
+                    ),
+                )}
+              >
+                {(entry) => (
+                  <option
+                    value={entry.connectionID}
+                    selected={entry.connectionID === draft().connectionID}
+                  >
+                    {connectionLabel(entry)} · deployment
+                  </option>
+                )}
+              </For>
+            </select>
+          </div>
+          <div class="model-role">
             <label for={`${props.role}-model`}>Model</label>
             <select
               id={`${props.role}-model`}
@@ -170,56 +213,6 @@ export function ModelRoleSettingsCard(props: {
           </div>
         </Show>
         <footer class="model-role-footer">
-          <details class="model-role-connection">
-            <summary title={connection()?.endpoint ?? undefined}>{connectionSummary()}</summary>
-            <div class="model-role">
-              <label for={`${props.role}-connection`}>Connection</label>
-              <select
-                id={`${props.role}-connection`}
-                value={draft().connectionID}
-                disabled={props.disabled}
-                onChange={(event) =>
-                  updateDraft({
-                    connectionID: event.currentTarget.value,
-                    model: "",
-                    custom: false,
-                  })
-                }
-              >
-                <option value="" selected={!draft().connectionID}>
-                  Choose a connection
-                </option>
-                <For each={props.data.connections.filter((entry) => entry.configured)}>
-                  {(entry) => (
-                    <option
-                      value={entry.connectionID}
-                      selected={entry.connectionID === draft().connectionID}
-                    >
-                      {connectionLabel(entry)}
-                    </option>
-                  )}
-                </For>
-                <For
-                  each={props.data.deployment.filter(
-                    (entry) =>
-                      entry.configured &&
-                      !props.data.connections.some(
-                        (saved) => saved.connectionID === entry.connectionID && saved.configured,
-                      ),
-                  )}
-                >
-                  {(entry) => (
-                    <option
-                      value={entry.connectionID}
-                      selected={entry.connectionID === draft().connectionID}
-                    >
-                      {connectionLabel(entry)} · deployment
-                    </option>
-                  )}
-                </For>
-              </select>
-            </div>
-          </details>
           <div class="model-role-actions">
             <Show when={props.checking}>
               <button type="button" class="quiet-button" onClick={props.onStop}>

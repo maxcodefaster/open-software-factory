@@ -47,6 +47,7 @@ async function shouldUnlockFailedSave(
 }
 
 export function ModelConnectionSettings(props: {
+  active?: boolean;
   settings: ModelSettingsView;
   disabled: boolean;
   onChange: () => Promise<void>;
@@ -267,12 +268,17 @@ export function ModelConnectionSettings(props: {
               &amp; check makes a small model call.
             </p>
             <ModelConnectionCredentials
+              active={props.active !== false}
               data={current()}
               form={form()}
+              saveError={form().kind !== "viewing" ? error() : ""}
               disabled={disabled()}
               onAdd={() => beginEdit()}
               onEdit={(entry) => beginEdit(entry)}
-              onCancel={() => setForm({ kind: "viewing", saved: false })}
+              onCancel={() => {
+                setError("");
+                setForm({ kind: "viewing", saved: false });
+              }}
               onProviderChange={(provider) => patchEditingForm({ provider })}
               onKeyChange={(apiKey) => patchEditingForm({ apiKey })}
               onEndpointChange={(endpoint) => patchEditingForm({ endpoint })}
@@ -281,7 +287,7 @@ export function ModelConnectionSettings(props: {
           </>
         )}
       </Show>
-      <Show when={error()}>
+      <Show when={error() && form().kind === "viewing"}>
         <div class="model-settings-error">
           <p role="alert">{error()}</p>
           <button

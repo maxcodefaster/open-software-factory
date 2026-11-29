@@ -103,11 +103,18 @@ export function browserProtocolDecision(call: BrowserNetworkCall): string | unde
   )
     return "Authenticated raw Attachment bytes, without automatic retry or publication.";
   if (
-    file === "apps/factory/src/access/security-settings.tsx" &&
+    (file === "apps/factory/src/access/security-settings.tsx" ||
+      file === "apps/factory/src/desktop/top-dock.tsx") &&
     operation === "protocolRequest" &&
     args[1] === '"/api/auth/sign-out"'
   )
     return "Better Auth session and cookie termination protocol.";
+  if (
+    file === "apps/factory/src/ui/voice-input.tsx" &&
+    operation === "fetch" &&
+    (args[0] === '"/api/voice/status"' || args[0] === '"/api/voice/transcribe"')
+  )
+    return "Authenticated cluster Speech-to-Text capability probe and multipart audio upload.";
   if (
     file === "apps/factory/src/access/identity-settings.tsx" &&
     operation === "protocolRequest" &&

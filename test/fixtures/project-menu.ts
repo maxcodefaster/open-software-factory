@@ -1,9 +1,6 @@
 import type { Page } from "@playwright/test";
 
-/** Desktop has a direct selector; phones keep Project switching in Settings. */
+/** Project switcher lives in the floating Top Dock on both desktop and narrow viewports. */
 export async function openProjectMenu(page: Page) {
-  const switcher = page.getByRole("button", { name: /open project menu$/i });
-  if (!(await switcher.isVisible()))
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await switcher.click();
+  await page.getByRole("button", { name: /open project menu$/i }).click();
 }

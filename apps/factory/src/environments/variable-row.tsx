@@ -1,6 +1,7 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { EnvironmentSettingsView, ProjectEnvironment } from "#project-domain/environment";
 import { Icon } from "../icon";
+import { SettingsDialog } from "../ui/settings-dialog";
 import {
   type ActionMenuState,
   type EnvironmentVariable,
@@ -20,7 +21,7 @@ function ProtectedValueField(props: {
   const [shown, setShown] = createSignal(false);
   return (
     <div class="environment-value-field">
-      <label>
+      <label class="control-field">
         {props.label}
         <textarea
           rows="2"
@@ -34,7 +35,7 @@ function ProtectedValueField(props: {
           onInput={(event) => props.onInput(event.currentTarget.value)}
         />
       </label>
-      <label class="environment-check">
+      <label class="control-check environment-check">
         <input
           type="checkbox"
           checked={shown()}
@@ -48,18 +49,13 @@ function ProtectedValueField(props: {
 
 function EnvironmentVariableRow(props: {
   variable: EnvironmentVariable;
-  index: number;
   changed: boolean;
-  saved: boolean;
   editing: boolean;
   menuExpanded: boolean;
   canManage: boolean;
   canEditDraft: boolean;
-  variableAccessID: string;
   onOpenMenu(opener: HTMLButtonElement): void;
-  onToggleEdit(): void;
-  onChange(patch: Partial<EnvironmentVariable>): void;
-  onDoneEditing(): void;
+  onOpenEdit(): void;
 }) {
   return (
     <article
@@ -78,9 +74,8 @@ function EnvironmentVariableRow(props: {
             <button
               type="button"
               class="environment-variable-name"
-              aria-expanded={props.editing ? "true" : "false"}
               disabled={!props.canEditDraft}
-              onClick={props.onToggleEdit}
+              onClick={props.onOpenEdit}
             >
               {props.variable.name || "New variable"}
             </button>
@@ -112,63 +107,6 @@ function EnvironmentVariableRow(props: {
           </button>
         </Show>
       </div>
-      <Show when={props.editing}>
-        <fieldset
-          class="environment-variable-editor"
-          disabled={!props.canEditDraft}
-          aria-label="Edit variable"
-        >
-          <label>
-            Name
-            <input
-              ref={(element) =>
-                queueMicrotask(() => {
-                  if (element.isConnected) element.focus();
-                })
-              }
-              aria-label={`Variable ${props.index + 1} name`}
-              autocomplete="off"
-              spellcheck={false}
-              value={props.variable.name}
-              onInput={(event) => props.onChange({ name: event.currentTarget.value })}
-            />
-          </label>
-          <ProtectedValueField
-            label={props.saved ? "Replace value" : "Value"}
-            name={props.variable.name || "new variable"}
-            placeholder={props.saved ? "Leave unchanged or enter a replacement" : "Enter value"}
-            value={props.variable.value ?? ""}
-            onInput={(value) => props.onChange({ value })}
-          />
-          <fieldset class="environment-grants" aria-describedby={props.variableAccessID}>
-            <legend>Available to</legend>
-            <For each={grants}>
-              {(grant) => (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={props.variable[grant]}
-                    onChange={(event) => props.onChange({ [grant]: event.currentTarget.checked })}
-                  />
-                  {grantLabels[grant]}
-                </label>
-              )}
-            </For>
-          </fieldset>
-          <p id={props.variableAccessID} class="environment-access-note model-settings-note">
-            Runtime values can be read by your application and its coding agent. Verification access
-            is opt-in. For package authentication, use Runtime variables with your repository's
-            configuration.
-          </p>
-          <button
-            type="button"
-            class="quiet-button environment-editor-done"
-            onClick={props.onDoneEditing}
-          >
-            Done editing
-          </button>
-        </fieldset>
-      </Show>
     </article>
   );
 }
@@ -176,6 +114,7 @@ function EnvironmentVariableRow(props: {
 export function EnvironmentVariableList(props: {
   environment: ProjectEnvironment;
   current: EnvironmentSettingsView;
+  variables: EnvironmentVariable[];
   totalCount: number;
   visibleVariables: Array<{ variable: EnvironmentVariable; index: number }>;
   editor: VariableEditorState;
@@ -183,75 +122,141 @@ export function EnvironmentVariableList(props: {
   canEditDraft: boolean;
   variableAccessID: string;
   onOpenMenu(index: number, button: HTMLButtonElement): void;
+  onOpenEdit(index: number): void;
   onChangeVariable(index: number, patch: Partial<EnvironmentVariable>): void;
   onDoneEditing(): void;
   onClearFilters(): void;
 }) {
-  const [inlineEditing, setInlineEditing] = createSignal<number | undefined>();
-  createEffect(
-    () => [props.current, props.totalCount, props.editor.kind] as const,
-    () => setInlineEditing(undefined),
-  );
-  function toggleEdit(index: number) {
-    if (!props.canEditDraft) return;
-    if (props.editor.kind === "editing" && props.editor.index === index) {
-      props.onDoneEditing();
-      return;
-    }
-    if (inlineEditing() === index) {
-      setInlineEditing(undefined);
-      return;
-    }
-    if (props.editor.kind === "editing") props.onDoneEditing();
-    setInlineEditing(index);
-  }
+  const editingIndex = () => (props.editor.kind === "editing" ? props.editor.index : undefined);
+  const editingVariable = () => {
+    const index = editingIndex();
+    return index === undefined ? undefined : props.variables[index];
+  };
+  const editingSaved = () => {
+    const variable = editingVariable();
+    return variable ? props.current.variables.some((item) => item.name === variable.name) : false;
+  };
+
   return (
-    <fieldset class="environment-variable-list" aria-label="Variables">
-      <For each={props.visibleVariables} keyed={(entry) => entry.index}>
-        {(entry) => (
-          <EnvironmentVariableRow
-            variable={entry().variable}
-            index={entry().index}
-            changed={isVariableChanged(entry().variable, props.current)}
-            saved={props.current.variables.some((item) => item.name === entry().variable.name)}
-            editing={
-              (props.editor.kind === "editing" && props.editor.index === entry().index) ||
-              inlineEditing() === entry().index
-            }
-            menuExpanded={props.menuState.open && props.menuState.index === entry().index}
-            canManage={props.current.canManage}
-            canEditDraft={props.canEditDraft}
-            variableAccessID={props.variableAccessID}
-            onOpenMenu={(button) => props.onOpenMenu(entry().index, button)}
-            onToggleEdit={() => toggleEdit(entry().index)}
-            onChange={(patch) => props.onChangeVariable(entry().index, patch)}
-            onDoneEditing={() => {
-              setInlineEditing(undefined);
-              props.onDoneEditing();
-            }}
-          />
-        )}
-      </For>
-      <Show when={props.totalCount === 0}>
-        <div class="environment-empty">
-          <p>
-            No variables in {props.environment === "development" ? "Development" : "Main-Preview"}.
-          </p>
-          <p class="model-settings-note">
-            {props.current.canManage
-              ? "Add a variable or paste a .env file to get started."
-              : "Project managers can add variables here."}
-          </p>
-        </div>
-      </Show>
-      <Show when={props.totalCount > 0 && props.visibleVariables.length === 0}>
-        <div class="environment-empty">
-          <p>No variables match these filters.</p>
-          <button type="button" class="quiet-button" onClick={props.onClearFilters}>
-            Clear filters
+    <>
+      <fieldset class="environment-variable-list" aria-label="Variables">
+        <For each={props.visibleVariables} keyed={(entry) => entry.index}>
+          {(entry) => (
+            <EnvironmentVariableRow
+              variable={entry().variable}
+              changed={isVariableChanged(entry().variable, props.current)}
+              editing={editingIndex() === entry().index}
+              menuExpanded={props.menuState.open && props.menuState.index === entry().index}
+              canManage={props.current.canManage}
+              canEditDraft={props.canEditDraft}
+              onOpenMenu={(button) => props.onOpenMenu(entry().index, button)}
+              onOpenEdit={() => props.onOpenEdit(entry().index)}
+            />
+          )}
+        </For>
+        <Show when={props.totalCount === 0}>
+          <div class="environment-empty">
+            <p>
+              No variables in {props.environment === "development" ? "Development" : "Main-Preview"}
+              .
+            </p>
+            <p class="model-settings-note">
+              {props.current.canManage
+                ? "Add a variable or paste a .env file to get started."
+                : "Project managers can add variables here."}
+            </p>
+          </div>
+        </Show>
+        <Show when={props.totalCount > 0 && props.visibleVariables.length === 0}>
+          <div class="environment-empty">
+            <p>No variables match these filters.</p>
+            <button type="button" class="quiet-button" onClick={props.onClearFilters}>
+              Clear filters
+            </button>
+          </div>
+        </Show>
+      </fieldset>
+
+      <SettingsDialog
+        open={Boolean(editingVariable()) && props.current.canManage}
+        title={editingVariable()?.name ? `Edit ${editingVariable()?.name}` : "Add variable"}
+        subtitle="Changes stay in your draft until you save the environment."
+        onClose={props.onDoneEditing}
+        footer={
+          <button
+            type="button"
+            class="primary-button environment-editor-done"
+            onClick={props.onDoneEditing}
+          >
+            Done editing
           </button>
-        </div>
-      </Show>
-    </fieldset>
+        }
+      >
+        <Show when={editingVariable()}>
+          {(variable) => {
+            const index = () => editingIndex() ?? 0;
+            return (
+              <fieldset
+                class="environment-variable-dialog"
+                disabled={!props.canEditDraft}
+                aria-label="Edit variable"
+              >
+                <label class="control-field">
+                  Name
+                  <input
+                    ref={(element) =>
+                      queueMicrotask(() => {
+                        if (element.isConnected) element.focus();
+                      })
+                    }
+                    aria-label={`Variable ${index() + 1} name`}
+                    autocomplete="off"
+                    spellcheck={false}
+                    placeholder="API_KEY"
+                    value={variable().name}
+                    onInput={(event) =>
+                      props.onChangeVariable(index(), { name: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <ProtectedValueField
+                  label={editingSaved() ? "Replace value" : "Value"}
+                  name={variable().name || "new variable"}
+                  placeholder={
+                    editingSaved() ? "Leave unchanged or enter a replacement" : "Enter value"
+                  }
+                  value={variable().value ?? ""}
+                  onInput={(value) => props.onChangeVariable(index(), { value })}
+                />
+                <fieldset class="environment-grants" aria-describedby={props.variableAccessID}>
+                  <legend>Available to</legend>
+                  <For each={grants}>
+                    {(grant) => (
+                      <label class="control-check">
+                        <input
+                          type="checkbox"
+                          checked={variable()[grant]}
+                          onChange={(event) =>
+                            props.onChangeVariable(index(), {
+                              [grant]: event.currentTarget.checked,
+                            })
+                          }
+                        />
+                        {grantLabels[grant]}
+                      </label>
+                    )}
+                  </For>
+                </fieldset>
+                <p id={props.variableAccessID} class="environment-access-note model-settings-note">
+                  Runtime values can be read by your application and its coding agent. Verification
+                  access is opt-in. For package authentication, use Runtime variables with your
+                  repository's configuration.
+                </p>
+              </fieldset>
+            );
+          }}
+        </Show>
+      </SettingsDialog>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { json } from "../../http";
 import { factoryRequestURL } from "../../request-origin";
@@ -12,6 +12,23 @@ export function createHealthProtocol(
   installationStateDirectory = process.env["FACTORY_STATE_DIRECTORY"] ?? "/var/lib/factory",
 ) {
   const { planningCacheURL, startupID, factoryOrigin } = services;
+  const readyFile = resolve(installationStateDirectory, "kubernetes-ready.json");
+  let cachedStat: { mtimeMs: number; size: number; completed: boolean } | null = null;
+  async function installationCompleted() {
+    const info = await stat(readyFile).catch(() => null);
+    if (!info) {
+      cachedStat = null;
+      return false;
+    }
+    if (cachedStat && cachedStat.mtimeMs === info.mtimeMs && cachedStat.size === info.size) {
+      return cachedStat.completed;
+    }
+    const completed = await readFile(readyFile, "utf8")
+      .then((text) => JSON.parse(text)?.startupID === startupID)
+      .catch(() => false);
+    cachedStat = { mtimeMs: info.mtimeMs, size: info.size, completed };
+    return completed;
+  }
   return async (request: Request): Promise<Response> => {
     try {
       const url = factoryRequestURL(request, factoryOrigin);
@@ -22,13 +39,8 @@ export function createHealthProtocol(
           // Check the supervisor's exact startup marker in the existing server.
           // A port accepting HTTP is not proof that installation bootstrap has
           // finished. Avoid spawning a container exec for every readiness poll.
-          const completed = await readFile(
-            resolve(installationStateDirectory, "kubernetes-ready.json"),
-            "utf8",
-          )
-            .then((text) => JSON.parse(text)?.startupID === startupID)
-            .catch(() => false);
-          if (!completed) return json({ ready: false }, 503, { "cache-control": "no-store" });
+          if (!(await installationCompleted()))
+            return json({ ready: false }, 503, { "cache-control": "no-store" });
         }
         return json({ ready: true, planningCacheURL }, 200, {
           "x-open-factory": "ready",

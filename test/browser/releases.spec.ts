@@ -159,7 +159,9 @@ test("release settings retain human version choice and show read-only handoff wi
     await page.goto(`${origin}/project-inputs.html`);
     await chooseSettingsPage(page, "Releases");
     const releases = page.getByRole("region", { name: "Project releases", exact: true });
+    await expect(releases.locator("details, nav.release-tabs")).toHaveCount(0);
     await expect(releases.getByText("1.4.2", { exact: true })).toBeVisible();
+    await releases.getByRole("button", { name: "Publish release", exact: true }).click();
     await expect(releases.getByLabel("Version", { exact: true })).toHaveValue("");
     await expect(releases.getByRole("button", { name: "Review publication" })).toBeDisabled();
     await expect(
@@ -194,14 +196,11 @@ test("release settings retain human version choice and show read-only handoff wi
     await releases.getByRole("button", { name: "Publish version 1.5.0" }).click();
     await expect.poll(() => published.length).toBe(1);
     expect(published[0]).toMatchObject({ version: "1.5.0", commitSHA: "a".repeat(40) });
-    await expect(releases.getByLabel("Version", { exact: true })).toHaveValue("");
-    await expect(
-      releases.getByText("This version is already reserved.", { exact: false }),
-    ).toHaveCount(0);
-    await releases.getByRole("button", { name: "External access", exact: true }).click();
+    await expect(releases.getByRole("dialog", { name: "Publish a version" })).toHaveCount(0);
+    await releases.getByRole("button", { name: "Add read access", exact: true }).click();
     await releases.getByLabel("Access name").fill("Production image reader");
     await releases.getByLabel("Read scope").selectOption("packages");
-    await releases.getByRole("button", { name: "Create read access" }).click();
+    await releases.getByRole("button", { name: "Create read access", exact: true }).click();
     await expect(releases.getByLabel("Access token", { exact: true })).toHaveAttribute(
       "type",
       "password",
@@ -264,8 +263,7 @@ test("release settings retain human version choice and show read-only handoff wi
     expect(revocations).toBe(0);
     await releases.getByRole("button", { name: "Confirm revocation" }).click();
     await expect.poll(() => revocations).toBe(1);
-    await releases.getByRole("button", { name: "Versions", exact: true }).click();
-    await releases.locator("summary").filter({ hasText: "1.5.0" }).click();
+    await releases.getByRole("button", { name: "Details for 1.5.0", exact: true }).click();
     await expect(releases.getByRole("link", { name: "Open Forgejo release" })).toHaveAttribute(
       "href",
       "https://forge.example/releases/v1.5.0",
@@ -278,6 +276,7 @@ test("release settings retain human version choice and show read-only handoff wi
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
       .toBe(`forge.example/factory-release-owned-project/web@sha256:${"b".repeat(64)}`);
+    await releases.getByRole("button", { name: "Close Release 1.5.0", exact: true }).click();
     await page.locator(".settings-content").evaluate((element) => {
       element.scrollTop = 0;
     });
@@ -286,14 +285,7 @@ test("release settings retain human version choice and show read-only handoff wi
       fullPage: true,
       animations: "disabled",
     });
-    await releases.getByRole("button", { name: "External access", exact: true }).click();
-    await page.screenshot({
-      path: `${evidence}/desktop-access.png`,
-      fullPage: true,
-      animations: "disabled",
-    });
     await page.setViewportSize({ width: 390, height: 844 });
-    await releases.getByRole("button", { name: "Versions", exact: true }).click();
     await page.locator(".settings-content").evaluate((element) => {
       element.scrollTop = 0;
     });
@@ -302,17 +294,10 @@ test("release settings retain human version choice and show read-only handoff wi
       fullPage: true,
       animations: "disabled",
     });
-    await releases.getByRole("button", { name: "External access", exact: true }).click();
-    await page.screenshot({
-      path: `${evidence}/phone-access.png`,
-      fullPage: true,
-      animations: "disabled",
-    });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
     await page.setViewportSize({ width: 900, height: 900 });
-    await releases.getByRole("button", { name: "Versions", exact: true }).click();
     await page.screenshot({
       path: `${evidence}/intermediate.png`,
       fullPage: true,
@@ -322,23 +307,26 @@ test("release settings retain human version choice and show read-only handoff wi
     failReads = true;
     await releases.getByRole("button", { name: "Refresh releases" }).click();
     await expect(releases.getByRole("alert")).toContainText("Showing the last confirmed data");
+    await releases.getByRole("button", { name: "Publish release", exact: true }).click();
     await releases.getByRole("button", { name: "Patch 1.5.1", exact: true }).click();
     await expect(releases.getByRole("button", { name: "Review publication" })).toBeDisabled();
     expect(published).toHaveLength(1);
+    await releases.getByRole("button", { name: "Cancel", exact: true }).click();
     failReads = false;
     await releases.getByRole("button", { name: "Refresh releases" }).click();
     await expect(releases.getByRole("alert")).toHaveCount(0);
+    await releases.getByRole("button", { name: "Publish release", exact: true }).click();
     await expect(releases.getByRole("button", { name: "Review publication" })).toBeEnabled();
+    await releases.getByRole("button", { name: "Cancel", exact: true }).click();
     // Uncertainty and ending an attempt never claim an artifact rollback.
     fixtureValue(view.releases[0], "view.releases[0]").state = "uncertain";
     fixtureValue(view.releases[0], "view.releases[0]").failure =
       "The native publication outcome is unconfirmed.";
     await invalidateFixtureRead(page, "releases");
     await releases.getByRole("button", { name: "Refresh releases" }).click();
-    const summary = releases.locator("summary").filter({ hasText: "1.5.0" });
-    await summary.click();
-    await expect(summary).toContainText("Outcome unconfirmed");
-    await expect(releases.getByRole("button", { name: "Review publication" })).toBeDisabled();
+    const historyRow = releases.locator(".release-history-row").filter({ hasText: "1.5.0" });
+    await expect(historyRow).toContainText("Outcome unconfirmed");
+    await releases.getByRole("button", { name: "Details for 1.5.0", exact: true }).click();
     await releases.getByRole("button", { name: "Check outcome", exact: true }).click();
     expect(reconciliations).toBe(1);
     await releases.getByRole("button", { name: "End attempt", exact: true }).click();
@@ -353,7 +341,8 @@ test("release settings retain human version choice and show read-only handoff wi
       animations: "disabled",
     });
     await releases.getByRole("button", { name: "Confirm end attempt" }).click();
-    await expect(summary).toContainText("Ended · Outcome unconfirmed");
+    await releases.getByRole("button", { name: "Close Release 1.5.0", exact: true }).click();
+    await expect(historyRow).toContainText("Ended · Outcome unconfirmed");
     expect(endings).toBe(1);
     // Source-only and missing-candidate states need no publication workflow.
     view.contract = null;
@@ -365,19 +354,21 @@ test("release settings retain human version choice and show read-only handoff wi
     await expect(
       releases.getByText("Source only. No application image is required."),
     ).toBeVisible();
+    await releases.getByRole("button", { name: "Publish release", exact: true }).click();
     await expect(releases.getByRole("button", { name: "Review publication" })).toBeDisabled();
+    await releases.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.screenshot({
       path: `${evidence}/empty.png`,
       fullPage: true,
       animations: "disabled",
     });
-    await releases.getByRole("button", { name: "External access", exact: true }).click();
+    await releases.getByRole("button", { name: "Add read access", exact: true }).click();
     await releases.getByLabel("Access name").fill("Lost response reader");
     dropAccessResponse = true;
-    await releases.getByRole("button", { name: "Create read access" }).click();
-    await expect(releases.getByRole("alert")).toBeVisible();
+    await releases.getByRole("button", { name: "Create read access", exact: true }).click();
+    await expect(releases.locator("dialog[open]").getByRole("alert")).toBeVisible();
     expect(creates).toBe(2);
-    await releases.getByRole("button", { name: "Create read access" }).click();
+    await releases.getByRole("button", { name: "Create read access", exact: true }).click();
     await expect(
       releases.getByText("The token cannot be shown again.", { exact: false }),
     ).toBeVisible();
@@ -385,14 +376,15 @@ test("release settings retain human version choice and show read-only handoff wi
     expect(accessCommands[2]).toBe(accessCommands[1]);
     expect(accessCommandIDs.size).toBe(2);
     await releases.getByRole("button", { name: "Dismiss credential" }).click();
-    await releases.getByRole("button", { name: "Versions", exact: true }).click();
     view.canPublish = false;
     view.canManageAccess = false;
     await releases.getByRole("button", { name: "Refresh releases" }).click();
     await expect(releases.getByText("Developer access is required to publish.")).toBeVisible();
-    await expect(releases.getByLabel("Version", { exact: true })).toHaveCount(0);
     await expect(
-      releases.getByRole("button", { name: "External access", exact: true }),
+      releases.getByRole("button", { name: "Publish release", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      releases.getByRole("heading", { name: "External access", exact: true }),
     ).toHaveCount(0);
     await page.screenshot({
       path: `${evidence}/read-only.png`,

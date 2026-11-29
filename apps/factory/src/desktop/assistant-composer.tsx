@@ -1,15 +1,66 @@
-import { Show } from "solid-js";
-import { BuildModelControls } from "../agent/build-model-controls";
+import { createSignal, Show } from "solid-js";
 import { AgentBlockers } from "../agent/configuration";
 import { buildAgentHint, buildAgentStatus } from "../agent-view-state";
 import { composerKeyDown, resizeComposer } from "../assistant-interaction";
 import { TextareaAttachments } from "../attachments/ui";
-import { plainFailureMessage } from "../command-error";
 import { Icon } from "../icon";
 import { ChatSkillPicker } from "../skills/chat-picker";
 import { CopyButton } from "../ui/feedback";
+import { insertDictatedText, VoiceInputButton } from "../ui/voice-input";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import type { AssistantPanelModel } from "./assistant-panel-model";
+import { ChatObjectPicker, insertTicketIntoComposer } from "./orchestrator-objects";
+import { DOCK_DRAG_MIME, readDockDragPayload } from "./top-dock";
+
+function hasDockDragType(event: DragEvent): boolean {
+  const types = event.dataTransfer?.types;
+  return Boolean(types && Array.from(types).includes(DOCK_DRAG_MIME));
+}
+
+function createComposerTicketDrop(model: AssistantPanelModel) {
+  const [dropTarget, setDropTarget] = createSignal(false);
+
+  const onDragEnter = (event: DragEvent) => {
+    if (!hasDockDragType(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDropTarget(true);
+  };
+
+  const onDragOver = (event: DragEvent) => {
+    if (!hasDockDragType(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    setDropTarget(true);
+  };
+
+  const onDragLeave = (event: DragEvent) => {
+    if (!dropTarget()) return;
+    const container = event.currentTarget as HTMLElement;
+    const related = event.relatedTarget as Node | null;
+    if (!related || !container.contains(related)) {
+      setDropTarget(false);
+    }
+  };
+
+  const onDrop = (event: DragEvent) => {
+    setDropTarget(false);
+    if (!hasDockDragType(event)) return;
+    const payload = readDockDragPayload(event);
+    if (payload?.kind !== "ticket") return;
+    const ticket = model.ticketList().find((candidate) => candidate.id === payload.ticketID);
+    if (!ticket) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const form = event.currentTarget as HTMLFormElement;
+    const textarea = form.querySelector<HTMLTextAreaElement>("textarea");
+    if (!textarea) return;
+    insertTicketIntoComposer(textarea, ticket);
+  };
+
+  return { dropTarget, onDragEnter, onDragOver, onDragLeave, onDrop };
+}
 
 function HistoricalCodingNotice(props: { model: AssistantPanelModel }) {
   return (
@@ -61,11 +112,16 @@ function HistoricalCodingNotice(props: { model: AssistantPanelModel }) {
 }
 
 function BuildComposerSection(props: { model: AssistantPanelModel }) {
+  const drop = createComposerTicketDrop(props.model);
+  let buildTextarea: HTMLTextAreaElement | undefined;
+  const reviewTicketID = () => {
+    const next = props.model.nextInboxItem?.();
+    return next && next.target === "review" && next.ticketId ? next.ticketId : undefined;
+  };
   return (
     <>
       <Show
         when={
-          !props.model.preparingImplementation() &&
           props.model.agent().lastError &&
           !props.model.agent().codingPause &&
           !(
@@ -78,49 +134,29 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
           {props.model.agent().lastError}
         </p>
       </Show>
-      <Show when={!props.model.preparingImplementation() && props.model.agent().codingPause}>
+      <Show when={props.model.agent().codingPause}>
         <p class="agent-activity-notice" role="status">
           Coding is paused. Existing code is retained. Resume from the Ticket after its allowance is
           available.
         </p>
       </Show>
-      <Show
-        when={
-          !props.model.preparingImplementation() &&
-          props.model.agentViewLoaded() &&
-          !props.model.agentCanRun()
-        }
-      >
+      <Show when={props.model.agentViewLoaded() && !props.model.agentCanRun()}>
         <p class="agent-unavailable">
           {props.model.selectedChange()?.state === "branch-pending"
             ? "Preparing the Change branch. Implementation will be available when it is ready."
             : `This Change is ${props.model.selectedChange()?.state ?? "unavailable"}. OpenCode is read-only.`}
         </p>
       </Show>
-      <Show when={props.model.preparingImplementation()}>
-        <Show when={props.model.preparingImplementation()?.failure}>
-          <p class="inline-error" role="alert">
-            {plainFailureMessage(props.model.preparingImplementation()?.failure ?? "")}
-          </p>
-        </Show>
-        <p class="agent-activity-notice">
-          Start approves this specification and begins implementation.
-        </p>
-      </Show>
-      <Show
-        when={
-          props.model.preparingImplementation() ||
-          (props.model.agentCanRun() && !props.model.agent().codingPause)
-        }
-      >
+      <Show when={props.model.agentCanRun() && !props.model.agent().codingPause}>
         <form
           class="agent-composer build-composer"
+          data-drop-target={drop.dropTarget() ? "true" : undefined}
+          onDragEnter={drop.onDragEnter}
+          onDragOver={drop.onDragOver}
+          onDragLeave={drop.onDragLeave}
+          onDrop={drop.onDrop}
           onSubmit={(event) => {
-            const prepared = props.model.preparingImplementation();
-            if (prepared) {
-              event.preventDefault();
-              void props.model.implementTicket(prepared.revisionID, prepared.reasoning);
-            } else if (!props.model.canPromptBuild()) {
+            if (!props.model.canPromptBuild()) {
               event.preventDefault();
               void props.model.startAgent();
             } else void props.model.promptAgent(event);
@@ -132,6 +168,11 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
             });
           }}
         >
+          <Show when={drop.dropTarget() && props.model.canPromptBuild()}>
+            <span class="composer-drop-hint" role="status">
+              Drop Ticket to reference
+            </span>
+          </Show>
           <Show when={props.model.canPromptBuild()}>
             <TextareaAttachments
               disabled={props.model.pending() || props.model.assistantContextLoading()}
@@ -144,14 +185,15 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
                 rows={1}
                 onKeyDown={composerKeyDown}
                 onInput={(event) => resizeComposer(event.currentTarget)}
-                ref={(element) =>
+                ref={(element) => {
+                  buildTextarea = element;
                   props.model.restoreMessageDraft(element, () =>
                     props.model.agentCommandScope(
                       "change-prompt",
                       props.model.selectedChange()?.id,
                     ),
-                  )
-                }
+                  );
+                }}
                 name="message"
                 aria-label="Message conversation"
                 placeholder={
@@ -181,87 +223,53 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
                 )}
                 disabled={props.model.pending() || props.model.assistantContextLoading()}
               />
+              <ChatObjectPicker
+                tickets={props.model.ticketList()}
+                reviewTicketID={reviewTicketID()}
+                disabled={props.model.pending() || props.model.assistantContextLoading()}
+              />
             </Show>
-            <Show when={props.model.canDevelopProject()}>
-              <Show
-                when={props.model.preparingImplementation() || props.model.agentViewLoaded()}
-                fallback={<span class="agent-model-controls">Loading implementation…</span>}
-              >
-                <BuildModelControls
-                  projectID={props.model.selectedProjectID()}
-                  changeID={props.model.selectedChange()?.id}
-                  turn={
-                    props.model.preparingImplementation() ? undefined : props.model.agent().turn
-                  }
-                  sessionAvailable={
-                    !props.model.preparingImplementation() && props.model.agent().sessionAvailable
-                  }
-                  disabled={
-                    props.model.pending() ||
-                    (!props.model.preparingImplementation() &&
-                      (props.model.agentTurnBusy() ||
-                        props.model.agentNeedsResolution() ||
-                        Boolean(props.model.agent().commitOperation) ||
-                        props.model.agent().stopPending))
-                  }
-                  reasoning={
-                    props.model.preparingImplementation()?.reasoning ??
-                    props.model.chosenCodingReasoning()
-                  }
-                  onChange={(value) => {
-                    if (props.model.preparingImplementation()) {
-                      props.model.setImplementationPreparation((previous) =>
-                        previous ? { ...previous, reasoning: value } : previous,
-                      );
-                      return;
+            <div class="composer-actions">
+              <Show when={props.model.canPromptBuild()}>
+                <VoiceInputButton
+                  compact
+                  disabled={props.model.pending() || props.model.assistantContextLoading()}
+                  onTranscript={(transcript) => {
+                    if (buildTextarea) {
+                      insertDictatedText(buildTextarea, transcript);
+                      resizeComposer(buildTextarea);
                     }
-                    const changeID = props.model.selectedChange()?.id;
-                    if (changeID)
-                      props.model.setCodingReasoningChoices((previous) => ({
-                        ...previous,
-                        [changeID]: value,
-                      }));
                   }}
                 />
               </Show>
-            </Show>
-            <div class="composer-actions">
               <Show
-                when={
-                  !props.model.preparingImplementation() &&
-                  (props.model.agentNeedsResolution() || props.model.agentTurnBusy())
-                }
+                when={props.model.agentNeedsResolution() || props.model.agentTurnBusy()}
                 fallback={
                   <button
                     type="submit"
                     class="agent-control primary"
                     aria-label={
-                      props.model.preparingImplementation()
-                        ? "Start implementation"
-                        : !props.model.canPromptBuild()
-                          ? props.model.agent().state === "failed"
-                            ? "Retry implementation"
-                            : "Start implementation"
-                          : "Send message"
+                      !props.model.canPromptBuild()
+                        ? props.model.agent().state === "failed"
+                          ? "Retry implementation"
+                          : "Start implementation"
+                        : "Send message"
                     }
                     disabled={
                       props.model.pending() ||
                       props.model.assistantContextLoading() ||
                       props.model.codingWriterBlocked() ||
-                      (!props.model.preparingImplementation() &&
-                        (!props.model.agentViewLoaded() ||
-                          props.model.agentNeedsResolution() ||
-                          Boolean(props.model.agent().commitOperation) ||
-                          props.model.agent().stopPending)) ||
+                      !props.model.agentViewLoaded() ||
+                      props.model.agentNeedsResolution() ||
+                      Boolean(props.model.agent().commitOperation) ||
+                      props.model.agent().stopPending ||
                       (!props.model.canPromptBuild() && !props.model.modelRelayConfigured()) ||
                       props.model.blockersFor(props.model.selectedTicketID() ?? "").length > 0
                     }
                     title={
                       !props.model.modelRelayConfigured()
                         ? "Connect a Factory model before starting implementation"
-                        : props.model.preparingImplementation()
-                          ? "Start this specification with the selected reasoning"
-                          : buildAgentHint(props.model.agent())
+                        : buildAgentHint(props.model.agent())
                     }
                   >
                     <Icon name={props.model.canPromptBuild() ? "send" : "play"} />
@@ -273,10 +281,7 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
                         </span>
                       }
                     >
-                      {!props.model.preparingImplementation() &&
-                      props.model.agent().state === "failed"
-                        ? "Retry"
-                        : "Start"}
+                      {props.model.agent().state === "failed" ? "Retry" : "Start"}
                     </Show>
                   </button>
                 }
@@ -310,9 +315,20 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
 }
 
 function ConversationComposerForm(props: { model: AssistantPanelModel }) {
+  const drop = createComposerTicketDrop(props.model);
+  let chatTextarea: HTMLTextAreaElement | undefined;
+  const reviewTicketID = () => {
+    const next = props.model.nextInboxItem?.();
+    return next && next.target === "review" && next.ticketId ? next.ticketId : undefined;
+  };
   return (
     <form
       class="agent-composer conversation-composer"
+      data-drop-target={drop.dropTarget() ? "true" : undefined}
+      onDragEnter={drop.onDragEnter}
+      onDragOver={drop.onDragOver}
+      onDragLeave={drop.onDragLeave}
+      onDrop={drop.onDrop}
       onSubmit={props.model.sendConversationMessage}
       onReset={(event) => {
         const input = event.currentTarget.querySelector("textarea");
@@ -321,6 +337,11 @@ function ConversationComposerForm(props: { model: AssistantPanelModel }) {
         });
       }}
     >
+      <Show when={drop.dropTarget()}>
+        <span class="composer-drop-hint" role="status">
+          Drop Ticket to reference
+        </span>
+      </Show>
       <TextareaAttachments
         disabled={
           props.model.assistantPending() ||
@@ -334,11 +355,12 @@ function ConversationComposerForm(props: { model: AssistantPanelModel }) {
           rows={1}
           onKeyDown={composerKeyDown}
           onInput={(event) => resizeComposer(event.currentTarget)}
-          ref={(element) =>
+          ref={(element) => {
+            chatTextarea = element;
             props.model.restoreMessageDraft(element, () =>
               props.model.agentCommandScope("project-message"),
-            )
-          }
+            );
+          }}
           name="message"
           aria-label="Message conversation"
           placeholder={props.model.conversationPlaceholder()}
@@ -356,19 +378,44 @@ function ConversationComposerForm(props: { model: AssistantPanelModel }) {
           scope={props.model.agentCommandScope("project-message")}
           disabled={props.model.assistantPending()}
         />
-        <button
-          type="submit"
-          class="agent-control primary"
-          aria-label="Send message"
+        <ChatObjectPicker
+          tickets={props.model.ticketList()}
+          reviewTicketID={reviewTicketID()}
           disabled={
             props.model.assistantPending() ||
             props.model.assistantContextLoading() ||
             !props.model.selectedProject()
           }
-        >
-          <Icon name="send" />
-          <span class="sr-only">Send</span>
-        </button>
+        />
+        <div class="composer-actions">
+          <VoiceInputButton
+            compact
+            disabled={
+              props.model.assistantPending() ||
+              props.model.assistantContextLoading() ||
+              !props.model.selectedProject()
+            }
+            onTranscript={(transcript) => {
+              if (chatTextarea) {
+                insertDictatedText(chatTextarea, transcript);
+                resizeComposer(chatTextarea);
+              }
+            }}
+          />
+          <button
+            type="submit"
+            class="agent-control primary"
+            aria-label="Send message"
+            disabled={
+              props.model.assistantPending() ||
+              props.model.assistantContextLoading() ||
+              !props.model.selectedProject()
+            }
+          >
+            <Icon name="send" />
+            <span class="sr-only">Send</span>
+          </button>
+        </div>
       </div>
     </form>
   );

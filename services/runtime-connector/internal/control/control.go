@@ -198,10 +198,6 @@ func (control *Connection) StartReader() {
 	})
 }
 
-func (control *Connection) SourceDrain() <-chan struct{} {
-	return control.sourceDrain
-}
-
 func (control *Connection) SourceDrainRequested() bool {
 	select {
 	case <-control.sourceDrain:

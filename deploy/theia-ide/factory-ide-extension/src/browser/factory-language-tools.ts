@@ -25,7 +25,9 @@ import { factoryWriteContext } from "./factory-write-context";
 const commandID = "factory.language-tools";
 const statusID = "factory-language-tools";
 const markerOwner = "factory-project-language";
+const CHANGE_DEBOUNCE_MS = 180;
 const converter = new ProtocolToMonacoConverter();
+
 const completionKinds = [
   monaco.languages.CompletionItemKind.Text,
   monaco.languages.CompletionItemKind.Method,
@@ -54,6 +56,40 @@ const completionKinds = [
   monaco.languages.CompletionItemKind.TypeParameter,
 ];
 
+const symbolKinds = [
+  monaco.languages.SymbolKind.File,
+  monaco.languages.SymbolKind.Module,
+  monaco.languages.SymbolKind.Namespace,
+  monaco.languages.SymbolKind.Package,
+  monaco.languages.SymbolKind.Class,
+  monaco.languages.SymbolKind.Method,
+  monaco.languages.SymbolKind.Property,
+  monaco.languages.SymbolKind.Field,
+  monaco.languages.SymbolKind.Constructor,
+  monaco.languages.SymbolKind.Enum,
+  monaco.languages.SymbolKind.Interface,
+  monaco.languages.SymbolKind.Function,
+  monaco.languages.SymbolKind.Variable,
+  monaco.languages.SymbolKind.Constant,
+  monaco.languages.SymbolKind.String,
+  monaco.languages.SymbolKind.Number,
+  monaco.languages.SymbolKind.Boolean,
+  monaco.languages.SymbolKind.Array,
+  monaco.languages.SymbolKind.Object,
+  monaco.languages.SymbolKind.Key,
+  monaco.languages.SymbolKind.Null,
+  monaco.languages.SymbolKind.EnumMember,
+  monaco.languages.SymbolKind.Struct,
+  monaco.languages.SymbolKind.Event,
+  monaco.languages.SymbolKind.Operator,
+  monaco.languages.SymbolKind.TypeParameter,
+];
+
+interface ResolvedCompletionItem extends monaco.languages.CompletionItem {
+  _factoryLspItem?: lsp.CompletionItem;
+  _factoryPeer?: Peer;
+}
+
 function markdown(
   value: lsp.MarkupContent | lsp.MarkedString | undefined,
 ): monaco.IMarkdownString | undefined {
@@ -69,6 +105,61 @@ function markdown(
     isTrusted: false,
     supportHtml: false,
   };
+}
+
+function convertSymbol(
+  item: lsp.DocumentSymbol | lsp.SymbolInformation,
+): monaco.languages.DocumentSymbol {
+  if ("selectionRange" in item) {
+    return {
+      name: item.name,
+      detail: item.detail ?? "",
+      kind: symbolKinds[(item.kind ?? 1) - 1] ?? monaco.languages.SymbolKind.Variable,
+      tags: item.deprecated ? [monaco.languages.SymbolTag.Deprecated] : [],
+      range: converter.asRange(item.range),
+      selectionRange: converter.asRange(item.selectionRange),
+      children: item.children?.map(convertSymbol),
+    };
+  }
+  const range = converter.asRange(item.location.range);
+  return {
+    name: item.name,
+    detail: item.containerName ?? "",
+    kind: symbolKinds[(item.kind ?? 1) - 1] ?? monaco.languages.SymbolKind.Variable,
+    tags: item.deprecated ? [monaco.languages.SymbolTag.Deprecated] : [],
+    range,
+    selectionRange: range,
+  };
+}
+
+function mapLocationResults(
+  peer: Peer,
+  result: lsp.Location | lsp.Location[] | lsp.LocationLink[] | null,
+): monaco.languages.Location[] {
+  if (!result) return [];
+  return (Array.isArray(result) ? result : [result]).flatMap((value) => {
+    const uri = "targetUri" in value ? value.targetUri : value.uri;
+    try {
+      const resource = new URI(uri);
+      if (resource.scheme === "factory-language") {
+        if (
+          resource.authority !== peer.workspaceID ||
+          !resource.path.toString().startsWith(`/${peer.attemptID}/`)
+        )
+          return [];
+      } else if (workspaceResource(resource).workspaceID !== peer.workspaceID) return [];
+      return [
+        {
+          uri: monaco.Uri.parse(uri),
+          range: converter.asRange(
+            "targetRange" in value ? value.targetSelectionRange : value.range,
+          ),
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
 }
 
 interface Peer {
@@ -90,6 +181,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
   private readonly dispose = new DisposableCollection();
   private readonly runtime = new FactoryRuntimeContext();
   private readonly enabled = new Set<string>();
+  private readonly manuallyDisabled = new Set<string>();
   private readonly peers = new Map<FactoryLanguage, Peer>();
   private readonly failures = new Map<FactoryLanguage, string>();
   private workspaceID: string | undefined;
@@ -139,7 +231,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
       const selector = { scheme: workspaceScheme, language };
       this.dispose.push(
         monaco.languages.registerCompletionItemProvider(selector, {
-          triggerCharacters: [".", '"', "'", "/"],
+          triggerCharacters: [".", '"', "'", "/", "@", "<"],
           provideCompletionItems: async (model, position, _context, token) => {
             const peer = this.peer(model);
             if (!peer) return undefined;
@@ -160,28 +252,59 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
             };
             return {
               incomplete: !Array.isArray(result) && result.isIncomplete,
-              suggestions: (Array.isArray(result) ? result : result.items).map((item) => ({
-                label: item.label,
-                kind:
-                  completionKinds[(item.kind ?? 1) - 1] ?? monaco.languages.CompletionItemKind.Text,
-                detail: item.detail,
-                documentation: markdown(item.documentation),
-                sortText: item.sortText,
-                filterText: item.filterText,
-                insertText: item.textEdit?.newText ?? item.insertText ?? item.label,
-                insertTextRules:
-                  item.insertTextFormat === 2
-                    ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
-                    : undefined,
-                range: item.textEdit
-                  ? converter.asRange(
-                      "range" in item.textEdit ? item.textEdit.range : item.textEdit.insert,
-                    )
-                  : range,
-                additionalTextEdits: converter.asTextEdits(item.additionalTextEdits),
-                // Server commands are deliberately not forwarded.
-              })),
+              suggestions: (Array.isArray(result) ? result : result.items).map(
+                (item): ResolvedCompletionItem => ({
+                  label: item.label,
+                  kind:
+                    completionKinds[(item.kind ?? 1) - 1] ??
+                    monaco.languages.CompletionItemKind.Text,
+                  detail: item.detail,
+                  documentation: markdown(item.documentation),
+                  sortText: item.sortText,
+                  filterText: item.filterText,
+                  insertText: item.textEdit?.newText ?? item.insertText ?? item.label,
+                  insertTextRules:
+                    item.insertTextFormat === 2
+                      ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
+                      : undefined,
+                  range: item.textEdit
+                    ? converter.asRange(
+                        "range" in item.textEdit ? item.textEdit.range : item.textEdit.insert,
+                      )
+                    : range,
+                  additionalTextEdits: converter.asTextEdits(item.additionalTextEdits),
+                  _factoryLspItem: item,
+                  _factoryPeer: peer,
+                  // Server commands are deliberately not forwarded.
+                }),
+              ),
             };
+          },
+          resolveCompletionItem: async (item, token) => {
+            const resolved = item as ResolvedCompletionItem;
+            const peer = resolved._factoryPeer;
+            const raw = resolved._factoryLspItem;
+            if (!peer || !raw || this.peers.get(peer.language) !== peer) return item;
+            try {
+              const next = await languageRequest<lsp.CompletionItem | null>(
+                peer.connection,
+                peer.socket,
+                "completionItem/resolve",
+                raw,
+                token,
+                5_000,
+              );
+              if (!next) return item;
+              return {
+                ...item,
+                detail: next.detail ?? item.detail,
+                documentation: markdown(next.documentation) ?? item.documentation,
+                additionalTextEdits:
+                  converter.asTextEdits(next.additionalTextEdits) ?? item.additionalTextEdits,
+              };
+            } catch {
+              return item;
+            }
           },
         }),
       );
@@ -210,6 +333,40 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
         }),
       );
       this.dispose.push(
+        monaco.languages.registerSignatureHelpProvider(selector, {
+          signatureHelpTriggerCharacters: ["(", ","],
+          signatureHelpRetriggerCharacters: [","],
+          provideSignatureHelp: async (model, position, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<lsp.SignatureHelp | null>(
+              peer.connection,
+              peer.socket,
+              "textDocument/signatureHelp",
+              this.at(model, position),
+              token,
+            );
+            if (!result?.signatures.length || this.peer(model) !== peer) return undefined;
+            return {
+              value: {
+                activeSignature: result.activeSignature ?? 0,
+                activeParameter: result.activeParameter ?? 0,
+                signatures: result.signatures.map((sig) => ({
+                  label: sig.label,
+                  documentation: markdown(sig.documentation),
+                  activeParameter: sig.activeParameter,
+                  parameters: (sig.parameters ?? []).map((param) => ({
+                    label: param.label,
+                    documentation: markdown(param.documentation),
+                  })),
+                })),
+              },
+              dispose() {},
+            };
+          },
+        }),
+      );
+      this.dispose.push(
         monaco.languages.registerDefinitionProvider(selector, {
           provideDefinition: async (model, position, token) => {
             const peer = this.peer(model);
@@ -224,29 +381,182 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
               token,
             );
             if (!result || this.peer(model) !== peer) return undefined;
-            return (Array.isArray(result) ? result : [result]).flatMap((value) => {
-              const uri = "targetUri" in value ? value.targetUri : value.uri;
-              try {
-                const resource = new URI(uri);
-                if (resource.scheme === "factory-language") {
-                  if (
-                    resource.authority !== peer.workspaceID ||
-                    !resource.path.toString().startsWith(`/${peer.attemptID}/`)
-                  )
-                    return [];
-                } else if (workspaceResource(resource).workspaceID !== peer.workspaceID) return [];
-                return [
-                  {
-                    uri: monaco.Uri.parse(uri),
-                    range: converter.asRange(
-                      "targetRange" in value ? value.targetSelectionRange : value.range,
-                    ),
-                  },
-                ];
-              } catch {
-                return [];
-              }
-            });
+            return mapLocationResults(peer, result);
+          },
+        }),
+      );
+      this.dispose.push(
+        monaco.languages.registerTypeDefinitionProvider(selector, {
+          provideTypeDefinition: async (model, position, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<
+              lsp.Location | lsp.Location[] | lsp.LocationLink[] | null
+            >(
+              peer.connection,
+              peer.socket,
+              "textDocument/typeDefinition",
+              this.at(model, position),
+              token,
+            );
+            if (!result || this.peer(model) !== peer) return undefined;
+            return mapLocationResults(peer, result);
+          },
+        }),
+      );
+      this.dispose.push(
+        monaco.languages.registerImplementationProvider(selector, {
+          provideImplementation: async (model, position, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<
+              lsp.Location | lsp.Location[] | lsp.LocationLink[] | null
+            >(
+              peer.connection,
+              peer.socket,
+              "textDocument/implementation",
+              this.at(model, position),
+              token,
+            );
+            if (!result || this.peer(model) !== peer) return undefined;
+            return mapLocationResults(peer, result);
+          },
+        }),
+      );
+      this.dispose.push(
+        monaco.languages.registerReferenceProvider(selector, {
+          provideReferences: async (model, position, context, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<lsp.Location[] | null>(
+              peer.connection,
+              peer.socket,
+              "textDocument/references",
+              {
+                ...this.at(model, position),
+                context: { includeDeclaration: context.includeDeclaration },
+              },
+              token,
+            );
+            if (!result || this.peer(model) !== peer) return undefined;
+            return mapLocationResults(peer, result);
+          },
+        }),
+      );
+      this.dispose.push(
+        monaco.languages.registerDocumentSymbolProvider(selector, {
+          provideDocumentSymbols: async (model, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<
+              lsp.DocumentSymbol[] | lsp.SymbolInformation[] | null
+            >(
+              peer.connection,
+              peer.socket,
+              "textDocument/documentSymbol",
+              { textDocument: { uri: model.uri.toString() } },
+              token,
+            );
+            if (!result || this.peer(model) !== peer) return undefined;
+            return result.map(convertSymbol);
+          },
+        }),
+      );
+      this.dispose.push(
+        monaco.languages.registerDocumentHighlightProvider(selector, {
+          provideDocumentHighlights: async (model, position, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<lsp.DocumentHighlight[] | null>(
+              peer.connection,
+              peer.socket,
+              "textDocument/documentHighlight",
+              this.at(model, position),
+              token,
+            );
+            if (!result || this.peer(model) !== peer) return undefined;
+            return result.map((entry) => ({
+              range: converter.asRange(entry.range),
+              kind:
+                entry.kind === 3
+                  ? monaco.languages.DocumentHighlightKind.Write
+                  : entry.kind === 2
+                    ? monaco.languages.DocumentHighlightKind.Read
+                    : monaco.languages.DocumentHighlightKind.Text,
+            }));
+          },
+        }),
+      );
+      this.dispose.push(
+        monaco.languages.registerFoldingRangeProvider(selector, {
+          provideFoldingRanges: async (model, _context, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<lsp.FoldingRange[] | null>(
+              peer.connection,
+              peer.socket,
+              "textDocument/foldingRange",
+              { textDocument: { uri: model.uri.toString() } },
+              token,
+            );
+            if (!result || this.peer(model) !== peer) return undefined;
+            return result.map((entry) => ({
+              start: entry.startLine + 1,
+              end: entry.endLine + 1,
+              kind:
+                entry.kind === "comment"
+                  ? monaco.languages.FoldingRangeKind.Comment
+                  : entry.kind === "imports"
+                    ? monaco.languages.FoldingRangeKind.Imports
+                    : entry.kind === "region"
+                      ? monaco.languages.FoldingRangeKind.Region
+                      : undefined,
+            }));
+          },
+        }),
+      );
+      this.dispose.push(
+        monaco.languages.registerInlayHintsProvider(selector, {
+          provideInlayHints: async (model, range, token) => {
+            const peer = this.peer(model);
+            if (!peer) return undefined;
+            const result = await languageRequest<lsp.InlayHint[] | null>(
+              peer.connection,
+              peer.socket,
+              "textDocument/inlayHint",
+              {
+                textDocument: { uri: model.uri.toString() },
+                range: {
+                  start: { line: range.startLineNumber - 1, character: range.startColumn - 1 },
+                  end: { line: range.endLineNumber - 1, character: range.endColumn - 1 },
+                },
+              },
+              token,
+              5_000,
+            );
+            if (!result || this.peer(model) !== peer) return undefined;
+            return {
+              hints: result.map((hint) => ({
+                position: converter.asPosition(hint.position),
+                label:
+                  typeof hint.label === "string"
+                    ? hint.label
+                    : hint.label.map((part) => ({
+                        label: part.value,
+                        tooltip: markdown(part.tooltip),
+                      })),
+                kind:
+                  hint.kind === 1
+                    ? monaco.languages.InlayHintKind.Type
+                    : hint.kind === 2
+                      ? monaco.languages.InlayHintKind.Parameter
+                      : undefined,
+                paddingLeft: hint.paddingLeft,
+                paddingRight: hint.paddingRight,
+                tooltip: markdown(hint.tooltip),
+              })),
+              dispose() {},
+            };
           },
         }),
       );
@@ -284,10 +594,12 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
     if (!workspaceID || !this.activeLanguage || this.busy) return;
     if (this.peers.get(this.activeLanguage)?.ready) {
       this.enabled.delete(workspaceID);
+      this.manuallyDisabled.add(workspaceID);
       this.closePeers();
       this.renderStatus();
       return;
     }
+    this.manuallyDisabled.delete(workspaceID);
     this.enabled.add(workspaceID);
     this.failures.clear();
     this.busy = true;
@@ -308,6 +620,17 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
 
   private reconcile() {
     const runtime = readyRuntime(this.runtime.value);
+    // Auto-attach when Workspace compute is already ready (never waking paused compute),
+    // unless the user explicitly paused language tools for this Workspace.
+    if (
+      runtime &&
+      this.workspaceID &&
+      runtime.workspaceID === this.workspaceID &&
+      factoryWriteContext.allows(this.workspaceID) &&
+      !this.manuallyDisabled.has(this.workspaceID)
+    ) {
+      this.enabled.add(this.workspaceID);
+    }
     if (
       !runtime ||
       runtime.workspaceID !== this.workspaceID ||
@@ -392,9 +715,27 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
               textDocument: {
                 synchronization: { didSave: false },
                 publishDiagnostics: { versionSupport: true },
-                completion: { completionItem: { snippetSupport: true } },
+                completion: {
+                  completionItem: {
+                    snippetSupport: true,
+                    documentationFormat: ["markdown", "plaintext"],
+                    resolveSupport: {
+                      properties: ["documentation", "detail", "additionalTextEdits"],
+                    },
+                  },
+                },
                 hover: { contentFormat: ["markdown", "plaintext"] },
+                signatureHelp: {
+                  signatureInformation: { documentationFormat: ["markdown", "plaintext"] },
+                },
                 definition: { linkSupport: true },
+                typeDefinition: { linkSupport: true },
+                implementation: { linkSupport: true },
+                references: {},
+                documentSymbol: { hierarchicalDocumentSymbolSupport: true },
+                documentHighlight: {},
+                foldingRange: {},
+                inlayHint: {},
               },
               workspace: { configuration: true },
             },
@@ -417,8 +758,9 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
 
   private watch(model: monaco.editor.ITextModel) {
     const language = languagePreset(model.getLanguageId());
-    const peer = language && this.peers.get(language);
+    const peer = language ? this.peers.get(language) : undefined;
     if (
+      !language ||
       !peer?.ready ||
       model.uri.scheme !== workspaceScheme ||
       model.uri.authority !== peer.workspaceID ||
@@ -436,16 +778,23 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
         },
       })
       .catch(() => {});
-    const changes = model.onDidChangeContent(() => {
-      this.problems.setMarkers(new URI(uri), markerOwner, []);
+    let changeTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushChange = () => {
+      changeTimer = undefined;
+      if (model.isDisposed() || this.peers.get(language) !== peer) return;
       void peer.connection
         .sendNotification("textDocument/didChange", {
           textDocument: { uri, version: model.getVersionId() },
           contentChanges: [{ text: model.getValue() }],
         })
         .catch(() => {});
+    };
+    const changes = model.onDidChangeContent(() => {
+      if (changeTimer) clearTimeout(changeTimer);
+      changeTimer = setTimeout(flushChange, CHANGE_DEBOUNCE_MS);
     });
     const close = model.onWillDispose(() => {
+      if (changeTimer) clearTimeout(changeTimer);
       changes.dispose();
       peer.buffers.delete(model);
       this.problems.setMarkers(new URI(uri), markerOwner, []);
@@ -455,6 +804,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
     });
     peer.buffers.set(model, {
       dispose: () => {
+        if (changeTimer) clearTimeout(changeTimer);
         changes.dispose();
         close.dispose();
       },
@@ -470,12 +820,14 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
       ? peer
       : undefined;
   }
+
   private at(model: monaco.editor.ITextModel, position: monaco.Position) {
     return {
       textDocument: { uri: model.uri.toString() },
       position: { line: position.lineNumber - 1, character: position.column - 1 },
     };
   }
+
   private closePeer(peer: Peer) {
     if (this.peers.get(peer.language) !== peer) return;
     this.peers.delete(peer.language);
@@ -488,9 +840,11 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
     }
     peer.buffers.clear();
   }
+
   private closePeers() {
     for (const peer of this.peers.values()) this.closePeer(peer);
   }
+
   resolve(uri: URI): Resource {
     if (uri.scheme !== "factory-language") throw new Error("Not a project dependency document");
     const peer = [...this.peers.values()].find(
@@ -522,6 +876,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
       },
     };
   }
+
   private renderStatus() {
     const language = this.activeLanguage;
     if (!this.workspaceID || !language) {
@@ -532,7 +887,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
           alignment: StatusBarAlignment.RIGHT,
           priority: 1,
           tooltip:
-            "Project-aware completion, diagnostics and navigation are provided for TypeScript, JavaScript and Python. This language has syntax highlighting only.",
+            "Project-aware completion, diagnostics, outline, references and signature help are provided for TypeScript, JavaScript and Python. This language has TextMate syntax highlighting.",
         });
       else void this.status.removeElement(statusID);
       return;
@@ -555,12 +910,13 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
       tooltip:
         failure ??
         (peer?.ready
-          ? "Completion, diagnostics and Go to Definition use this Workspace's native Work container and installed dependencies. Click to stop language tools without pausing compute."
+          ? "Completion, diagnostics, outline, references, signature help and Go to Definition use this Workspace's native Work container. Click to stop language tools without pausing compute."
           : allowed
             ? "Start project language tools. This may start or resume Workspace compute and run Project preparation. Your unsaved buffers stay in the editor."
             : "Language tools require editing control. Source files and syntax highlighting remain available."),
     });
   }
+
   onStop() {
     this.closePeers();
     this.dispose.dispose();

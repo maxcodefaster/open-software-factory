@@ -1,12 +1,19 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { boardGroups } from "#interface-domain/board-groups";
 import { type BoardStage, boardStages } from "#interface-domain/ticket-board";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
 import { epicFamilyIds } from "#ticket-domain/epic";
 import type { Ticket } from "../change/contracts";
 import { Icon } from "../icon";
+import type { InboxItem } from "../inbox/contracts";
 import type { Epic } from "../projects/contracts";
 import { type EpicEdit, EpicEditor } from "./epic-controls";
+
+function needsYouCta(item: InboxItem): string {
+  if (item.target === "review") return "Review →";
+  if (item.target === "coding") return "Check build →";
+  return "Reply →";
+}
 
 export function TicketBoardContents(props: {
   tickets: readonly Ticket[];
@@ -20,6 +27,10 @@ export function TicketBoardContents(props: {
   blockers: (ticketID: string) => readonly PrerequisiteView[];
   reference: (ticketID: string) => string;
   onSelect(ticketID: string): void;
+  needsYouItems?: readonly InboxItem[];
+  onOpenInboxItem?(item: InboxItem, beside?: boolean): void;
+  onCardContextMenu?(event: MouseEvent, ticket: Ticket): void;
+  onCardDragStart?(event: DragEvent, ticket: Ticket): void;
   epicID: string;
   onEpic(id: string): void;
   onSaveEpic(input: EpicEdit, current?: Epic): Promise<boolean>;
@@ -29,17 +40,65 @@ export function TicketBoardContents(props: {
   onLoadMore?(): void;
 }) {
   const [editing, setEditing] = createSignal(false);
+  const [editingTitle, setEditingTitle] = createSignal(false);
+  const [titleDraft, setTitleDraft] = createSignal("");
   const [creatingEpic, setCreatingEpic] = createSignal(false);
   const selected = () => props.epics.find((epic) => epic.id === props.epicID);
   const family = () => epicFamilyIds(props.epics, props.epicID);
   const members = () =>
     props.tickets.filter((ticket) => ticket.epicId && family().has(ticket.epicId));
+  const needsYouByTicketID = createMemo(() => {
+    const map = new Map<string, InboxItem>();
+    for (const item of props.needsYouItems ?? []) {
+      if (item.ticketId && !map.has(item.ticketId)) {
+        map.set(item.ticketId, item);
+      }
+    }
+    return map;
+  });
   let board: HTMLDivElement | undefined;
   let dialog: HTMLDialogElement | undefined;
+  let titleInput: HTMLInputElement | undefined;
+  let savingTitle = false;
+  let cancellingTitle = false;
   let opener: HTMLElement | undefined;
   let openerEpicID = "";
   let newEpicOpener: HTMLElement | undefined;
   const close = () => props.onEpic("");
+  const startTitleEdit = (current: Epic) => {
+    if (props.pending) return;
+    cancellingTitle = false;
+    savingTitle = false;
+    setTitleDraft(current.title);
+    setEditingTitle(true);
+    queueMicrotask(() => {
+      titleInput?.focus({ preventScroll: true });
+      titleInput?.select();
+    });
+  };
+  const cancelTitleEdit = () => {
+    cancellingTitle = true;
+    setEditingTitle(false);
+  };
+  const commitTitleEdit = async (current: Epic) => {
+    if (cancellingTitle || savingTitle || !editingTitle()) return;
+    const nextTitle = titleDraft().trim();
+    setEditingTitle(false);
+    if (!nextTitle || nextTitle === current.title) return;
+    savingTitle = true;
+    try {
+      await props.onSaveEpic(
+        {
+          title: nextTitle,
+          description: current.description,
+          parentId: current.parentId,
+        },
+        current,
+      );
+    } finally {
+      savingTitle = false;
+    }
+  };
   const open = (id: string, element: HTMLElement) => {
     if (!selected()) {
       opener = element;
@@ -51,6 +110,7 @@ export function TicketBoardContents(props: {
     () => selected()?.id,
     (id) => {
       setEditing(false);
+      setEditingTitle(false);
       if (id) {
         openerEpicID ||= id;
         opener ??=
@@ -75,52 +135,70 @@ export function TicketBoardContents(props: {
       }
     },
   );
-  const Card = (input: { ticket: Ticket; showStatus?: boolean }) => (
-    <article
-      class={props.selectedTicketID === input.ticket.id ? "ticket-card selected" : "ticket-card"}
-    >
-      <button
-        type="button"
-        class="ticket-card-body"
-        disabled={props.pending}
-        onClick={() => {
-          close();
-          props.onSelect(input.ticket.id);
-        }}
+  const Card = (input: { ticket: Ticket; showStatus?: boolean }) => {
+    const attentionItem = () => needsYouByTicketID().get(input.ticket.id);
+    const openCard = (event: MouseEvent) => {
+      close();
+      const attention = attentionItem();
+      if (attention && props.onOpenInboxItem) {
+        props.onOpenInboxItem(attention, event.altKey);
+        return;
+      }
+      props.onSelect(input.ticket.id);
+    };
+    return (
+      <article
+        class={props.selectedTicketID === input.ticket.id ? "ticket-card selected" : "ticket-card"}
+        data-needs-you={attentionItem() ? "true" : undefined}
+        draggable={props.onCardDragStart ? "true" : "false"}
+        onDragStart={(event) => props.onCardDragStart?.(event, input.ticket)}
+        onContextMenu={(event) => props.onCardContextMenu?.(event, input.ticket)}
       >
-        <small>{props.reference(input.ticket.id)}</small>
-        <strong>{input.ticket.title}</strong>
-        <Show
-          when={
-            input.showStatus ||
-            !["Idea", "Requirements", "Implementation"].includes(props.status(input.ticket))
-          }
-        >
-          <span>{props.status(input.ticket)}</span>
+        <button type="button" class="ticket-card-body" disabled={props.pending} onClick={openCard}>
+          <div class="ticket-card-meta">
+            <small>{props.reference(input.ticket.id)}</small>
+            <Show when={attentionItem()}>
+              {(item) => (
+                <span class="ticket-needs-you-badge">
+                  <span class="ticket-needs-you-dot" aria-hidden="true" />
+                  <span class="ticket-needs-you-label">{needsYouCta(item())}</span>
+                </span>
+              )}
+            </Show>
+          </div>
+          <strong>{input.ticket.title}</strong>
+          <Show
+            when={
+              input.showStatus ||
+              !["Idea", "Requirements", "Implementation"].includes(props.status(input.ticket))
+            }
+          >
+            <span>{props.status(input.ticket)}</span>
+          </Show>
+        </button>
+        <Show when={props.blockers(input.ticket.id).length}>
+          <div class="ticket-card-blockers">
+            <small>Blocked by</small>
+            <For each={props.blockers(input.ticket.id)}>
+              {(prerequisite) => (
+                <button
+                  type="button"
+                  class="dependency-link"
+                  disabled={props.pending}
+                  onClick={() => {
+                    close();
+                    props.onSelect(prerequisite.id);
+                  }}
+                >
+                  {prerequisite.title}
+                </button>
+              )}
+            </For>
+          </div>
         </Show>
-      </button>
-      <Show when={props.blockers(input.ticket.id).length}>
-        <div class="ticket-card-blockers">
-          <small>Blocked by</small>
-          <For each={props.blockers(input.ticket.id)}>
-            {(prerequisite) => (
-              <button
-                type="button"
-                class="dependency-link"
-                disabled={props.pending}
-                onClick={() => {
-                  close();
-                  props.onSelect(prerequisite.id);
-                }}
-              >
-                {prerequisite.title}
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
-    </article>
-  );
+      </article>
+    );
+  };
   const Folder = (input: { epic: { id: string; title: string }; tickets: readonly Ticket[] }) => (
     <article class="epic-stack">
       <button
@@ -191,8 +269,16 @@ export function TicketBoardContents(props: {
         >
           <For each={boardStages}>
             {(stage) => {
-              const tickets = () =>
-                props.tickets.filter((ticket) => props.stage(ticket) === stage.id);
+              const tickets = () => {
+                const attention = needsYouByTicketID();
+                const stageTickets = props.tickets.filter(
+                  (ticket) => props.stage(ticket) === stage.id,
+                );
+                if (attention.size === 0) return stageTickets;
+                return [...stageTickets].sort(
+                  (a, b) => Number(attention.has(b.id)) - Number(attention.has(a.id)),
+                );
+              };
               return (
                 <section
                   class="lane"
@@ -201,6 +287,11 @@ export function TicketBoardContents(props: {
                 >
                   <header class="lane-heading">
                     <h2>{stage.label}</h2>
+                    <Show when={tickets().length > 0}>
+                      <span class="lane-count" aria-hidden="true">
+                        {tickets().length}
+                      </span>
+                    </Show>
                   </header>
                   <span class="sr-only" id={`lane-count-${stage.id}`}>
                     {tickets().length} {tickets().length === 1 ? "ticket" : "tickets"}
@@ -280,6 +371,10 @@ export function TicketBoardContents(props: {
         aria-labelledby="epic-folder-title"
         onCancel={(event) => {
           event.preventDefault();
+          if (editingTitle()) {
+            cancelTitleEdit();
+            return;
+          }
           close();
         }}
         onClick={(event) => {
@@ -298,59 +393,103 @@ export function TicketBoardContents(props: {
           {(epic) => (
             <>
               <header class="epic-folder-heading">
-                <div class="epic-folder-parent">
-                  <Show when={props.epics.find((parent) => parent.id === epic().parentId)}>
-                    {(parent) => (
+                <Show when={props.epics.find((parent) => parent.id === epic().parentId)}>
+                  {(parent) => (
+                    <div class="epic-folder-parent">
+                      <button
+                        type="button"
+                        class="epic-folder-breadcrumb"
+                        onClick={() => props.onEpic(parent().id)}
+                      >
+                        <span aria-hidden="true">↑</span>
+                        <span>{parent().title}</span>
+                      </button>
+                    </div>
+                  )}
+                </Show>
+                <div class="epic-folder-title-row">
+                  <div class="epic-folder-title">
+                    <Show
+                      when={editingTitle()}
+                      fallback={
+                        <h2 id="epic-folder-title">
+                          <button
+                            type="button"
+                            class="epic-folder-title-button"
+                            title="Click to rename Epic"
+                            disabled={props.pending}
+                            onClick={() => startTitleEdit(epic())}
+                          >
+                            {epic().title}
+                          </button>
+                        </h2>
+                      }
+                    >
+                      <h2 id="epic-folder-title" class="epic-folder-title-editing">
+                        <span class="sr-only">{epic().title}</span>
+                        <input
+                          ref={titleInput}
+                          type="text"
+                          class="epic-folder-title-input"
+                          aria-label="Epic title"
+                          value={titleDraft()}
+                          onInput={(event) => setTitleDraft(event.currentTarget.value)}
+                          onBlur={() => void commitTitleEdit(epic())}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" && !event.isComposing) {
+                              event.preventDefault();
+                              void commitTitleEdit(epic());
+                              return;
+                            }
+                            if (event.key === "Escape") {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              cancelTitleEdit();
+                            }
+                          }}
+                        />
+                      </h2>
+                    </Show>
+                    <span class="epic-progress">
+                      {members().filter((ticket) => ticket.state === "done").length}/
+                      {members().length} done{props.ticketsIncomplete ? " in loaded pages" : ""}
+                      <Show when={members().some((ticket) => ticket.state === "cancelled")}>
+                        {" · "}
+                        {members().filter((ticket) => ticket.state === "cancelled").length}{" "}
+                        cancelled
+                      </Show>
+                    </span>
+                  </div>
+                  <div class="epic-folder-actions">
+                    <Show when={props.ticketsIncomplete && props.onLoadMore}>
                       <button
                         type="button"
                         class="workspace-action"
-                        onClick={() => props.onEpic(parent().id)}
+                        disabled={props.pending || props.loadingMore}
+                        onClick={() => props.onLoadMore?.()}
                       >
-                        {parent().title}
+                        {props.loadingMore ? "Loading Tickets…" : "Show more Tickets"}
                       </button>
-                    )}
-                  </Show>
-                </div>
-                <div class="epic-folder-title">
-                  <h2 id="epic-folder-title">{epic().title}</h2>
-                  <span class="epic-progress">
-                    {members().filter((ticket) => ticket.state === "done").length}/
-                    {members().length} done{props.ticketsIncomplete ? " in loaded pages" : ""}
-                    <Show when={members().some((ticket) => ticket.state === "cancelled")}>
-                      {" · "}
-                      {members().filter((ticket) => ticket.state === "cancelled").length} cancelled
                     </Show>
-                  </span>
-                </div>
-                <div class="epic-folder-actions">
-                  <Show when={props.ticketsIncomplete && props.onLoadMore}>
                     <button
                       type="button"
-                      class="workspace-action"
-                      disabled={props.pending || props.loadingMore}
-                      onClick={() => props.onLoadMore?.()}
+                      class="workspace-action epic-folder-edit"
+                      aria-label="Edit Epic"
+                      disabled={props.pending}
+                      onClick={() => setEditing(true)}
                     >
-                      {props.loadingMore ? "Loading Tickets…" : "Show more Tickets"}
+                      Edit
                     </button>
-                  </Show>
-                  <button
-                    type="button"
-                    class="workspace-action"
-                    aria-label="Edit Epic"
-                    disabled={props.pending}
-                    onClick={() => setEditing(true)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    class="bare-icon"
-                    aria-label="Close Epic"
-                    title="Close Epic"
-                    onClick={close}
-                  >
-                    <Icon name="close" />
-                  </button>
+                    <button
+                      type="button"
+                      class="bare-icon epic-folder-close"
+                      aria-label="Close Epic"
+                      title="Close Epic"
+                      onClick={close}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </div>
                 </div>
               </header>
               <Show when={epic().description}>

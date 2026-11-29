@@ -20,7 +20,7 @@ test("source-development Compose does not offer a second product installation", 
   const compose = parse(
     await readFile(new URL("../../deploy/local/compose.yaml", import.meta.url), "utf8"),
   );
-  expect(Object.keys(compose.services)).toEqual(["postgres", "forgejo", "zero-cache"]);
+  expect(Object.keys(compose.services)).toEqual(["postgres", "forgejo", "zero-cache", "voice"]);
   expect(JSON.stringify(compose)).not.toContain("docker.sock");
   expect(JSON.stringify(compose)).not.toContain("KUBECONFIG");
 });

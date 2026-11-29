@@ -9,7 +9,7 @@ import { EditorManager } from "@theia/editor/lib/browser/editor-manager";
 import { MonacoThemingService } from "@theia/monaco/lib/browser/monaco-theming-service";
 import { installAccessibility } from "./factory-accessibility";
 import { bindFactoryFrameFocus } from "./factory-frame-focus";
-import { factoryTheme } from "./factory-theme";
+import { factoryDarkTheme, factoryTheme } from "./factory-theme";
 import { FactoryWorkspaceFiles, workspaceScheme } from "./factory-workspace-files";
 import { FactoryWorkspaceLabels } from "./factory-workspace-labels";
 
@@ -18,6 +18,7 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
   #resizeObserver: ResizeObserver | undefined;
   #stopAccessibility: (() => void) | undefined;
   #themeRegistration: Disposable | undefined;
+  #darkThemeRegistration: Disposable | undefined;
   #unbindFrameFocus: (() => void) | undefined;
   #preferenceSubscription: Disposable | undefined;
   #sourceSubscription: Disposable | undefined;
@@ -68,6 +69,7 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#unbindFrameFocus = bindFactoryFrameFocus(window);
     this.#stopAccessibility = installAccessibility(document);
     this.#themeRegistration = this.monacoThemes.registerParsedTheme(factoryTheme);
+    this.#darkThemeRegistration = this.monacoThemes.registerParsedTheme(factoryDarkTheme);
     this.themes.setCurrentTheme(factoryTheme.id, false);
     this.shell.rightPanelHandler.container.hide();
     // Embedded frames can resize before Theia installs its window listener, or while hidden.
@@ -156,5 +158,6 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#stopAccessibility?.();
     this.#resizeObserver?.disconnect();
     this.#themeRegistration?.dispose();
+    this.#darkThemeRegistration?.dispose();
   }
 }

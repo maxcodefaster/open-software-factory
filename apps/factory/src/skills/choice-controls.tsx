@@ -1,11 +1,12 @@
 import { createPatch } from "diff";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import type {
   LibraryChoice,
   SkillLibraryEntry,
   SkillScope,
 } from "#conversation-domain/skill-library";
 import type { SkillRole } from "#conversation-domain/skills";
+import { SettingsDialog } from "../ui/settings-dialog";
 import { type SkillChoiceState, skillAvailability, skillRoleLabel } from "./gallery-state";
 
 export type ChooseSkill = (
@@ -25,6 +26,7 @@ export function SkillChoiceControls(props: {
   projectId?: string | undefined;
   onChoose: ChooseSkill;
 }) {
+  const [updateOpen, setUpdateOpen] = createSignal(false);
   const state = () => skillAvailability(props.entry, props.choices, props.scope, props.role);
   const label = () => `${props.entry.revisions[0]?.content.name} ${skillRoleLabel(props.role)}`;
   return (
@@ -68,8 +70,20 @@ export function SkillChoiceControls(props: {
           {(revision) => <small>Version {revision().revision} for new work</small>}
         </Show>
         <Show when={state().updateAvailable}>
-          <details class="skill-update">
-            <summary>Update available · v{state().latest?.revision}</summary>
+          <button
+            type="button"
+            class="quiet-button skill-update"
+            onClick={() => setUpdateOpen(true)}
+          >
+            Update available · v{state().latest?.revision}
+          </button>
+          <SettingsDialog
+            open={updateOpen()}
+            title={`Update available · v${state().latest?.revision}`}
+            subtitle={`Review changes before adopting this version for ${skillRoleLabel(props.role)}.`}
+            wide
+            onClose={() => setUpdateOpen(false)}
+          >
             <p>
               Review the changes before adopting this version for {skillRoleLabel(props.role)}.
               Existing work keeps its original version.
@@ -87,32 +101,38 @@ export function SkillChoiceControls(props: {
               when={!state().locked}
               fallback={<p>The requiring authority must adopt this update.</p>}
             >
-              <button
-                type="button"
-                class="quiet-button"
-                disabled={
-                  props.busy ||
-                  !state().latest?.content.roles.includes(props.role) ||
-                  (props.scope !== "system" && !props.projectId)
-                }
-                onClick={() =>
-                  props.onChoose(
-                    props.entry,
-                    props.scope,
-                    props.role,
-                    state().effective?.state === "required"
-                      ? "required"
-                      : state().enabled
-                        ? "enable"
-                        : "disable",
-                    state().latest?.id,
-                  )
-                }
-              >
-                Use v{state().latest?.revision} for {skillRoleLabel(props.role)}
-              </button>
+              <div class="control-actions">
+                <button type="button" class="quiet-button" onClick={() => setUpdateOpen(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="primary-button"
+                  disabled={
+                    props.busy ||
+                    !state().latest?.content.roles.includes(props.role) ||
+                    (props.scope !== "system" && !props.projectId)
+                  }
+                  onClick={() => {
+                    setUpdateOpen(false);
+                    props.onChoose(
+                      props.entry,
+                      props.scope,
+                      props.role,
+                      state().effective?.state === "required"
+                        ? "required"
+                        : state().enabled
+                          ? "enable"
+                          : "disable",
+                      state().latest?.id,
+                    );
+                  }}
+                >
+                  Use v{state().latest?.revision} for {skillRoleLabel(props.role)}
+                </button>
+              </div>
             </Show>
-          </details>
+          </SettingsDialog>
         </Show>
       </div>
     </Show>

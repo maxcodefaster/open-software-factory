@@ -1,9 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { createCanvas, DOMMatrix, ImageData, loadImage, Path2D } from "@napi-rs/canvas";
-import { unzipSync } from "fflate";
-import mammoth from "mammoth";
-import TurndownService from "turndown";
-import { gfm } from "turndown-plugin-gfm";
 
 import type { ConvertedAttachment } from "./conversion-result";
 
@@ -75,6 +70,7 @@ async function imagePreview(data: Uint8Array) {
     throw new Error("This image has an unsupported or invalid header.");
   if (dimensions.width * dimensions.height > 40_000_000)
     throw new Error("This image exceeds the 40 megapixel processing limit.");
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas");
   const image = await loadImage(Buffer.from(data));
   if (!image.width || !image.height || image.width * image.height > 40_000_000)
     throw new Error("This image exceeds the 40 megapixel processing limit.");
@@ -111,8 +107,11 @@ export async function convertAttachment(
   } else if (mediaType === "application/pdf") {
     // PDF scripting and external resource fetching are not enabled. Render scanned
     // pages as well as digital pages; text extraction alone is not visual context.
+    const [{ createCanvas, DOMMatrix, ImageData, Path2D }, { getDocument }] = await Promise.all([
+      import("@napi-rs/canvas"),
+      import("pdfjs-dist/legacy/build/pdf.mjs"),
+    ]);
     Object.assign(globalThis, { DOMMatrix, ImageData, Path2D });
-    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const task = getDocument({
       data: new Uint8Array(data),
       useSystemFonts: false,
@@ -163,6 +162,13 @@ export async function convertAttachment(
       await task.destroy();
     }
   } else {
+    const [{ unzipSync }, { default: mammoth }, { default: TurndownService }, { gfm }] =
+      await Promise.all([
+        import("fflate"),
+        import("mammoth"),
+        import("turndown"),
+        import("turndown-plugin-gfm"),
+      ]);
     let expanded = 0;
     const entries = unzipSync(data, {
       filter: (file) => {

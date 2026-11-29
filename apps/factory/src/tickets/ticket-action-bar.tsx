@@ -20,20 +20,21 @@ export function TicketActionBar(props: {
   actions: readonly TicketHeaderAction[];
   menu?: JSX.Element;
   people?: JSX.Element;
+  collapsible?: boolean;
 }) {
   const menu = children(() => props.menu);
   const uploading = useAttachmentPending();
   const primary = () => props.actions.find((action) => action.primary)?.id;
   const ordered = () => [
-    ...props.actions.filter((action) => action.id !== primary()),
     ...props.actions.filter((action) => action.id === primary()),
+    ...props.actions.filter((action) => action.id !== primary()),
   ];
   return (
     <WorkspaceActionBar
       class="ticket-header-actions"
       label="Ticket actions"
       hasPrimary={Boolean(primary())}
-      collapsible={Boolean(menu())}
+      collapsible={props.collapsible ?? Boolean(menu())}
     >
       <For each={ordered()} keyed={(action) => action.id}>
         {(action) => (

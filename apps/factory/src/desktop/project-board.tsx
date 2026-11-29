@@ -1,26 +1,36 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import { Show, untrack } from "solid-js";
+import type { DesktopBackgroundKey } from "#interface-domain/background";
 import type { BoardStage } from "#interface-domain/ticket-board";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
+import type { DesktopBackground } from "../artworks";
 import type { PersonalTicketDraft, Ticket } from "../change/contracts";
+import { Icon } from "../icon";
+import type { InboxItem } from "../inbox/contracts";
 import type { Epic } from "../projects/contracts";
 import type { createProjectPlanning } from "../projects/planning";
 import { ticketReference } from "../projects/ticket-content";
-import { SetupEmptyBoard } from "../setup/panel";
 import type { EpicEdit } from "../tickets/epic-controls";
 import { TicketBoardContents } from "../tickets/ticket-board";
-import { TicketQuickFind } from "../tickets/ticket-quick-find";
+import { type ContextMenuItem, ContextMenuPopover, createContextMenu } from "../ui/context-menu";
 import { DesktopEmpty } from "../workspace-chrome";
+import type { WorkspaceTab } from "../workspace-tabs";
 import type { DesktopProject } from "./contracts";
+import { HomeBrainDump } from "./home-brain-dump";
+import { writeDockDragPayload } from "./top-dock";
+import { WallpaperPickerPopover } from "./wallpaper-picker-popover";
+import type { DesktopMenuOverlay } from "./window-state-machine";
 
 export interface ProjectBoardModel {
   workspaceVisible: SourceAccessor<boolean>;
   agentOverlay: () => boolean;
   setupVisible: () => boolean;
   selectedProject: Accessor<DesktopProject | undefined>;
+  selectedProjectID: SourceAccessor<string | undefined>;
   projectsLoading: () => boolean;
   setProjectMenuOpen: (value: boolean | ((previous: boolean) => boolean)) => boolean;
   narrowViewport: Accessor<boolean>;
+  railCollapsed: Accessor<boolean>;
   historyTickets: () => Ticket[];
   boardHasMore: () => boolean;
   ticketLimit: ReturnType<typeof createProjectPlanning>["ticketLimit"];
@@ -35,9 +45,37 @@ export interface ProjectBoardModel {
   foundTickets: ReturnType<typeof createProjectPlanning>["foundTickets"];
   setFind: ReturnType<typeof createProjectPlanning>["setFind"];
   boardStatus: (ticket: Ticket) => string;
-  selectTicket: (ticketID: string, fromInbox?: boolean, read?: boolean, publish?: boolean) => void;
+  selectTicket: (
+    ticketID: string,
+    fromInbox?: boolean,
+    read?: boolean,
+    publish?: boolean,
+    initialArtifactMode?: "none" | "document",
+  ) => void;
+  openTicketBeside: (ticketID: string) => void;
+  trashTicket: (ticket: Ticket) => Promise<void>;
+  needsYouItems: () => readonly InboxItem[];
+  openInboxItem: (item: InboxItem, beside?: boolean) => Promise<void>;
+  archiveInboxItem: (item: InboxItem) => Promise<void>;
+  askFromHome: (message: string) => Promise<void>;
+  saveDirectTicket: (title: string, description: string) => Promise<boolean>;
   pending: () => boolean;
   openTicketDraft: (proposed?: PersonalTicketDraft, stage?: "inbox" | "ready") => void;
+  openWorkspaceTab: (tab: WorkspaceTab, publish?: boolean) => void;
+  activeMenu: Accessor<DesktopMenuOverlay>;
+  setActiveMenu: (menu: DesktopMenuOverlay) => void;
+  toggleMenu: (menu: Exclude<DesktopMenuOverlay, "none">) => void;
+  closeMenus: () => void;
+  wallpaperControlElement: HTMLDivElement | undefined;
+  boardMenuPopover: HTMLElement | undefined;
+  wallpaperPopover: HTMLElement | undefined;
+  canManageProject: () => boolean;
+  backgroundSaves: SourceAccessor<Record<string, boolean>>;
+  backgroundChoices: SourceAccessor<DesktopBackground[]>;
+  backgroundPickerExpanded: Accessor<boolean>;
+  desktopBackgroundKey: () => DesktopBackgroundKey;
+  chooseDesktopBackground: (key: DesktopBackgroundKey) => Promise<void>;
+  setBackgroundPickerExpanded: (value: boolean | ((previous: boolean) => boolean)) => boolean;
   scopedTickets: () => Ticket[];
   epicList: () => {
     readonly id: string;
@@ -59,89 +97,190 @@ export interface ProjectBoardModel {
   tickets: ReturnType<typeof createProjectPlanning>["tickets"];
 }
 
-export function ProjectBoard(props: { model: ProjectBoardModel }) {
+export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolean }) {
   // The model identity is stable; its accessors retain live state.
   const model = untrack(() => props.model);
+  const contextMenu = createContextMenu();
+
+  const isVisible = () => (props.visible !== undefined ? props.visible : !model.workspaceVisible());
+
+  function openCanvasContextMenu(event: MouseEvent) {
+    if (!model.selectedProject()) return;
+    if (
+      (event.target as HTMLElement | null)?.closest(
+        ".ticket-card, .home-brain-dump, .home-spotlight-matches, .home-history-bar, .home-wallpaper-anchor, button, input, textarea, a",
+      )
+    )
+      return;
+    contextMenu.open(event, "Home actions", [
+      {
+        kind: "action",
+        id: "toggle-history",
+        label: model.boardHistoryOpen() ? "Show active work" : "Show history",
+        icon: "history",
+        onSelect: () => model.setBoardHistoryOpen((open) => !open),
+      },
+      {
+        kind: "action",
+        id: "wallpaper",
+        label: "Change wallpaper",
+        icon: "preview",
+        onSelect: () => model.setActiveMenu("wallpaper-menu"),
+      },
+      { kind: "separator", id: "sep-trash" },
+      {
+        kind: "action",
+        id: "trash",
+        label: "Open Trash",
+        icon: "trash",
+        onSelect: () => model.openWorkspaceTab({ id: "trash", view: "trash", label: "Trash" }),
+      },
+    ]);
+  }
+
+  function openCardContextMenu(event: MouseEvent, ticket: Ticket) {
+    const ref = ticketReference(ticket.id);
+    const projectID = model.selectedProjectID();
+    const items: ContextMenuItem[] = [
+      {
+        kind: "action",
+        id: "open-spec",
+        label: "Open ticket",
+        icon: "ticket",
+        onSelect: () => model.selectTicket(ticket.id, false, true, true, "document"),
+      },
+      {
+        kind: "action",
+        id: "open-beside",
+        label: "Open side by side",
+        icon: "ticket",
+        onSelect: () => model.openTicketBeside(ticket.id),
+      },
+      {
+        kind: "action",
+        id: "open-chat",
+        label: "Open ticket chat",
+        icon: "agent",
+        onSelect: () => model.selectTicket(ticket.id, false, true, true, "none"),
+      },
+      { kind: "separator", id: "sep-copy" },
+      {
+        kind: "action",
+        id: "copy-ref",
+        label: `Copy ${ref}`,
+        icon: "ticket",
+        onSelect: () => void navigator.clipboard?.writeText(ref),
+      },
+    ];
+    if (projectID) {
+      items.push({
+        kind: "action",
+        id: "copy-link",
+        label: "Copy link",
+        icon: "link",
+        onSelect: () =>
+          void navigator.clipboard?.writeText(
+            `${location.origin}/projects/${encodeURIComponent(projectID)}/tickets/${encodeURIComponent(ticket.id)}`,
+          ),
+      });
+    }
+    if (!ticket.trashedAt) {
+      items.push(
+        { kind: "separator", id: "sep-trash" },
+        {
+          kind: "action",
+          id: "move-to-trash",
+          label: "Move to Trash",
+          icon: "trash",
+          danger: true,
+          onSelect: () => void model.trashTicket(ticket),
+        },
+      );
+    }
+    contextMenu.open(event, `${ref} actions`, items);
+  }
+
   return (
     <section
-      class={model.workspaceVisible() ? "kanban-desktop obscured" : "kanban-desktop"}
+      class="kanban-desktop"
       aria-label="Ticket board"
       tabindex="-1"
-      inert={model.workspaceVisible() || model.agentOverlay()}
+      hidden={!isVisible()}
+      inert={!isVisible()}
+      onContextMenu={openCanvasContextMenu}
     >
       <Show
-        when={!model.setupVisible() && model.selectedProject()}
+        when={model.selectedProject()}
         fallback={
-          model.setupVisible() ? (
-            <SetupEmptyBoard />
-          ) : model.projectsLoading() ? null : (
+          model.projectsLoading() ? null : (
             <DesktopEmpty onChoose={() => model.setProjectMenuOpen(true)} />
           )
         }
       >
-        <Show
-          when={
-            model.narrowViewport() ||
-            model.historyTickets().length > 0 ||
-            model.boardHasMore() ||
-            model.ticketLimit() > 200
-          }
+        {/* Popover anchor for WallpaperPicker triggered from canvas right-click or ⌘K */}
+        <div
+          class="home-wallpaper-anchor"
+          ref={(element) => {
+            model.wallpaperControlElement = element;
+          }}
         >
-          <div class="board-toolbar">
-            <Show when={model.historyTickets().length > 0}>
+          <Show when={model.activeMenu() === "wallpaper-menu"}>
+            <WallpaperPickerPopover
+              selectedProject={model.selectedProject}
+              selectedProjectID={model.selectedProjectID}
+              canManageProject={model.canManageProject}
+              backgroundSaves={model.backgroundSaves}
+              backgroundChoices={model.backgroundChoices}
+              backgroundPickerExpanded={model.backgroundPickerExpanded}
+              desktopBackgroundKey={model.desktopBackgroundKey}
+              chooseDesktopBackground={model.chooseDesktopBackground}
+              setBackgroundPickerExpanded={model.setBackgroundPickerExpanded}
+              popoverRef={(element) => {
+                model.wallpaperPopover = element;
+              }}
+            />
+          </Show>
+        </div>
+
+        {/* 1. Centered Calm Hero Zone: Morphing Brain-Dump */}
+        <div class="home-hero-zone">
+          <div class="home-brain-dump-wrap">
+            <HomeBrainDump
+              projectID={model.selectedProjectID()}
+              projectName={model.selectedProject()?.name}
+              busy={model.pending()}
+              tickets={model.scopedTickets()}
+              onOpenTicket={(ticketID, beside) => {
+                if (beside) model.openTicketBeside(ticketID);
+                else model.selectTicket(ticketID);
+              }}
+              onAskOrchestrator={model.askFromHome}
+              onSaveDirectTicket={model.saveDirectTicket}
+            />
+          </div>
+        </div>
+
+        {/* Whisper-quiet History Pill Bar (only when viewing History) */}
+        <Show when={model.boardHistoryOpen()}>
+          <div class="home-history-bar-wrap">
+            <div class="home-history-bar" role="status">
+              <Icon name="history" />
+              <span>Viewing History</span>
+              <span class="home-history-sep" aria-hidden="true">
+                ·
+              </span>
               <button
                 type="button"
-                class="board-history-button"
-                aria-pressed={model.boardHistoryOpen() ? "true" : "false"}
-                onClick={() => model.setBoardHistoryOpen((open) => !open)}
+                class="home-history-return"
+                onClick={() => model.setBoardHistoryOpen(false)}
               >
-                <span>{model.boardHistoryOpen() ? "Active work" : "History"}</span>
-                <Show when={!model.boardHistoryOpen()}>
-                  <span class="history-count">
-                    {model.historyTickets().length}
-                    {(model.history.data()?.length ?? 0) > model.historyLimit() ? "+" : ""}
-                  </span>
-                </Show>
+                Return to Active work
               </button>
-            </Show>
-            <Show
-              when={model.boardHistoryOpen() || model.boardHasMore() || model.ticketLimit() > 200}
-            >
-              <button
-                type="button"
-                class="board-history-button board-page-button"
-                disabled={model.boardPageLoading() || !model.boardHasMore()}
-                onClick={() =>
-                  model.boardHistoryOpen()
-                    ? model.setHistoryLimit((limit) => limit + 50)
-                    : model.setTicketLimit((limit) => limit + 200)
-                }
-              >
-                {model.boardPageLabel()}
-              </button>
-            </Show>
-            <Show when={model.narrowViewport()}>
-              <TicketQuickFind
-                tickets={(model.foundTickets.data() as Ticket[] | undefined) ?? []}
-                onQueryChange={model.setFind}
-                loading={model.foundTickets.completeness() === "unknown"}
-                failed={Boolean(model.foundTickets.error())}
-                reference={ticketReference}
-                status={model.boardStatus}
-                onSelect={model.selectTicket}
-                disabled={model.pending()}
-              />
-              <button
-                type="button"
-                class="new-ticket-button board-new-ticket"
-                aria-label="New Ticket"
-                onClick={() => model.openTicketDraft(undefined, "ready")}
-              >
-                New ticket
-              </button>
-            </Show>
+            </div>
           </div>
         </Show>
+
+        {/* 2. 4-Column Floating Translucent Board Overview */}
         <TicketBoardContents
           tickets={model.scopedTickets()}
           epics={model.epicList()}
@@ -154,9 +293,16 @@ export function ProjectBoard(props: { model: ProjectBoardModel }) {
           blockers={model.blockersFor}
           reference={ticketReference}
           onSelect={model.selectTicket}
+          needsYouItems={model.needsYouItems()}
+          onOpenInboxItem={(item, beside) => void model.openInboxItem(item, beside)}
+          onCardContextMenu={openCardContextMenu}
+          onCardDragStart={(event, ticket) =>
+            writeDockDragPayload(event, { kind: "ticket", ticketID: ticket.id })
+          }
           epicID={model.selectedEpicID()}
           onEpic={model.setSelectedEpicID}
           onSaveEpic={model.saveEpic}
+          canCreateEpic={false}
           ticketsIncomplete={
             model.tickets.completeness() !== "complete" ||
             model.history.completeness() !== "complete" ||
@@ -172,7 +318,25 @@ export function ProjectBoard(props: { model: ProjectBoardModel }) {
             model.setHistoryLimit((limit) => limit + 50);
           }}
         />
+
+        {/* Subtle Load-More Footer (only when boardHasMore is true) */}
+        <Show when={model.boardHasMore()}>
+          <div class="home-board-more">
+            <button
+              type="button"
+              class="home-board-more-button"
+              disabled={model.boardPageLoading()}
+              onClick={() => {
+                if (model.boardHistoryOpen()) model.setHistoryLimit((limit) => limit + 50);
+                else model.setTicketLimit((limit) => limit + 200);
+              }}
+            >
+              {model.boardPageLabel()}
+            </button>
+          </div>
+        </Show>
       </Show>
+      <ContextMenuPopover state={contextMenu.state} onClose={contextMenu.close} />
     </section>
   );
 }

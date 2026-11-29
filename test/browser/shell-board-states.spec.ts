@@ -22,7 +22,6 @@ async function addProject(name: string, slug: string) {
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
   userID = (await browserBootstrap(page)).session.user.id;
   database = createDatabase(1);
 });
@@ -32,7 +31,7 @@ test.afterEach(async () => {
   await database?.client.end();
 });
 
-test("workspace tabs keep their actions outside the tablist and unavailable links leave no blank window", async ({
+test("Wiki opens as a single floating glass window without multi-tab chrome and unavailable links leave no blank window", async ({
   page,
 }) => {
   const id = await addProject("Tabs project", "shell-tabs");
@@ -40,22 +39,10 @@ test("workspace tabs keep their actions outside the tablist and unavailable link
     VALUES(${crypto.randomUUID()},${id},'First shell ticket','ready',${userID})`;
   await page.goto(`/projects/${id}`);
   await page.getByRole("button", { name: "Wiki", exact: true }).click();
-  const tabs = page.getByRole("tablist", { name: "Open workspace views" });
-  await expect(tabs.getByRole("tab", { name: "Wiki", exact: true })).toBeVisible();
-  await expect(tabs.locator("button:not([role='tab']), a")).toHaveCount(0);
-  const close = page.getByRole("button", { name: "Close Wiki", exact: true });
-  const tab = tabs.getByRole("tab", { name: "Wiki", exact: true });
-  await expect
-    .poll(async () => {
-      const [tabBox, closeBox] = [await tab.boundingBox(), await close.boundingBox()];
-      return (
-        (closeBox?.x ?? 0) >= (tabBox?.x ?? 0) + (tabBox?.width ?? 0) - 1 &&
-        Math.abs((closeBox?.y ?? 0) - (tabBox?.y ?? 0)) < 12
-      );
-    })
-    .toBe(true);
-  await close.click();
-  await expect(page.locator(".workspace-window")).toBeHidden();
+  await expect(page.locator(".workspace-tabbar")).toHaveCount(0);
+  await expect(page.locator(".workspace-window-knowledge")).toBeVisible();
+  await page.getByRole("button", { name: /^Home/ }).click();
+  await expect(page.getByRole("region", { name: "Ticket board" })).toBeVisible();
 
   await page.goto(`/projects/${id}/tickets/${crypto.randomUUID()}`);
   await expect(
@@ -63,8 +50,7 @@ test("workspace tabs keep their actions outside the tablist and unavailable link
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(page.locator(".workspace-window")).toBeHidden();
+  await expect(page.locator(".workspace-window-ticket")).toBeHidden();
 });
 
 test("Project search keeps arrow keys on results and explains an empty search", async ({
@@ -74,7 +60,6 @@ test("Project search keeps arrow keys on results and explains an empty search", 
   for (let index = 0; index < 7; index++)
     ids.push(await addProject(`Shell Project ${index + 1}`, `shell-search-${index}`));
   await page.goto(`/projects/${ids[0]}`);
-  // Opening the menu before the link has selected its Project would be closed by that selection.
   await expect(
     page.getByRole("button", { name: "Shell Project 1, open project menu" }),
   ).toBeVisible();
@@ -90,7 +75,7 @@ test("Project search keeps arrow keys on results and explains an empty search", 
   ).toBeVisible();
 });
 
-test("an empty Project explains how to add the first Ticket and the Inbox badge is singular", async ({
+test("an empty Project explains how to add the first Ticket and shows Needs you pills on Home", async ({
   page,
 }) => {
   const id = await addProject("Empty board project", "shell-empty");
@@ -108,9 +93,8 @@ test("an empty Project explains how to add the first Ticket and the Inbox badge 
   await database.client`INSERT INTO factory.conversation_entry(id,conversation_id,ordinal,kind,actor,mode,body,payload)
     VALUES(${crypto.randomUUID()},${conversationID},1,'question','project-agent','plan','Which flow?',
       '{"question":{"type":"free-text","prompt":"Which flow?","placeholder":"Answer"}}'::jsonb)`;
-  await expect(
-    page.getByRole("button", { name: "Inbox, 1 item needs your attention", exact: true }),
-  ).toBeVisible();
+  const needsYou = page.getByRole("region", { name: "Needs you" });
+  await expect(needsYou.getByRole("button", { name: /Question ticket/ })).toBeVisible();
 });
 
 test("the sign-in failure stays inside a short phone viewport", async ({ page }) => {
@@ -123,7 +107,7 @@ test("the sign-in failure stays inside a short phone viewport", async ({ page })
   await expect(page.getByRole("alert")).toBeInViewport();
 });
 
-test("a lasting notice moves the window below it instead of covering the tab bar", async ({
+test("a lasting notice moves the stage below it instead of covering window controls", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -131,7 +115,7 @@ test("a lasting notice moves the window below it instead of covering the tab bar
   await page.goto(`/projects/${id}/wiki/${crypto.randomUUID()}`);
   const notice = page.getByRole("alert").filter({ hasText: "This link is unavailable." });
   await expect(notice).toBeVisible();
-  const window = page.locator(".workspace-window");
+  const window = page.locator(".workspace-window-knowledge");
   await expect(window).toBeVisible();
   const [noticeBox, windowBox] = [await notice.boundingBox(), await window.boundingBox()];
   expect((windowBox?.y ?? 0) + 1).toBeGreaterThanOrEqual(
@@ -139,39 +123,18 @@ test("a lasting notice moves the window below it instead of covering the tab bar
   );
 });
 
-test("the active tab keeps its close action visible when tabs overflow", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const id = await addProject("Overflow project", "shell-overflow");
-  for (let index = 0; index < 4; index++)
-    await database.client`INSERT INTO factory.ticket(id,project_id,title,state,created_by)
-      VALUES(${crypto.randomUUID()},${id},${`Overflowing tab title number ${index}`},'ready',${userID})`;
-  await page.goto(`/projects/${id}`);
-  for (let index = 0; index < 4; index++) {
-    await page.locator(".ticket-card-body").nth(index).click();
-    await page.getByRole("button", { name: "Minimize workspace" }).click();
-  }
-  await page.getByRole("button", { name: /^Ticket/ }).click();
-  const active = page.locator(".workspace-tab-actions.active .workspace-tab-close");
-  await expect(active).toBeInViewport({ ratio: 1 });
-  const scroller = await page.locator(".workspace-tabs").boundingBox();
-  const close = await active.boundingBox();
-  expect((close?.x ?? 0) + (close?.width ?? 0)).toBeLessThanOrEqual(
-    (scroller?.x ?? 0) + (scroller?.width ?? 0) + 1,
-  );
-});
-
 for (const touch of [false, true]) {
   test.describe(touch ? "touch" : "narrow", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
-    test("an error toast sits above the window and never covers its tab strip", async ({
+    test("an error toast sits above the Trash window without covering its header", async ({
       page,
     }) => {
       const id = await addProject("Toast project", "shell-toast");
       await database.client`INSERT INTO factory.ticket(id,project_id,title,state,created_by,trashed_at,trashed_by)
         VALUES(${crypto.randomUUID()},${id},'Removed shell ticket','ready',${userID},now(),${userID})`;
       await page.goto(`/projects/${id}`);
-      await page.getByRole("button", { name: "Settings", exact: true }).click();
-      await page.getByRole("button", { name: /^Trash/ }).click();
+      await page.keyboard.press("Control+k");
+      await page.getByRole("option", { name: /Open Trash/ }).click();
       await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
       await page.route("**/_server/**", (route) =>
         route.request().method() === "POST" ? route.abort() : route.continue(),
@@ -179,57 +142,46 @@ for (const touch of [false, true]) {
       await page.getByRole("button", { name: "Restore", exact: true }).click();
       const toast = page.locator(".error-toast, .desktop-notices .sync-notice").first();
       await expect(toast).toBeVisible();
-      const strip = page.locator(".workspace-tabbar");
-      await expect(strip).toBeVisible();
-      const minimize = page.getByRole("button", { name: "Minimize workspace" });
-      // The window moves once the notice has been measured, so wait for the settled layout.
+      const header = page.locator(".workspace-window-trash .desktop-pane-header");
+      await expect(header).toBeVisible();
       await expect
         .poll(async () => {
-          const [toastBox, stripBox, minimizeBox] = [
-            await toast.boundingBox(),
-            await strip.boundingBox(),
-            await minimize.boundingBox(),
-          ];
+          const [toastBox, headerBox] = [await toast.boundingBox(), await header.boundingBox()];
           const bottom = (toastBox?.y ?? 0) + (toastBox?.height ?? 0);
-          return bottom <= (stripBox?.y ?? 0) + 1 && bottom <= (minimizeBox?.y ?? 0);
+          return bottom <= (headerBox?.y ?? 0) + 1;
         })
         .toBe(true);
     });
   });
 }
 
-test("Create project is the only Project entry and opens setup, not a connect dialog", async ({
+test("Create project opens a native SettingsDialog modal without hijacking Chat", async ({
   page,
 }) => {
   await addProject("Entry project", "shell-entry");
   await openProjectMenu(page);
   await expect(page.getByRole("button", { name: "Add project" })).toHaveCount(0);
   await page.getByRole("button", { name: /^(Create project|Continue setup)$/ }).click();
-  await expect(page.getByRole("dialog", { name: "Connect a repository" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Project setup" })).toBeVisible();
   await expect(page.getByRole("region", { name: /Project (setup|configuration)/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Project chat" })).toHaveCount(0);
 });
 
 test.describe("touch dock", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test("dock controls keep one row, 44px height, 24px minimum width and no overlap", async ({
+  test("mobile Top Dock keeps clean touch targets and zero horizontal overflow", async ({
     page,
   }) => {
     const id = await addProject("Dock project", "shell-dock");
     await page.goto(`/projects/${id}`);
-    await expect(page.getByRole("button", { name: "Wiki", exact: true })).toBeVisible();
-    const boxes = await page
-      .locator(".workspace-dock button")
-      .evaluateAll((buttons) =>
-        buttons.map((button) => button.getBoundingClientRect().toJSON() as DOMRect),
-      );
-    expect(boxes.length).toBeGreaterThanOrEqual(3);
-    for (const box of boxes) {
-      expect(box.width).toBeGreaterThanOrEqual(24);
-      expect(box.height).toBeGreaterThanOrEqual(44);
-    }
-    expect(new Set(boxes.map((box) => Math.round(box.top))).size).toBe(1);
-    for (let index = 1; index < boxes.length; index++)
-      expect(boxes[index]?.left ?? 0).toBeGreaterThanOrEqual((boxes[index - 1]?.right ?? 0) - 0.5);
+    const assistant = page.getByRole("button", { name: /^Factory Assistant/ });
+    await expect(assistant).toBeVisible();
+    const box = await assistant.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(36);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(36);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
   });
 });
 

@@ -1,0 +1,323 @@
+/* Apple/macOS-grade frosted-glass runtime context switcher for IDE & Preview headers */
+
+.runtime-context-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(280px, 100%);
+  flex: 0 1 auto;
+}
+
+.workspace-window-ide .desktop-pane-header-start .desktop-pane-icon,
+.workspace-window-preview .desktop-pane-header-start .desktop-pane-icon {
+  order: 0;
+}
+
+.workspace-window-ide .desktop-pane-header-start .desktop-pane-title-group,
+.workspace-window-preview .desktop-pane-header-start .desktop-pane-title-group {
+  order: 1;
+  flex: none;
+}
+
+.workspace-window-ide .desktop-pane-header-start .runtime-context-picker,
+.workspace-window-preview .desktop-pane-header-start .runtime-context-picker {
+  order: 2;
+}
+
+.workspace-window-preview .runtime-pane-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.factory-desktop button.runtime-context-trigger,
+.runtime-context-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: 28px;
+  min-height: 28px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2) 0 var(--space-2-5);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--material-card) 82%, transparent);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(var(--blur-chrome)) saturate(var(--frost-saturation-chrome));
+  font: var(--weight-medium) var(--text-xs) / 1 var(--font-interface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.factory-desktop button.runtime-context-trigger:hover:not(:disabled),
+.runtime-context-trigger:hover:not(:disabled) {
+  border-color: var(--line-default);
+  background: var(--material-card-hover);
+}
+
+.factory-desktop button.runtime-context-trigger[data-open="true"],
+.runtime-context-trigger[data-open="true"] {
+  border-color: var(--line-accent);
+  color: var(--color-river-deep);
+  background: var(--material-accent);
+  box-shadow: var(--shadow-selection-ring);
+}
+
+.runtime-context-trigger-badge {
+  flex: none;
+  padding: var(--space-0-5) var(--space-1);
+  border-radius: var(--radius-xs);
+  color: var(--color-river-deep);
+  background: var(--material-accent);
+  font: var(--weight-semibold) 10px / 1.1 var(--font-technical);
+  letter-spacing: 0.02em;
+}
+
+.runtime-context-trigger[data-open="true"] .runtime-context-trigger-badge {
+  background: color-mix(in srgb, var(--color-river-deep) 16%, transparent);
+}
+
+.runtime-context-trigger-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtime-context-trigger-chevron {
+  display: inline-grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--color-ink-muted);
+  transition: transform var(--duration-fast) var(--ease-spring);
+}
+
+.runtime-context-trigger[data-single="true"] .runtime-context-trigger-chevron {
+  opacity: 0.48;
+}
+
+.runtime-context-trigger[data-open="true"] .runtime-context-trigger-chevron {
+  color: var(--color-river-deep);
+  transform: rotate(180deg);
+}
+
+.runtime-context-trigger-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Transparent full-viewport backdrop so clicks on cross-origin IDE/Preview iframes dismiss cleanly */
+.runtime-context-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--layer-modal, 80) + 18);
+  background: transparent;
+}
+
+/* Frosted-glass popover menu */
+.runtime-context-popover {
+  position: fixed;
+  z-index: calc(var(--layer-modal, 80) + 20);
+  display: grid;
+  min-width: 248px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: min(360px, calc(100dvh - 24px));
+  overflow-y: auto;
+  padding: var(--space-1-5);
+  gap: var(--space-0-5);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md);
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--material-popover) 90%, transparent);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  transform-origin: top left;
+  animation: dialog-in var(--duration-fast) var(--ease-spring);
+}
+
+.runtime-context-popover[data-placement="top"] {
+  transform-origin: bottom left;
+}
+
+.runtime-context-group {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.runtime-context-separator {
+  height: 1px;
+  margin: var(--space-1) var(--space-1-5);
+  border: 0;
+  background: var(--line-subtle);
+}
+
+.runtime-context-group-label {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) var(--space-2) var(--space-1);
+  color: var(--color-ink-faint);
+  font: var(--weight-semibold) 10px / 1.2 var(--font-technical);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.runtime-context-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 34px;
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--color-ink);
+  background: transparent;
+  font: var(--weight-medium) var(--text-sm) / 1.25 var(--font-interface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.runtime-context-option:hover,
+.runtime-context-option:focus-visible {
+  color: var(--color-river-deep);
+  background: var(--material-accent);
+  outline: none;
+}
+
+.runtime-context-option[aria-selected="true"] {
+  color: var(--color-river-deep);
+  background: color-mix(in srgb, var(--material-accent) 72%, transparent);
+}
+
+.runtime-context-option[aria-selected="true"]:hover,
+.runtime-context-option[aria-selected="true"]:focus-visible {
+  background: var(--material-accent-strong);
+}
+
+.runtime-context-option-check {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 16px;
+  flex: none;
+  margin-top: var(--space-0-5);
+  color: var(--color-river-deep);
+}
+
+.runtime-context-option-check svg {
+  width: 13px;
+  height: 13px;
+}
+
+.runtime-context-option-copy {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  flex: 1;
+}
+
+.runtime-context-option-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.runtime-context-option-badge {
+  flex: none;
+  padding: var(--space-0-5) var(--space-1);
+  border-radius: var(--radius-xs);
+  color: var(--color-river-deep);
+  background: var(--material-accent);
+  font: var(--weight-semibold) 10px / 1.25 var(--font-technical);
+  letter-spacing: 0.02em;
+}
+
+.runtime-context-option-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.runtime-context-option[aria-selected="true"] .runtime-context-option-title {
+  font-weight: var(--weight-semibold);
+}
+
+.runtime-context-option-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-faint);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+}
+
+.runtime-context-empty-note {
+  margin: var(--space-0-5) 0 0;
+  padding: var(--space-1) var(--space-2) var(--space-1);
+  border-top: 1px solid var(--line-subtle);
+  color: var(--color-ink-faint);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+@media (max-width: 480px) {
+  .runtime-context-picker {
+    max-width: min(210px, 100%);
+  }
+
+  .runtime-context-trigger-badge {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .factory-desktop button.runtime-context-trigger,
+  .runtime-context-trigger {
+    height: auto;
+    min-height: 36px;
+    padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-3);
+  }
+
+  .runtime-context-option {
+    min-height: var(--touch-target);
+    padding: var(--space-2) var(--space-2-5);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .factory-desktop button.runtime-context-trigger,
+  .runtime-context-trigger,
+  .runtime-context-popover {
+    background: rgb(var(--surface-rgb));
+    backdrop-filter: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .factory-desktop button.runtime-context-trigger,
+  .runtime-context-trigger,
+  .runtime-context-popover {
+    background: rgb(var(--surface-rgb));
+  }
+}

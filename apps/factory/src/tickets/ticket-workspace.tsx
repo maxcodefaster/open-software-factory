@@ -17,6 +17,7 @@ import {
 import { createTicketEditorPopovers, TicketEditorPopovers } from "./ticket-workspace-slash";
 import {
   canEditTicketSpecification,
+  parseRequirement,
   type RichTextHandlerOptions,
   type RichTextHandlers,
   type TicketWorkspaceProps,
@@ -53,11 +54,50 @@ function TicketDocument(props: TicketWorkspaceProps) {
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [historyRevisionID, setHistoryRevisionID] = createSignal<string>();
   const [dismissedDocumentID, setDismissedDocumentID] = createSignal<string>();
+  const [showAcceptance, setShowAcceptance] = createSignal(false);
+  const [showNonGoals, setShowNonGoals] = createSignal(false);
   const acceptanceElements = new Map<number, HTMLElement>();
   const nonGoalElements = new Map<number, HTMLElement>();
+  let pendingAcceptanceFocus: number | undefined;
+  let pendingNonGoalFocus: number | undefined;
+
+  function focusElementSmoothly(element: HTMLElement) {
+    if (!element.isConnected) return;
+    element.scrollIntoView({
+      block: "nearest",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+    element.focus();
+  }
+
+  function requestBlockFocus(
+    elements: Map<number, HTMLElement>,
+    index: number,
+    setPending: (value: number | undefined) => void,
+  ) {
+    setPending(index);
+    queueMicrotask(() => {
+      const target = elements.get(index);
+      if (!target?.isConnected) return;
+      setPending(undefined);
+      focusElementSmoothly(target);
+    });
+  }
+
   const registerBlockElement =
-    (elements: Map<number, HTMLElement>, index: number) => (element: HTMLElement) =>
+    (
+      elements: Map<number, HTMLElement>,
+      index: number,
+      getPending: () => number | undefined,
+      setPending: (value: number | undefined) => void,
+    ) =>
+    (element: HTMLElement) => {
       elements.set(index, element);
+      if (getPending() === index && element.isConnected) {
+        setPending(undefined);
+        queueMicrotask(() => focusElementSmoothly(element));
+      }
+    };
 
   const canEditSpecification = () => canEditTicketSpecification(props.current.ticket);
   let resetPopovers = () => {};
@@ -68,6 +108,74 @@ function TicketDocument(props: TicketWorkspaceProps) {
 
   const specificationVisible = () =>
     Boolean(canEditSpecification() || props.latestRevision || draft.proposal());
+
+  const hasAcceptanceContent = () =>
+    draft.acceptance().some((block) => block.value().trim().length > 0);
+  const hasNonGoalContent = () => draft.nonGoals().some((block) => block.value().trim().length > 0);
+  const latestRequirement = createMemo(
+    () =>
+      props.latestRequirement ??
+      (props.latestRevision ? parseRequirement(props.latestRevision) : undefined),
+  );
+  const acceptanceVisible = () =>
+    Boolean(
+      hasAcceptanceContent() ||
+        showAcceptance() ||
+        draft.proposal()?.requirement.acceptanceCriteria.length ||
+        latestRequirement()?.acceptanceCriteria.length,
+    );
+  const nonGoalsVisible = () =>
+    Boolean(
+      hasNonGoalContent() ||
+        showNonGoals() ||
+        draft.proposal()?.requirement.nonGoals.length ||
+        latestRequirement()?.nonGoals.length,
+    );
+  const hasMultipleChapters = () => Boolean(showTechnical() || props.change || props.delivery);
+
+  function openAcceptanceBlock(mode: "reveal" | "slash") {
+    const wasVisible = acceptanceVisible();
+    setShowAcceptance(true);
+    const items = draft.acceptance();
+    let targetIndex: number;
+    if (!wasVisible) {
+      targetIndex =
+        items.length > 0 && !items[0]?.value().trim()
+          ? 0
+          : items.length
+            ? items.length - 1
+            : draft.appendAcceptance();
+    } else if (mode === "slash") {
+      targetIndex = draft.appendAcceptance();
+    } else {
+      targetIndex = items.length > 0 ? items.length - 1 : draft.appendAcceptance();
+    }
+    requestBlockFocus(acceptanceElements, targetIndex, (value) => {
+      pendingAcceptanceFocus = value;
+    });
+  }
+
+  function openNonGoalBlock(mode: "reveal" | "slash") {
+    const wasVisible = nonGoalsVisible();
+    setShowNonGoals(true);
+    const items = draft.nonGoals();
+    let targetIndex: number;
+    if (!wasVisible) {
+      targetIndex =
+        items.length > 0 && !items[0]?.value().trim()
+          ? 0
+          : items.length
+            ? items.length - 1
+            : draft.appendNonGoal();
+    } else if (mode === "slash") {
+      targetIndex = draft.appendNonGoal();
+    } else {
+      targetIndex = items.length > 0 ? items.length - 1 : draft.appendNonGoal();
+    }
+    requestBlockFocus(nonGoalElements, targetIndex, (value) => {
+      pendingNonGoalFocus = value;
+    });
+  }
 
   function cancelEditing() {
     draft.retainDraft();
@@ -81,14 +189,8 @@ function TicketDocument(props: TicketWorkspaceProps) {
     hasChanges: draft.hasChanges,
     onSaveChanges: () => void draft.saveChanges(),
     onCancelEditing: cancelEditing,
-    onAppendAcceptance: () => {
-      const nextIndex = draft.appendAcceptance();
-      queueMicrotask(() => acceptanceElements.get(nextIndex)?.focus());
-    },
-    onAppendNonGoal: () => {
-      const nextIndex = draft.appendNonGoal();
-      queueMicrotask(() => nonGoalElements.get(nextIndex)?.focus());
-    },
+    onAppendAcceptance: () => openAcceptanceBlock("slash"),
+    onAppendNonGoal: () => openNonGoalBlock("slash"),
   });
   resetPopovers = popovers.resetTicketPopovers;
 
@@ -145,6 +247,12 @@ function TicketDocument(props: TicketWorkspaceProps) {
       setHistoryOpen(false);
       setHistoryRevisionID(undefined);
       setDismissedDocumentID(undefined);
+      setShowAcceptance(false);
+      setShowNonGoals(false);
+      pendingAcceptanceFocus = undefined;
+      pendingNonGoalFocus = undefined;
+      acceptanceElements.clear();
+      nonGoalElements.clear();
       try {
         setDismissedDocumentID(sessionStorage.getItem(`document-notice:${ticketID}`) ?? undefined);
       } catch {
@@ -152,6 +260,14 @@ function TicketDocument(props: TicketWorkspaceProps) {
       }
     },
   );
+
+  const canClarify = () => actions.canInterview() && !props.clarificationAction.status;
+  const clarifyDisabled = () =>
+    draft.hasChanges() || technicalDirty() || Boolean(props.planningBusy) || props.pending;
+  function handleClarify() {
+    if (props.canDevelop && props.onFullPlanning) props.onFullPlanning();
+    else props.onInterview();
+  }
 
   function closeHistory() {
     setHistoryOpen(false);
@@ -241,9 +357,37 @@ function TicketDocument(props: TicketWorkspaceProps) {
                   draft={draft}
                   canEditSpecification={canEditSpecification()}
                   specificationVisible={specificationVisible()}
+                  showChapterHeading={hasMultipleChapters()}
+                  acceptanceVisible={acceptanceVisible()}
+                  nonGoalsVisible={nonGoalsVisible()}
+                  canClarify={canClarify()}
+                  clarifyDisabled={clarifyDisabled()}
+                  onRevealAcceptance={() => openAcceptanceBlock("reveal")}
+                  onRevealNonGoal={() => openNonGoalBlock("reveal")}
+                  onInteractAcceptance={() => setShowAcceptance(true)}
+                  onInteractNonGoal={() => setShowNonGoals(true)}
+                  onClarify={handleClarify}
                   richTextHandlers={richTextHandlers}
-                  onRegisterAcceptance={(index) => registerBlockElement(acceptanceElements, index)}
-                  onRegisterNonGoal={(index) => registerBlockElement(nonGoalElements, index)}
+                  onRegisterAcceptance={(index) =>
+                    registerBlockElement(
+                      acceptanceElements,
+                      index,
+                      () => pendingAcceptanceFocus,
+                      (value) => {
+                        pendingAcceptanceFocus = value;
+                      },
+                    )
+                  }
+                  onRegisterNonGoal={(index) =>
+                    registerBlockElement(
+                      nonGoalElements,
+                      index,
+                      () => pendingNonGoalFocus,
+                      (value) => {
+                        pendingNonGoalFocus = value;
+                      },
+                    )
+                  }
                 />
                 <TicketTechnicalSection
                   workspace={props}

@@ -1320,6 +1320,18 @@ Factory neither installs a cluster metrics-server nor requests its Pod metrics A
 native API does not expose per-Actor CPU/RAM samples. Current consumption stays unavailable rather
 than substituting a shared Worker's aggregate or reporting missing measurements as zero.
 
+### Built-in cluster Speech-to-Text (Voice dictation)
+
+Voice dictation in the Genie Bar, Chat, and Review composers is enabled out of the box with zero
+API keys via Factory's authenticated `/api/voice/transcribe` endpoint backed by an internal
+`<release>-voice` Pod (digest-pinned multi-arch `speaches` CPU image from `image-pins.json`
+running `istupakov/parakeet-tdt-0.6b-v3-onnx` — ~650 MiB RAM, 20-50x real-time on CPU, 25
+languages). The Service is ClusterIP-only, Ingress NetworkPolicy permits only the Factory Pod, and
+weights are cached on a retained PVC (`voice.cacheSize`). For air-gapped clusters with pre-seeded
+weights, set `voice.allowModelDownloadEgress: false`; to disable the built-in Pod or point at an
+existing OpenAI-compatible server instead, set `voice.enabled: false` (and optionally
+`voice.externalURL` + `voice.apiKeySecret`).
+
 ## Runtime artifacts and qualification limits
 
 The application packages the official gRPC adapter and Source service. The normal tool bundle,

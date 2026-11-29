@@ -288,35 +288,31 @@ function EnvironmentDocument(
               onSortChange={props.onSortChange}
             />
             <form onSubmit={(event) => void save(event)}>
-              <Show
-                when={
-                  current().canManage && importState().kind === "open"
+              <EnvironmentImportPanel
+                id={importID}
+                open={current().canManage && importState().kind === "open"}
+                state={
+                  importState().kind === "open"
                     ? (importState() as Extract<EnvImportState, { kind: "open" }>)
                     : undefined
                 }
-              >
-                {(openImport) => (
-                  <EnvironmentImportPanel
-                    id={importID}
-                    state={openImport()}
-                    canEditDraft={canEditDraft()}
-                    onTextChange={(text) =>
-                      setImportState((s) =>
-                        s.kind === "open" ? { ...s, text, result: { kind: "idle" } } : s,
-                      )
-                    }
-                    onShownChange={(shown) =>
-                      setImportState((s) => (s.kind === "open" ? { ...s, shown } : s))
-                    }
-                    onPreview={() => setImportState(previewEnvironmentImport)}
-                    onApply={applyImport}
-                    onClose={closeImport}
-                  />
-                )}
-              </Show>
+                canEditDraft={canEditDraft()}
+                onTextChange={(text) =>
+                  setImportState((s) =>
+                    s.kind === "open" ? { ...s, text, result: { kind: "idle" } } : s,
+                  )
+                }
+                onShownChange={(shown) =>
+                  setImportState((s) => (s.kind === "open" ? { ...s, shown } : s))
+                }
+                onPreview={() => setImportState(previewEnvironmentImport)}
+                onApply={applyImport}
+                onClose={closeImport}
+              />
               <EnvironmentVariableList
                 environment={environment()}
                 current={current()}
+                variables={variables()}
                 totalCount={variables().length}
                 visibleVariables={visibleVariables()}
                 editor={editor()}
@@ -327,6 +323,7 @@ function EnvironmentDocument(
                   setMenuState((m) => ({ ...m, index }));
                   menuHandle?.open(button);
                 }}
+                onOpenEdit={editVariable}
                 onChangeVariable={changeVariable}
                 onDoneEditing={() => {
                   setEditor({ kind: "idle" });

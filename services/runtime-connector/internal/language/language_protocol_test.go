@@ -97,6 +97,18 @@ func TestLanguageDependencyReadsAreReadOnlyAndBoundToReportedSessionAndAttempt(t
 			t.Fatalf("unimplemented write operation %s is exposed", method)
 		}
 	}
+	for _, method := range []string{
+		"textDocument/documentSymbol",
+		"textDocument/documentHighlight",
+		"textDocument/typeDefinition",
+		"textDocument/implementation",
+		"textDocument/foldingRange",
+		"textDocument/inlayHint",
+	} {
+		if !allowedLanguageMethod(method) {
+			t.Fatalf("read-only language intelligence method %s should be allowed", method)
+		}
+	}
 }
 
 func TestLanguageURIsKeepExactWorkspaceAndNeverRewriteDocumentText(t *testing.T) {

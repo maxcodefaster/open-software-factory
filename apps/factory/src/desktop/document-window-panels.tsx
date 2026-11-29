@@ -177,7 +177,7 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
                 void model.implementTicket(revisionID, model.preparingImplementation()?.reasoning)
               }
               onCodingOptions={model.openCodingOptions}
-              codingOptionsOpen={Boolean(model.preparingImplementation() && model.agentOpen())}
+              codingOptionsOpen={Boolean(model.preparingImplementation())}
               implementationAvailable={model.modelRelayConfigured()}
               codingPause={model.agent().codingPause}
               computeWait={model.agent().computeWait}
@@ -194,21 +194,17 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
                     ),
                   );
               }}
-              onOpenIDE={() => {
-                const target = model
-                  .ideTargets()
-                  .find((candidate) => candidate.changeId === model.selectedChange()?.id);
-                if (target) void model.openIDETarget(target);
-              }}
+              onOpenIDE={() => void model.openTicketIDE()}
               onOpenPreview={
                 model.selectedChange() && model.ticketPreviewTarget(model.selectedChange()?.id)
-                  ? () => {
-                      const target = model.ticketPreviewTarget(model.selectedChange()?.id);
-                      if (target) void model.openPreviewTarget(target);
-                    }
+                  ? () => void model.openTicketPreview()
                   : undefined
               }
-              active={model.workspaceVisible() && model.workspaceView() === "ticket"}
+              active={
+                model.workspaceVisible() &&
+                model.workspaceView() === "ticket" &&
+                model.ticketArtifactMode() === "document"
+              }
               onApproveDelivery={(changeID) => void model.approveDelivery(changeID)}
               onRetryReview={(changeID) => void model.retryReview(changeID)}
               onRetryPromotion={(changeID) => void model.retryPromotion(changeID)}

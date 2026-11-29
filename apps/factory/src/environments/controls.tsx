@@ -27,60 +27,58 @@ export function EnvironmentHeader(props: {
   onEnvironmentChange(scope: ProjectEnvironment): void;
 }) {
   return (
-    <>
-      <header class="environment-heading workspace-heading">
-        <div class="workspace-heading-title">
-          <h2 class="environment-wide-title">Environments</h2>
-          <Show when={props.navigation}>
-            <div class="workspace-action-leading">{props.navigation}</div>
-          </Show>
-        </div>
-        <WorkspaceActionBar label="Environment actions">
-          <Show when={props.canManage}>
-            <button
-              ref={props.importButtonRef}
-              type="button"
-              class="workspace-action"
-              aria-controls={props.importID}
-              aria-expanded={props.importOpen ? "true" : "false"}
-              disabled={!props.canEditDraft}
-              onClick={props.onOpenImport}
-            >
-              Import .env
-            </button>
-            <button
-              ref={props.addButtonRef}
-              type="button"
-              class="workspace-action"
-              data-primary="true"
-              disabled={!props.canEditDraft}
-              onClick={props.onAddVariable}
-            >
-              Add variable
-            </button>
-          </Show>
-        </WorkspaceActionBar>
-        <div class="workspace-heading-meta">
-          <p class="model-settings-note">
-            Variables are separate for each environment. Saved values stay hidden.
-          </p>
-        </div>
-      </header>
-      <nav class="environment-tabs" aria-label="Environment">
-        <For each={["development", "main-preview"] as const}>
-          {(item) => (
-            <button
-              type="button"
-              disabled={props.busy}
-              aria-pressed={props.environment === item ? "true" : "false"}
-              onClick={() => props.onEnvironmentChange(item)}
-            >
-              {item === "development" ? "Development" : "Main-Preview"}
-            </button>
-          )}
-        </For>
-      </nav>
-    </>
+    <header class="environment-heading workspace-heading">
+      <div class="workspace-heading-title">
+        <h2 class="environment-wide-title">Environments</h2>
+        <Show when={props.navigation}>
+          <div class="workspace-action-leading">{props.navigation}</div>
+        </Show>
+      </div>
+      <WorkspaceActionBar label="Environment actions">
+        <Show when={props.canManage}>
+          <button
+            ref={props.importButtonRef}
+            type="button"
+            class="workspace-action"
+            aria-controls={props.importID}
+            aria-expanded={props.importOpen ? "true" : "false"}
+            disabled={!props.canEditDraft}
+            onClick={props.onOpenImport}
+          >
+            Import .env
+          </button>
+          <button
+            ref={props.addButtonRef}
+            type="button"
+            class="workspace-action"
+            data-primary="true"
+            disabled={!props.canEditDraft}
+            onClick={props.onAddVariable}
+          >
+            Add variable
+          </button>
+        </Show>
+      </WorkspaceActionBar>
+      <div class="workspace-heading-meta environment-header-meta">
+        <label class="settings-scope-picker">
+          Environment
+          <select
+            aria-label="Environment"
+            value={props.environment}
+            disabled={props.busy}
+            onChange={(event) =>
+              props.onEnvironmentChange(event.currentTarget.value as ProjectEnvironment)
+            }
+          >
+            <option value="development">Development</option>
+            <option value="main-preview">Main-Preview</option>
+          </select>
+        </label>
+        <p class="model-settings-note">
+          Variables are separate for each environment. Saved values stay hidden.
+        </p>
+      </div>
+    </header>
   );
 }
 

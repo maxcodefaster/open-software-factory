@@ -83,7 +83,9 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
   const clarificationOrigins = new Set<string>();
   const assistantTicketID = () => {
     const tab = selectedWorkspaceTab(workspaces.current());
-    return tab?.view === "ticket" || tab?.view === "ide" || tab?.view === "epic-proposal"
+    if (!tab) return undefined;
+    if (tab.view === "chat") return undefined;
+    return tab.view === "ticket" || tab.view === "ide" || tab.view === "epic-proposal"
       ? tab.ticketID
       : undefined;
   };
@@ -211,7 +213,7 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
   });
 
   const projectSetup = initialSession.systemManager
-    ? createProjectSetupInteraction(initialSession.user.id, () => windowState.setAgentOpen(true))
+    ? createProjectSetupInteraction(initialSession.user.id, () => {})
     : undefined;
   const setupVisible = () => projectSetup?.visible() === true;
 
@@ -390,6 +392,17 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
       error={error}
       syncError={syncError}
       refreshServerState={wiring.reads.refreshServerState}
+      projectSetup={projectSetup}
+      setupVisible={setupVisible}
+      detail={detail}
+      preparingImplementation={presentation.preparingImplementation}
+      setImplementationPreparation={setImplementationPreparation}
+      pending={pending}
+      modelRelayConfigured={modelRelayConfigured}
+      blockersFor={board.blockersFor}
+      implementTicket={wiring.ticketCommands.implementTicket}
+      openSettings={wiring.workspaceActions.openSettings}
+      selectProject={wiring.workspaceActions.selectProject}
       {...viewModels}
     />
   );

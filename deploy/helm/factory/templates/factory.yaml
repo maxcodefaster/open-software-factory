@@ -139,6 +139,11 @@ spec:
             - name: FACTORY_WIKI_WEBHOOK_SECRET
               valueFrom:
                 secretKeyRef: {name: {{ include "factory.credentialsSecret" . | quote }}, key: webhook-secret}
+            {{- if .Values.voice.apiKeySecret }}
+            - name: FACTORY_VOICE_TRANSCRIPTION_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.voice.apiKeySecret | quote }}, key: api-key}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /health/ready?installation=complete

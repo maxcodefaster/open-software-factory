@@ -1,10 +1,12 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import type { ConversationMode, InterviewQuestion } from "#conversation-domain/conversation";
 import type { CodingReasoning } from "#conversation-domain/model-settings";
+import type { RequirementContent } from "#requirement-domain/content";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
 import type { AgentMessage, AgentView, WriterView } from "../agent/contracts";
 import type { Change, PersonalTicketDraft, Ticket } from "../change/contracts";
 import type { ConversationDisplayItem } from "../conversation-activity";
+import type { DeliveryView } from "../delivery/contracts";
 import type { InboxItem } from "../inbox/contracts";
 import type { createKnowledgeState } from "../knowledge/state";
 import type { ConversationView } from "../project-agent/contracts";
@@ -13,6 +15,7 @@ import type { createProjectSetupInteraction } from "../setup/panel";
 import type { createWindowPresence } from "../window-presence";
 import type { WorkspaceTab, WorkspaceView } from "../workspace-tabs";
 import type { DesktopProject, FactoryDesktopProps, TicketDetail } from "./contracts";
+import type { TicketArtifactMode } from "./desktop-space-state";
 
 export interface AssistantImplementationPreparation {
   projectID: string;
@@ -89,7 +92,18 @@ export interface AssistantPanelModel {
   setupVisible: () => boolean;
   preparingImplementation: () => AssistantImplementationPreparation | undefined;
   detail: Accessor<TicketDetail | undefined>;
+  delivery: Accessor<DeliveryView | undefined>;
   dismissAgent: () => void;
+  collapseTicketChat: () => void;
+  ticketArtifactMode: SourceAccessor<TicketArtifactMode>;
+  latestRequirement: () => RequirementContent | undefined;
+  openTicketDocument: () => void;
+  openTicketPreview: () => Promise<void>;
+  openTicketIDE: () => Promise<void>;
+  hasTicketPreview: () => boolean;
+  hasTicketIDE: () => boolean;
+  approveDelivery: (changeID: string) => Promise<void>;
+  retryReview: (changeID: string) => Promise<void>;
   projectSetup: ReturnType<typeof createProjectSetupInteraction> | undefined;
   openSettings: () => void;
   selectProject: (projectID: string, fromInbox?: boolean, publish?: boolean) => void;

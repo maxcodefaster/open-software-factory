@@ -119,7 +119,7 @@ test("idle Inputs send no repeated reads and activity never reloads source confi
   await expect(page.getByRole("searchbox", { name: "Search MCP connections" })).toBeVisible();
   const loadedMCP = () => modules.filter((path) => path.endsWith("/mcp/library.tsx"));
   expect(loadedMCP()).toHaveLength(1);
-  await chooseSettingsPage(page, "Inputs");
+  await chooseSettingsPage(page, "Inputs & delivery");
   await chooseSettingsPage(page, "MCP connections");
   await expect(page.getByRole("searchbox", { name: "Search MCP connections" })).toBeVisible();
   expect(loadedMCP()).toHaveLength(1);

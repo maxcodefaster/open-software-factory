@@ -44,7 +44,13 @@ export async function signIn(page: Page) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.locator("main.factory-desktop")).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Workspace dock" })
+      .or(page.getByRole("button", { name: /^Account menu for / }))
+      .first(),
+  ).toBeVisible();
 }
 
 async function projectAttempts(request: APIRequestContext, projectID: string) {

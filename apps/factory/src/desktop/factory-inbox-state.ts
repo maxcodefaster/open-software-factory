@@ -17,7 +17,13 @@ export interface FactoryInboxStateDependencies {
   setError: Setter<string>;
   openWorkspaceTab: (tab: WorkspaceTab, publish?: boolean) => void;
   selectProject: (projectID: string, fromInbox?: boolean, publish?: boolean) => void;
-  selectTicket: (ticketID: string, fromInbox?: boolean, read?: boolean, publish?: boolean) => void;
+  selectTicket: (
+    ticketID: string,
+    fromInbox?: boolean,
+    read?: boolean,
+    publish?: boolean,
+    initialArtifactMode?: "none" | "document",
+  ) => void;
   refreshConversation: (projectID?: string, ticketID?: string) => Promise<unknown>;
   refreshTicketDetail: (ticketID?: string) => Promise<unknown>;
 }
@@ -55,7 +61,9 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
         ? `inbox-inputs:${item.projectId}:${item.targetId}`
         : item.ticketId
           ? `ticket:${item.ticketId}`
-          : "inbox";
+          : item.target === "conversation" || item.target === "coding"
+            ? `chat:${item.projectId}`
+            : "inbox";
     return dependencies.activeWorkspaceTab()?.id === tabID;
   };
 
@@ -85,8 +93,12 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
         settingsProject: { id: item.projectId, name: item.projectName },
         settingsSelection: { scope: "project", category: "monitoring" },
       });
-    else if (item.ticketId) dependencies.selectTicket(item.ticketId, true);
-    else dependencies.openWorkspaceTab({ id: "inbox", view: "inbox", label: "Inbox" });
+    else if (item.ticketId) dependencies.selectTicket(item.ticketId, true, true, true, "none");
+    else
+      dependencies.openWorkspaceTab(
+        { id: `chat:${item.projectId}`, view: "chat", label: "Chat" },
+        false,
+      );
     const navigation = new AbortController();
     inboxNavigation = navigation;
     try {
@@ -119,13 +131,9 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
           ? `#input-event-${item.targetId}`
           : item.target === "coding" && item.targetId
             ? `#coding-message-${CSS.escape(item.targetId)}`
-            : item.target === "conversation"
-              ? item.targetId
-                ? `#conversation-entry-${item.targetId}`
-                : ".agent-panel"
-              : item.target === "review" && item.targetId
-                ? `#review-feedback-${item.targetId}`
-                : ".ticket-document:not([hidden])";
+            : item.target === "conversation" && item.targetId
+              ? `#conversation-entry-${item.targetId}`
+              : ".agent-panel";
       await revealInboxSource(selector, navigation.signal);
       if (item.unread) await inbox.mark(item, "read");
     } catch (cause) {

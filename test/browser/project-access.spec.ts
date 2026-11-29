@@ -74,24 +74,28 @@ test("managers create accounts and Project access; developers see only their Pro
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Open settings", exact: true }).click();
     const dialog = page.getByRole("region", { name: "Settings", exact: true });
-    await chooseSettingsPage(page, "People & access", "Factory administration");
+    await chooseSettingsPage(page, "Accounts", "Administration");
     await expect(dialog.getByRole("region", { name: "Managed accounts" })).toBeVisible();
-    await dialog.getByText("Add account", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Add account", exact: true }).click();
     await dialog.getByLabel("Name", { exact: true }).fill("Access QA developer");
     await dialog.getByLabel("Email", { exact: true }).fill(email);
     await dialog.getByLabel("Initial password", { exact: false }).fill(password);
     await dialog.getByRole("button", { name: "Create account", exact: true }).click();
     await expect(dialog.getByRole("status")).toHaveText(
-      "Account created. Add access in the project's People & access settings.",
+      "Account created. Add access in the project's Members settings.",
     );
-    await chooseSettingsPage(page, "People & access", `Project · ${name}`);
+    await chooseSettingsPage(page, "Members", `Project · ${name}`);
     await expect(
       dialog
-        .getByRole("region", { name: "People & access", exact: true })
+        .getByRole("region", { name: "Members", exact: true })
         .getByRole("heading", { name, exact: true }),
     ).toBeVisible();
-    await dialog.getByLabel("Member email", { exact: true }).fill(email);
     await dialog.getByRole("button", { name: "Add member", exact: true }).click();
+    await dialog.getByLabel("Member email", { exact: true }).fill(email);
+    await dialog
+      .locator("dialog[open]")
+      .getByRole("button", { name: "Add member", exact: true })
+      .click();
     await expect(dialog.getByLabel("Role for Access QA developer")).toHaveValue("developer");
     await mkdir(".factory/test-results/project-access", { recursive: true });
     await page.screenshot({ path: ".factory/test-results/project-access/wide.png" });
@@ -120,9 +124,7 @@ test("managers create accounts and Project access; developers see only their Pro
     );
     await developer.locator(".project-choice", { hasText: name }).click();
     await developer.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(
-      developer.getByRole("button", { name: "People & access", exact: true }),
-    ).toHaveCount(0);
+    await expect(developer.getByRole("button", { name: "Members", exact: true })).toHaveCount(0);
     await expect(
       developer.getByRole("button", { name: "Open settings", exact: true }),
     ).toBeVisible();
@@ -137,11 +139,11 @@ test("managers create accounts and Project access; developers see only their Pro
     );
     await dialog.getByLabel("Manage project for Access QA developer").check();
     expect((await roleSaved).ok()).toBe(true);
-    await developer.getByRole("button", { name: "People & access", exact: true }).click();
+    await developer.getByRole("button", { name: "Members", exact: true }).click();
     const projectDialog = developer.getByRole("region", { name: "Settings", exact: true });
     await expect(
       projectDialog
-        .getByRole("region", { name: "People & access", exact: true })
+        .getByRole("region", { name: "Members", exact: true })
         .getByRole("heading", { name, exact: true }),
     ).toBeVisible();
     await expect(projectDialog.getByRole("region", { name: "Managed accounts" })).toHaveCount(0);

@@ -1,6 +1,7 @@
 import { createSignal, For, Loading, lazy, Show, untrack } from "solid-js";
 import { rememberSettingsReturn } from "./access/settings-return";
 import { createWorkspaceNavigation, WorkspaceNavigationToggle } from "./ui/workspace-navigation";
+import "./ui/settings-dialog.css";
 import "./settings-workspace.css";
 
 const SecuritySettings = lazy(async () => ({
@@ -40,16 +41,17 @@ const RepositoryMirrorSettings = lazy(async () => ({
 
 type Scope = "personal" | "project" | "system";
 type Category =
+  | "environment"
+  | "monitoring"
   | "releases"
+  | "people"
+  | "setup"
   | "models"
   | "skills"
   | "mcp"
-  | "monitoring"
-  | "people"
-  | "environment"
-  | "security"
   | "usage"
   | "limits"
+  | "security"
   | "repositories";
 
 export function SettingsWorkspace(props: {
@@ -71,28 +73,24 @@ export function SettingsWorkspace(props: {
     breakpoint: 760,
     active: () => props.active !== false,
   });
-  const initialSelection = untrack<{ scope: Scope; category: Category }>(
-    () =>
-      props.initialSelection ?? {
-        scope:
-          props.project && (props.developer || props.projectManager)
-            ? "project"
-            : props.systemManager
-              ? "system"
-              : "personal",
-        category:
-          props.systemManager || props.developer
-            ? "models"
-            : props.projectManager && props.project
-              ? "people"
-              : "security",
-      },
-  );
+  const initialSelection = untrack<{ scope: Scope; category: Category }>(() => {
+    if (props.initialSelection) return props.initialSelection;
+    const canSeeModels = props.systemManager || (Boolean(props.project) && props.developer);
+    if (canSeeModels) {
+      return {
+        scope: props.systemManager ? "system" : "project",
+        category: "models",
+      };
+    }
+    if (props.project && props.projectManager) {
+      return { scope: "project", category: "people" };
+    }
+    return { scope: "personal", category: "security" };
+  });
   const [selection, select] = createSignal<{ scope: Scope; category: Category }>(initialSelection);
   const [visited, setVisited] = createSignal<ReadonlySet<Category>>(
     new Set([initialSelection.category]),
   );
-  const [setupOpen, setSetupOpen] = createSignal(false);
   function setSelection(next: { scope: Scope; category: Category }) {
     setVisited((previous) =>
       previous.has(next.category) ? previous : new Set([...previous, next.category]),
@@ -121,10 +119,12 @@ export function SettingsWorkspace(props: {
     });
   };
   const canManage = () => props.projectManager || props.systemManager;
+  const canSeeModels = () => props.systemManager || (Boolean(props.project) && props.developer);
   const navigationSelection = () =>
     category() === "mcp" && monitoringSetup()
       ? { scope: "project" as const, category: "monitoring" as const }
       : selection();
+
   const groups = () => [
     ...(props.project
       ? [
@@ -133,64 +133,81 @@ export function SettingsWorkspace(props: {
             scope: "project" as const,
             label: `Project · ${props.project.name}`,
             categories: [
-              ...(props.developer ? (["models"] as Category[]) : []),
               ...(props.developer || canManage() ? (["environment"] as Category[]) : []),
               "monitoring",
               "releases",
-              "usage",
-              "limits",
-              ...(canManage() ? ["people" as const] : []),
+              ...(canManage() ? (["people"] as Category[]) : []),
+              ...(props.developer || canManage() ? (["setup"] as Category[]) : []),
             ] as Category[],
           },
         ]
       : []),
     {
-      id: "libraries",
-      scope: "personal" as const,
-      label: "Libraries",
-      categories: ["skills", "mcp"] as Category[],
+      id: "ai-tools",
+      scope: (props.project ? "project" : props.systemManager ? "system" : "personal") as Scope,
+      label: "AI & Tools",
+      categories: [
+        ...(canSeeModels() ? (["models"] as Category[]) : []),
+        "skills",
+        "mcp",
+        ...(props.project || props.systemManager ? (["usage", "limits"] as Category[]) : []),
+      ] as Category[],
     },
     {
-      id: "personal",
+      id: "account",
       scope: "personal" as const,
-      label: "Personal",
-      categories: [
-        ...(props.project && props.developer ? ["models"] : []),
-        "security",
-      ] as Category[],
+      label: "Account",
+      categories: ["security"] as Category[],
     },
     ...(props.systemManager
       ? [
           {
             id: "system",
             scope: "system" as const,
-            label: "Factory administration",
-            categories: [
-              "models",
-              "usage",
-              "limits",
-              "repositories",
-              "people",
-              "security",
-            ] as Category[],
+            label: "Administration",
+            categories: ["people", "security", "repositories"] as Category[],
           },
         ]
       : []),
   ];
+
   const label = (value: Category, scope: Scope = selection().scope) =>
     ({
-      models: scope === "personal" ? "Model overrides" : "Models",
+      environment: "Environments",
+      monitoring: "Inputs & delivery",
+      releases: "Releases",
+      people: scope === "system" ? "Accounts" : "Members",
+      setup: "Setup",
+      models: "Models",
       skills: "Skills",
       mcp: "MCP connections",
-      monitoring: "Inputs",
-      releases: "Releases",
-      people: "People & access",
-      environment: "Environments",
-      usage: "Monitoring",
+      usage: "Insights",
       limits: "Usage & limits",
-      repositories: "Repository mirrors",
       security: scope === "system" ? "Company sign-in" : "Login & security",
+      repositories: "Repository mirrors",
     })[value];
+
+  const isCurrentItem = (groupScope: Scope, value: Category) => {
+    const active = navigationSelection();
+    if (active.category !== value) return false;
+    if (value === "people" || value === "security") return active.scope === groupScope;
+    return true;
+  };
+
+  const scopeCaption = () => {
+    const current = selection();
+    if (current.category === "skills" || current.category === "mcp") return "";
+    if (
+      current.category === "models" ||
+      current.category === "usage" ||
+      current.category === "limits"
+    )
+      return "";
+    if (current.scope === "system") return "Administration";
+    if (current.scope === "personal") return "Personal account";
+    return props.project?.name ?? "";
+  };
+
   const navigationTitle = () => (
     <h2
       class="settings-navigation-title"
@@ -203,6 +220,7 @@ export function SettingsWorkspace(props: {
       />
     </h2>
   );
+
   return (
     <section
       ref={root}
@@ -222,7 +240,7 @@ export function SettingsWorkspace(props: {
             <For each={groups()} keyed={(group) => group.id}>
               {(group) => (
                 <section
-                  class={group().scope === "system" ? "settings-admin-group" : undefined}
+                  class={group().id === "system" ? "settings-admin-group" : undefined}
                   data-settings-scope={group().id}
                 >
                   <h3>{group().label}</h3>
@@ -230,12 +248,7 @@ export function SettingsWorkspace(props: {
                     {(value) => (
                       <button
                         type="button"
-                        aria-current={
-                          navigationSelection().scope === group().scope &&
-                          navigationSelection().category === value
-                            ? "page"
-                            : undefined
-                        }
+                        aria-current={isCurrentItem(group().scope, value) ? "page" : undefined}
                         onClick={() => {
                           if (value === "mcp") setMonitoringSetup(undefined);
                           setSelection({ scope: group().scope, category: value });
@@ -263,25 +276,11 @@ export function SettingsWorkspace(props: {
             >
               <h2 class="settings-wide-title">{label(category())}</h2>
               {navigationTitle()}
-              <Show when={category() !== "skills" && category() !== "mcp"}>
-                <small>
-                  {selection().scope === "system"
-                    ? "Factory"
-                    : selection().scope === "personal"
-                      ? "Personal choices"
-                      : props.project?.name}
-                </small>
-              </Show>
+              <Show when={scopeCaption()}>{(caption) => <small>{caption()}</small>}</Show>
             </header>
           </Show>
           <Loading on={category()} fallback={<p role="status">Opening settings…</p>}>
-            <Show
-              when={
-                visited().has("repositories") &&
-                props.systemManager &&
-                selection().scope === "system"
-              }
-            >
+            <Show when={visited().has("repositories") && props.systemManager}>
               <div hidden={category() !== "repositories"}>
                 <RepositoryMirrorSettings
                   active={props.active !== false && category() === "repositories"}
@@ -289,14 +288,14 @@ export function SettingsWorkspace(props: {
                 />
               </div>
             </Show>
-            <Show when={visited().has("models")}>
+            <Show when={visited().has("models") && canSeeModels()}>
               <div class="settings-configuration-host" hidden={category() !== "models"}>
                 <ModelSettings
                   active={props.active !== false && category() === "models"}
                   project={props.project}
                   systemManager={props.systemManager}
                   projectManager={canManage()}
-                  scope={selection().scope}
+                  developer={props.developer}
                   onModelsChanged={props.onModelsChanged}
                 />
               </div>
@@ -371,19 +370,18 @@ export function SettingsWorkspace(props: {
                 />
               </div>
             </Show>
-            <Show when={category() === "usage"}>
+            <Show when={category() === "usage" && (props.project || props.systemManager)}>
               <div hidden={category() !== "usage"}>
                 <LearningSettings
-                  projectID={selection().scope === "project" ? props.project?.id : undefined}
+                  project={props.project}
+                  systemManager={props.systemManager}
                   onOpenTicket={props.onOpenTicket}
                 />
               </div>
             </Show>
-            <Show when={category() === "limits"}>
+            <Show when={category() === "limits" && (props.project || props.systemManager)}>
               <div hidden={category() !== "limits"}>
-                <UsageSettings
-                  projectID={selection().scope === "project" ? props.project?.id : undefined}
-                />
+                <UsageSettings project={props.project} systemManager={props.systemManager} />
               </div>
             </Show>
             <Show
@@ -394,21 +392,19 @@ export function SettingsWorkspace(props: {
               {(project) => (
                 <div hidden={category() !== "environment"}>
                   <EnvironmentSettings projectID={project().id} navigation={navigationTitle()} />
-                  <details
-                    class="settings-setup-recovery"
-                    onToggle={(event) => setSetupOpen(event.currentTarget.open)}
-                  >
-                    <summary>Setup & recovery</summary>
-                    <Show
-                      when={setupOpen() && category() === "environment" && props.active !== false}
-                    >
-                      <ProjectSetupSettings
-                        projectID={project().id}
-                        userID={props.userID}
-                        canManage={canManage()}
-                      />
-                    </Show>
-                  </details>
+                </div>
+              )}
+            </Show>
+            <Show
+              when={visited().has("setup") && (props.developer || canManage()) && props.project}
+            >
+              {(project) => (
+                <div hidden={category() !== "setup"}>
+                  <ProjectSetupSettings
+                    projectID={project().id}
+                    userID={props.userID}
+                    canManage={canManage()}
+                  />
                 </div>
               )}
             </Show>

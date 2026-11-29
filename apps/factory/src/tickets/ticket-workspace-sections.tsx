@@ -134,6 +134,7 @@ export function TicketReviewSection(props: {
 
 function SpecificationBlockList(props: {
   heading: string;
+  headingLevel?: 2 | 3 | undefined;
   listClass: string;
   itemClass: string;
   markerClass?: string | undefined;
@@ -148,6 +149,7 @@ function SpecificationBlockList(props: {
   richTextHandlers: (options: RichTextHandlerOptions) => RichTextHandlers;
   onRegister: (index: number) => (element: HTMLElement) => void;
   onAdd: () => number;
+  onInteract?: (() => void) | undefined;
 }) {
   const populatedCount = () => props.items.filter((item) => item.value().trim().length > 0).length;
   const elements = new Map<number, HTMLElement>();
@@ -177,7 +179,9 @@ function SpecificationBlockList(props: {
   return (
     <div class="specification-block">
       <div class="specification-block-heading">
-        <h3>{props.heading}</h3>
+        <Show when={props.headingLevel === 2} fallback={<h3>{props.heading}</h3>}>
+          <h2>{props.heading}</h2>
+        </Show>
         <Show when={populatedCount() > 0}>
           <span class="specification-block-count" aria-hidden="true">
             {populatedCount()}
@@ -200,6 +204,7 @@ function SpecificationBlockList(props: {
                 placeholder={props.placeholder}
                 class="specification-rich-text markdown-body"
                 onElement={registerElement(index())}
+                onFocus={() => props.onInteract?.()}
                 {...props.richTextHandlers({
                   slash: true,
                   update: item.setValue,
@@ -224,28 +229,53 @@ export function TicketSpecificationSection(props: {
   draft: TicketDraftController;
   canEditSpecification: boolean;
   specificationVisible: boolean;
+  showChapterHeading: boolean;
+  acceptanceVisible: boolean;
+  nonGoalsVisible: boolean;
+  canClarify: boolean;
+  clarifyDisabled: boolean;
+  onRevealAcceptance: () => void;
+  onRevealNonGoal: () => void;
+  onInteractAcceptance: () => void;
+  onInteractNonGoal: () => void;
+  onClarify: () => void;
   richTextHandlers: (options: RichTextHandlerOptions) => RichTextHandlers;
   onRegisterAcceptance: (index: number) => (element: HTMLElement) => void;
   onRegisterNonGoal: (index: number) => (element: HTMLElement) => void;
 }) {
+  const summaryText = () =>
+    props.draft.separateSummary() ? props.draft.summary() : props.draft.description();
+  const hasStructuredBlocks = () => props.acceptanceVisible || props.nonGoalsVisible;
+  const showCanvasSuggestions = () =>
+    props.canEditSpecification &&
+    !summaryText().trim() &&
+    !hasStructuredBlocks() &&
+    !props.workspace.change &&
+    !props.workspace.delivery &&
+    !props.draft.proposal() &&
+    !props.workspace.current.technicalDesigns?.length;
+  const isOpenCanvas = () => !props.showChapterHeading && !hasStructuredBlocks();
+
   return (
     <section
       id="ticket-product"
       tabindex="-1"
-      class={`ticket-requirements ticket-chapter${props.workspace.change ? " is-review-context" : ""}`}
+      class={`ticket-requirements ticket-chapter${props.workspace.change ? " is-review-context" : ""}${isOpenCanvas() ? " is-open-canvas" : ""}`}
       aria-label="Ticket requirements"
     >
-      <div class="ticket-chapter-heading">
-        <h2>Product</h2>
-      </div>
+      <Show when={props.showChapterHeading}>
+        <div class="ticket-chapter-heading">
+          <h2>Product</h2>
+        </div>
+      </Show>
       <div class="ticket-requirements-intro">
         <RichTextSurface
           attachmentScopeKey={`ticket:${props.workspace.current.ticket.id}:summary`}
-          value={props.draft.separateSummary() ? props.draft.summary() : props.draft.description()}
+          value={summaryText()}
           label={props.draft.separateSummary() ? "Specification summary" : "Ticket description"}
           field="summary"
           editable={props.canEditSpecification}
-          placeholder="Describe the intended product change. Type / for blocks."
+          placeholder="Write freely, paste screenshots, or type / for blocks…"
           class="ticket-inline-description ticket-specification-summary markdown-body"
           {...props.richTextHandlers({
             slash: true,
@@ -255,6 +285,37 @@ export function TicketSpecificationSection(props: {
             },
           })}
         />
+        <Show when={showCanvasSuggestions()}>
+          <div class="ticket-canvas-suggestions">
+            <button
+              type="button"
+              class="workspace-action ticket-canvas-suggestion"
+              onClick={props.onRevealAcceptance}
+            >
+              <Icon name="plus" />
+              <span>Acceptance criteria</span>
+            </button>
+            <button
+              type="button"
+              class="workspace-action ticket-canvas-suggestion"
+              onClick={props.onRevealNonGoal}
+            >
+              <Icon name="plus" />
+              <span>Out of scope</span>
+            </button>
+            <Show when={props.canClarify}>
+              <button
+                type="button"
+                class="workspace-action ticket-canvas-suggestion"
+                disabled={props.clarifyDisabled}
+                onClick={props.onClarify}
+              >
+                <Icon name="agent" />
+                <span>Clarify with Factory</span>
+              </button>
+            </Show>
+          </div>
+        </Show>
       </div>
 
       <TicketDependencies
@@ -264,36 +325,36 @@ export function TicketSpecificationSection(props: {
         onRemove={props.workspace.dependencies.onRemove}
       />
 
-      <Show when={props.specificationVisible}>
+      <Show when={props.specificationVisible && hasStructuredBlocks()}>
         <section class="spec-section revision-section" aria-label="Specification">
           <div
             class={`specification-document ${props.canEditSpecification ? "editable" : "locked"}`}
           >
-            <SpecificationBlockList
-              heading="Acceptance criteria"
-              listClass="criteria-list"
-              itemClass="acceptance-item"
-              markerClass="requirement-marker"
-              numbered={true}
-              ticketID={props.workspace.current.ticket.id}
-              field="acceptance"
-              labelPrefix="Acceptance criterion"
-              placeholder="Add a verifiable outcome"
-              addLabel="Add criterion"
-              editable={props.canEditSpecification}
-              items={props.draft.acceptance()}
-              richTextHandlers={props.richTextHandlers}
-              onRegister={props.onRegisterAcceptance}
-              onAdd={props.draft.appendAcceptance}
-            />
-            <Show
-              when={
-                props.draft.nonGoals().some((block) => block.value().trim()) ||
-                props.canEditSpecification
-              }
-            >
+            <Show when={props.acceptanceVisible}>
+              <SpecificationBlockList
+                heading="Acceptance criteria"
+                headingLevel={props.showChapterHeading ? 3 : 2}
+                listClass="criteria-list"
+                itemClass="acceptance-item"
+                markerClass="requirement-marker"
+                numbered={true}
+                ticketID={props.workspace.current.ticket.id}
+                field="acceptance"
+                labelPrefix="Acceptance criterion"
+                placeholder="Add a verifiable outcome"
+                addLabel="Add criterion"
+                editable={props.canEditSpecification}
+                items={props.draft.acceptance()}
+                richTextHandlers={props.richTextHandlers}
+                onRegister={props.onRegisterAcceptance}
+                onAdd={props.draft.appendAcceptance}
+                onInteract={props.onInteractAcceptance}
+              />
+            </Show>
+            <Show when={props.nonGoalsVisible}>
               <SpecificationBlockList
                 heading="Out of scope"
+                headingLevel={props.showChapterHeading ? 3 : 2}
                 listClass="plain-list"
                 itemClass="non-goal-item"
                 ticketID={props.workspace.current.ticket.id}
@@ -306,6 +367,7 @@ export function TicketSpecificationSection(props: {
                 richTextHandlers={props.richTextHandlers}
                 onRegister={props.onRegisterNonGoal}
                 onAdd={props.draft.appendNonGoal}
+                onInteract={props.onInteractNonGoal}
               />
             </Show>
           </div>

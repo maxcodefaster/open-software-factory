@@ -1,0 +1,544 @@
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  lazy,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
+import { Icon } from "../icon";
+import { ticketReference } from "../projects/ticket-content";
+import { type ContextMenuItem, ContextMenuPopover, createContextMenu } from "../ui/context-menu";
+import { CopyButton } from "../ui/feedback";
+import { workspacePanelID } from "../workspace-tabbar";
+import { AssistantPanel, type AssistantPanelModel } from "./assistant-panel";
+import { DesktopRuntimePanes } from "./desktop-runtime-panes";
+import { resolveSplitLayout, type SplitPaneSlot } from "./desktop-space-state";
+import type { DocumentWindowModel } from "./document-window-model";
+import { isSettingsTabActive } from "./document-window-model";
+import { DocumentWindowPanels } from "./document-window-panels";
+import { ProjectBoard, type ProjectBoardModel } from "./project-board";
+import { TiledDesktopSplit } from "./tiled-desktop-split";
+import { DOCK_DRAG_MIME, readDockDragPayload } from "./top-dock";
+import { WindowHeader } from "./window-header";
+
+const SettingsWorkspace = lazy(async () => ({
+  default: (await import("../settings-workspace")).SettingsWorkspace,
+}));
+
+export function DesktopStage(props: {
+  projectBoardModel: ProjectBoardModel;
+  documentWindowModel: DocumentWindowModel;
+  assistantPanelModel: AssistantPanelModel;
+}) {
+  const doc = untrack(() => props.documentWindowModel);
+  const assistant = untrack(() => props.assistantPanelModel);
+  const headerMenu = createContextMenu();
+
+  const [dropSide, setDropSide] = createSignal<"left" | "right" | null>(null);
+  let dragDepth = 0;
+
+  function resetDrag() {
+    dragDepth = 0;
+    setDropSide(null);
+  }
+
+  onSettled(() => {
+    window.addEventListener("dragend", resetDrag);
+    window.addEventListener("drop", resetDrag);
+    window.addEventListener("blur", resetDrag);
+    return () => {
+      window.removeEventListener("dragend", resetDrag);
+      window.removeEventListener("drop", resetDrag);
+      window.removeEventListener("blur", resetDrag);
+    };
+  });
+
+  // When a workspace window closes back to Home (e.g., closing a Ticket pill in Top Dock),
+  // clear any stale document/ticket split state while preserving an explicitly docked Chat Side Panel.
+  let wasWorkspaceVisible = untrack(() => doc.workspaceVisible());
+  createEffect(
+    () => doc.workspaceVisible(),
+    (visible) => {
+      if (wasWorkspaceVisible && !visible) {
+        if (doc.secondaryPane() !== "chat") doc.setSecondaryPane(null);
+        doc.setPanesSwapped(false);
+        doc.setTicketChatOpen(false);
+      }
+      wasWorkspaceVisible = visible;
+    },
+  );
+
+  const space = () => doc.desktopSpace();
+  const ticketRef = () => {
+    const id = doc.detail()?.ticket.id ?? doc.activeWorkspaceTab()?.ticketID;
+    return id ? ticketReference(id) : "Ticket";
+  };
+
+  const layout = createMemo(() =>
+    resolveSplitLayout({
+      space: space(),
+      runtimeSplit: doc.runtimeSplit(),
+      ticketArtifactMode: doc.ticketArtifactMode(),
+      ticketChatOpen: doc.ticketChatOpen(),
+      secondaryPane: doc.secondaryPane(),
+      panesSwapped: doc.panesSwapped(),
+      ticketLabel: ticketRef(),
+    }),
+  );
+
+  const slotFor = (pane: SplitPaneSlot): "primary" | "secondary" | undefined => {
+    const current = layout();
+    if (current.primary === pane) return "primary";
+    if (current.secondary === pane) return "secondary";
+    return undefined;
+  };
+
+  const paneVisible = (pane: SplitPaneSlot): boolean => {
+    const slot = slotFor(pane);
+    if (!slot) return false;
+    if (layout().split && doc.narrowViewport()) return doc.narrowSplitPane() === slot;
+    return true;
+  };
+
+  const hasTicketPreview = () =>
+    Boolean(doc.selectedChange() && doc.ticketPreviewTarget(doc.selectedChange()?.id));
+  const hasTicketIDE = () => Boolean(doc.selectedChange() && doc.canDevelopProject());
+  const projectName = () => doc.selectedProject()?.name ?? "Project";
+
+  function expandPane(slot: SplitPaneSlot) {
+    doc.setPanesSwapped(false);
+    if (slot === "board") {
+      doc.openBoard();
+      return;
+    }
+    if (slot === "chat") {
+      if (space() === "ticket") {
+        doc.closeTicketArtifact();
+      } else if (space() === "chat") {
+        doc.setSecondaryPane(null);
+        doc.setRuntimeSplit("none");
+      } else {
+        doc.openOrchestrator(false, { full: true });
+      }
+      return;
+    }
+    if (slot === "ide") {
+      if (space() === "my-ide") {
+        doc.setSecondaryPane(null);
+        doc.setRuntimeSplit("none");
+      } else if (space() === "ticket" && hasTicketIDE()) {
+        void doc.openTicketIDE(false);
+      } else {
+        doc.openIDESpace(false);
+      }
+      return;
+    }
+    if (slot === "preview") {
+      if (space() === "live-app") {
+        doc.setSecondaryPane(null);
+        doc.setRuntimeSplit("none");
+      } else if (space() === "ticket" && hasTicketPreview()) {
+        void doc.openTicketPreview(false);
+      } else {
+        doc.openPreviewSpace(false);
+      }
+      return;
+    }
+    doc.setSecondaryPane(null);
+    doc.setTicketChatOpen(false);
+    doc.setRuntimeSplit("none");
+    if (space() === "ticket") {
+      doc.setTicketArtifactMode("document");
+    }
+  }
+
+  function closePane(slot: SplitPaneSlot) {
+    const current = layout();
+    if (!current.split) {
+      doc.openBoard();
+      return;
+    }
+    const remaining: SplitPaneSlot | null =
+      current.primary === slot
+        ? current.secondary
+        : current.secondary === slot
+          ? current.primary
+          : null;
+    if (remaining) {
+      expandPane(remaining);
+      return;
+    }
+    doc.openBoard();
+  }
+
+  function openHeaderContextMenu(event: MouseEvent, slot: SplitPaneSlot) {
+    const items: ContextMenuItem[] = [];
+    if (layout().split) {
+      if (canSwapSplit()) {
+        items.push({
+          kind: "action",
+          id: "swap",
+          label: "Swap Left ↔ Right",
+          onSelect: doc.swapPanes,
+        });
+      }
+      items.push(
+        {
+          kind: "action",
+          id: "expand",
+          label: "Expand to full width",
+          onSelect: () => expandPane(slot),
+        },
+        { kind: "separator", id: "sep-close" },
+      );
+    }
+    items.push({
+      kind: "action",
+      id: "close",
+      label: "Close window",
+      icon: "close",
+      onSelect: () => closePane(slot),
+    });
+    headerMenu.open(event, "Window actions", items);
+  }
+
+  function isDockDrag(event: DragEvent): boolean {
+    const types = event.dataTransfer?.types;
+    return Boolean(types && Array.from(types).includes(DOCK_DRAG_MIME));
+  }
+
+  function sideFromPointer(event: DragEvent): "left" | "right" {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    return event.clientX < rect.left + rect.width / 2 ? "left" : "right";
+  }
+
+  function handleDragEnter(event: DragEvent) {
+    if (!isDockDrag(event)) return;
+    event.preventDefault();
+    dragDepth += 1;
+    setDropSide(sideFromPointer(event));
+  }
+
+  function handleDragOver(event: DragEvent) {
+    if (!isDockDrag(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    setDropSide(sideFromPointer(event));
+  }
+
+  function handleDragLeave(event: DragEvent) {
+    if (!isDockDrag(event)) return;
+    const container = event.currentTarget as HTMLElement;
+    const related = event.relatedTarget as Node | null;
+    if (!related || !container.contains(related)) {
+      resetDrag();
+      return;
+    }
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) setDropSide(null);
+  }
+
+  function positionExistingPane(slot: SplitPaneSlot, side: "left" | "right"): boolean {
+    const currentSlot = slotFor(slot);
+    if (!currentSlot) return false;
+    if (!layout().split) return true;
+    const shouldSwap =
+      (currentSlot === "primary" && side === "right") ||
+      (currentSlot === "secondary" && side === "left");
+    if (shouldSwap) doc.swapPanes();
+    return true;
+  }
+
+  function handleDrop(event: DragEvent) {
+    if (!isDockDrag(event)) {
+      resetDrag();
+      return;
+    }
+    event.preventDefault();
+    const side = sideFromPointer(event);
+    resetDrag();
+    const payload = readDockDragPayload(event);
+    if (!payload) return;
+
+    if (payload.kind === "pane") {
+      positionExistingPane(payload.slot, side);
+      return;
+    }
+
+    if (payload.kind === "orchestrator") {
+      doc.openOrchestrator(true);
+      return;
+    } else if (payload.kind === "ide") {
+      if (positionExistingPane("ide", side)) return;
+      doc.openIDESpace(true);
+      doc.setPanesSwapped(side === "left");
+    } else if (payload.kind === "preview") {
+      if (positionExistingPane("preview", side)) return;
+      doc.openPreviewSpace(true);
+      doc.setPanesSwapped(side === "left");
+    } else if (payload.kind === "wiki") {
+      if (space() === "wiki" && positionExistingPane("document", side)) return;
+      doc.openWikiSpace(true);
+      doc.setPanesSwapped(side === "right");
+    } else if (payload.kind === "ticket") {
+      if (
+        space() === "ticket" &&
+        doc.activeWorkspaceTab()?.ticketID === payload.ticketID &&
+        positionExistingPane("document", side)
+      ) {
+        return;
+      }
+      doc.openTicketBeside(payload.ticketID);
+      doc.setPanesSwapped(side === "right");
+    }
+  }
+
+  const documentTitle = () => {
+    switch (space()) {
+      case "ticket":
+        return ticketRef();
+      case "wiki":
+        return `Wiki · ${projectName()}`;
+      case "settings":
+        return "Settings";
+      case "trash":
+        return "Trash";
+      case "ticket-draft":
+        return "New ticket";
+      case "epic-proposal":
+        return "Epic proposal";
+      default:
+        return "Workspace";
+    }
+  };
+
+  const documentIcon = () => {
+    switch (space()) {
+      case "ticket":
+        return "ticket" as const;
+      case "wiki":
+        return "knowledge" as const;
+      case "settings":
+        return "settings" as const;
+      case "trash":
+        return "trash" as const;
+      default:
+        return "ticket" as const;
+    }
+  };
+
+  const isBoardTransparent = () =>
+    (layout().primary === "board" && (!layout().split || layout().secondary === "chat")) ||
+    (layout().primary === "chat" && layout().secondary === "board");
+  const canSwapSplit = () =>
+    layout().split && layout().primary !== "chat" && layout().secondary !== "chat";
+
+  return (
+    /* biome-ignore lint/a11y/noStaticElementInteractions: Desktop stage acts as a drop target for drag-to-split tiles; keyboard users split via actions and shortcuts. */
+    <div
+      class="desktop-stage"
+      data-space={space()}
+      data-split={layout().split ? "true" : "false"}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDragEnd={resetDrag}
+      onDrop={handleDrop}
+    >
+      {/* Frosted Drag-to-Split / Drag-to-Swap Drop-Zone Overlay */}
+      <Show when={dropSide()}>
+        {(side) => (
+          <div class="stage-drop-overlay" aria-hidden="true">
+            <div class="stage-drop-zone" data-active={side() === "left" ? "true" : "false"}>
+              <span class="stage-drop-pill">Drop Left</span>
+            </div>
+            <div class="stage-drop-zone" data-active={side() === "right" ? "true" : "false"}>
+              <span class="stage-drop-pill">Drop Right</span>
+            </div>
+          </div>
+        )}
+      </Show>
+
+      {/* Free 1-or-2-Pane Tiled Stage (Board is a first-class tile too!) */}
+      <TiledDesktopSplit
+        split={layout().split}
+        narrow={doc.narrowViewport()}
+        defaultRatio={layout().defaultRatio}
+        primaryLabel={layout().primaryLabel}
+        secondaryLabel={layout().secondaryLabel}
+        activeNarrowPane={doc.narrowSplitPane()}
+        onNarrowPaneChange={doc.setNarrowSplitPane}
+        ratioKey={`${space()}:${layout().primary ?? ""}:${layout().secondary ?? ""}`}
+      >
+        {/* Home / Board Pane (transparent over crisp painting when solo or beside Chat Side Panel) */}
+        <div
+          class={
+            isBoardTransparent()
+              ? "tiled-split-pane stage-pane-board is-solo-board"
+              : "tiled-split-pane workspace-window stage-pane-board is-tiled-board"
+          }
+          data-slot={slotFor("board")}
+          hidden={!paneVisible("board")}
+          inert={!paneVisible("board")}
+        >
+          <Show when={!isBoardTransparent() && paneVisible("board")}>
+            <WindowHeader
+              slot="board"
+              icon="home"
+              title={`Home · ${projectName()}`}
+              split={layout().split}
+              onSwap={doc.swapPanes}
+              onClose={() => closePane("board")}
+              closeLabel="Close Home pane"
+              onContextMenu={(event) => openHeaderContextMenu(event, "board")}
+            />
+          </Show>
+          <ProjectBoard model={props.projectBoardModel} visible={paneVisible("board")} />
+        </div>
+
+        {/* Document / Ticket / Wiki / Settings / Trash Pane */}
+        <section
+          ref={doc.workspaceElement}
+          class={`tiled-split-pane workspace-window workspace-window-${doc.workspaceView() ?? "minimized"}`}
+          data-slot={slotFor("document")}
+          aria-label={`${doc.workspaceView() ?? "workspace"} workspace`}
+          hidden={!paneVisible("document")}
+          inert={!paneVisible("document")}
+        >
+          <WindowHeader
+            slot="document"
+            icon={documentIcon()}
+            title={documentTitle()}
+            subtitle={undefined}
+            actions={
+              <>
+                <Show when={space() === "ticket"}>
+                  <button
+                    type="button"
+                    class="bare-icon window-utility-button"
+                    data-active={doc.ticketChatOpen() ? "true" : "false"}
+                    aria-label={doc.ticketChatOpen() ? "Close Ticket chat" : "Open Ticket chat"}
+                    aria-pressed={doc.ticketChatOpen() ? "true" : "false"}
+                    title={
+                      doc.ticketChatOpen() ? "Hide Ticket chat" : "Open Ticket chat beside Spec"
+                    }
+                    onClick={() => {
+                      doc.setSecondaryPane(null);
+                      const next = !doc.ticketChatOpen();
+                      doc.setTicketChatOpen(next);
+                      if (doc.narrowViewport()) {
+                        doc.setNarrowSplitPane(next ? "secondary" : "primary");
+                      }
+                    }}
+                  >
+                    <Icon name={doc.ticketChatOpen() ? "agent-panel" : "agent"} />
+                  </button>
+                </Show>
+                <Show when={space() !== "ticket" ? doc.shareableURL() : undefined}>
+                  {(url) => (
+                    <CopyButton
+                      value={url()}
+                      label="Copy link"
+                      class="workspace-action"
+                      iconOnly
+                      errorMessage="Could not copy link. Copy the URL from your browser's address bar."
+                    />
+                  )}
+                </Show>
+              </>
+            }
+            split={layout().split && !doc.narrowViewport()}
+            draggable={canSwapSplit()}
+            onSwap={canSwapSplit() ? doc.swapPanes : undefined}
+            onClose={() => closePane("document")}
+            closeLabel={space() === "ticket" ? "Close Ticket" : "Close window"}
+            onContextMenu={(event) => openHeaderContextMenu(event, "document")}
+          />
+
+          <div class="workspace-view-body" id={workspacePanelID} tabindex="-1">
+            <DocumentWindowPanels model={doc} />
+            <For
+              each={doc.workspaceTabs().filter((tab) => tab.view === "settings")}
+              keyed={(tab) => tab.id}
+            >
+              {(tab) => (
+                <div class="settings-tab-panel" hidden={!isSettingsTabActive(doc, tab().id)}>
+                  <SettingsWorkspace
+                    active={isSettingsTabActive(doc, tab().id) && paneVisible("document")}
+                    userID={doc.bootstrap.session.user.id}
+                    initialSelection={tab().settingsSelection}
+                    project={tab().settingsProject}
+                    systemManager={doc.bootstrap.session.systemManager}
+                    projectManager={doc.canManageSettingsProject(tab().settingsProject?.id)}
+                    onModelsChanged={doc.refreshModelAvailability}
+                    onOpenTicket={(ticketID, projectID) => {
+                      if (doc.selectedProjectID() !== projectID) doc.selectProject(projectID);
+                      doc.selectTicket(ticketID);
+                    }}
+                    developer={
+                      doc.bootstrap.session.systemManager ||
+                      doc.memberships
+                        .data()
+                        ?.some(
+                          (member) =>
+                            member.projectId === tab().settingsProject?.id &&
+                            member.role === "developer",
+                        ) === true
+                    }
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+        </section>
+
+        {/* Unified IDE & Preview Panes (background-mounted for zero reload) */}
+        <DesktopRuntimePanes
+          model={doc}
+          slotFor={slotFor}
+          paneVisible={paneVisible}
+          isSplit={() => canSwapSplit()}
+          ticketRef={ticketRef}
+          projectName={projectName}
+          hasTicketPreview={hasTicketPreview}
+          hasTicketIDE={hasTicketIDE}
+          onClosePane={closePane}
+          onHeaderContextMenu={openHeaderContextMenu}
+        />
+
+        {/* Chat Pane: ONE continuous personal Orchestrator OR active Ticket Worker thread */}
+        <section
+          class={`tiled-split-pane stage-pane-chat${!layout().split ? " is-full-chat" : " is-ticket-chat"}`}
+          data-slot={slotFor("chat")}
+          hidden={!paneVisible("chat")}
+          inert={!paneVisible("chat")}
+        >
+          <Show when={paneVisible("chat") || space() === "chat" || space() === "ticket"}>
+            <AssistantPanel
+              model={assistant}
+              surface={space() === "ticket" ? "ticket" : "full"}
+              split={layout().split && !doc.narrowViewport()}
+              onToggleExpand={() => {
+                if (layout().split) {
+                  expandPane("chat");
+                } else if (space() === "ticket") {
+                  doc.setTicketArtifactMode("document");
+                  doc.setTicketChatOpen(true);
+                } else {
+                  doc.openOrchestrator(true);
+                }
+              }}
+              onCloseWindow={() => closePane("chat")}
+              onHeaderContextMenu={(event) => openHeaderContextMenu(event, "chat")}
+            />
+          </Show>
+        </section>
+      </TiledDesktopSplit>
+
+      <ContextMenuPopover state={headerMenu.state} onClose={headerMenu.close} />
+    </div>
+  );
+}

@@ -346,6 +346,7 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
 
   return {
     sendConversationMessage,
+    sendProjectMessage,
     beginRequirementsInterview,
     answerInterview,
   };

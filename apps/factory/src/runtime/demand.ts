@@ -11,13 +11,17 @@ export function createRuntimeDemand(
     get(attemptID: string): Promise<{ state: string; failure: string | null } | null>;
     resumeForApp(attemptID: string, userID: string): Promise<unknown>;
   },
-  hub: { use(attemptID: string): boolean },
-  sleep: (ms: number) => Promise<unknown> = Bun.sleep,
+  hub: {
+    use(attemptID: string): boolean;
+    waitForUpdate?(attemptID: string, timeoutMS: number): Promise<void>;
+  },
+  sleep?: (ms: number) => Promise<unknown>,
   now = () => performance.now(),
 ) {
   return async (attemptID: string, userID: string) => {
     const deadline = now() + nativeLifecycleWindowMS;
     let requested = false;
+    let delayMS = 200;
     while (now() < deadline) {
       const current = await runtime.get(attemptID);
       if (!current || current.failure) return false;
@@ -29,8 +33,11 @@ export function createRuntimeDemand(
       }
       if (!["create-intended", "starting", "pausing", "resuming"].includes(current.state))
         return false;
-      // Resume is requested on the first read above; this only waits for the Connector.
-      await sleep(100);
+      // Resume is requested on the first read above; wait for the Connector event or bounded backoff.
+      if (sleep) await sleep(delayMS);
+      else if (hub.waitForUpdate) await hub.waitForUpdate(attemptID, delayMS);
+      else await Bun.sleep(delayMS);
+      delayMS = Math.min(delayMS * 2, 1_500);
     }
     return false;
   };

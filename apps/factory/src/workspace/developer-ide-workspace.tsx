@@ -216,6 +216,67 @@ export function DeveloperIDEWorkspace(props: {
     if (!ready() && frame && currentAttachment) frame.src = currentAttachment.url;
   };
 
+  // Automatically recover transient or terminal editor failures with bounded backoff.
+  let editorBackoffMS = 1_000;
+  createEffect(
+    () =>
+      [
+        ready(),
+        editorError(),
+        editorState(),
+        props.projectID,
+        props.allowed,
+        editorRecovering(),
+      ] as const,
+    ([isReady, err, state, projectID, allowed, recovering]) => {
+      if (isReady) {
+        editorBackoffMS = 1_000;
+        return;
+      }
+      if (!allowed || !projectID || recovering) return;
+      const terminal = ide.TERMINAL_STATES.has(state ?? "");
+      if (!err && !terminal) return;
+      const delay = editorBackoffMS;
+      editorBackoffMS = Math.min(editorBackoffMS * 2, 15_000);
+      const timer = setTimeout(() => {
+        if (terminal) void restartEditor();
+        else {
+          reloadFrame();
+          setEditorRetry((value) => value + 1);
+        }
+      }, delay);
+      onCleanup(() => clearTimeout(timer));
+    },
+  );
+
+  // Automatically recover transient file access / compute selection failures with bounded backoff.
+  let sourceBackoffMS = 1_000;
+  createEffect(
+    () =>
+      [
+        availableSource(),
+        fileError(),
+        props.workspaceID,
+        props.allowed,
+        sourceRecovering(),
+        startingSelection(),
+      ] as const,
+    ([available, err, workspaceID, allowed, recovering, starting]) => {
+      if (workspaceID && available === workspaceID) {
+        sourceBackoffMS = 1_000;
+        return;
+      }
+      if (!allowed || !err || recovering || starting) return;
+      const delay = sourceBackoffMS;
+      sourceBackoffMS = Math.min(sourceBackoffMS * 2, 15_000);
+      const timer = setTimeout(() => {
+        if (!workspaceID && props.onStartSelection) void startSelection();
+        else void retrySource();
+      }, delay);
+      onCleanup(() => clearTimeout(timer));
+    },
+  );
+
   return (
     <div
       class="runtime-workspace-tab"
@@ -249,10 +310,7 @@ export function DeveloperIDEWorkspace(props: {
                 onLoad={(event) => {
                   if (event.currentTarget.contentDocument?.contentType === "application/json")
                     setEditorPhase((prev) =>
-                      ide.markEditorRestartFailed(
-                        prev,
-                        "Editor access was rejected. Retry opening it.",
-                      ),
+                      ide.markEditorRestartFailed(prev, "Refreshing editor access automatically…"),
                     );
                 }}
                 onError={() =>
@@ -291,62 +349,24 @@ export function DeveloperIDEWorkspace(props: {
           </div>
         </Show>
         <Show when={showEditorActions() || fileError() || sourcePhase().checkMessage}>
-          <div class="editor-recovery">
+          <div class="editor-recovery" role="status">
             <Show when={fileError()}>
-              <p role="status">{fileError()}</p>
+              <p>{fileError()}</p>
             </Show>
             <Show when={sourcePhase().checkMessage}>
               <p role="status" aria-label="File access check">
                 {sourcePhase().checkMessage}
               </p>
             </Show>
-            <div class="editor-recovery-actions">
-              <Show when={fileError() && !props.workspaceID && props.onStartSelection}>
-                <button
-                  class="quiet-button"
-                  type="button"
-                  disabled={startingSelection() || sourceRecovering() || editorRecovering()}
-                  onClick={() => void startSelection()}
-                >
-                  {startingSelection() ? "Starting compute…" : "Start compute"}
-                </button>
-              </Show>
-              <Show when={fileError()}>
-                <button
-                  class="quiet-button"
-                  type="button"
-                  disabled={startingSelection() || sourceRecovering() || editorRecovering()}
-                  title="Checks the current file owner without stopping Source or starting compute."
-                  onClick={() => void retrySource()}
-                >
-                  {sourceRecovering() ? "Checking file access…" : "Retry file access"}
-                </button>
-              </Show>
-              <Show when={showEditorActions()}>
-                <button
-                  class="quiet-button"
-                  type="button"
-                  disabled={sourceRecovering() || editorRecovering()}
-                  onClick={() => {
-                    reloadFrame();
-                    setEditorRetry((value) => value + 1);
-                  }}
-                >
-                  Retry editor connection
-                </button>
-                <Show when={ide.TERMINAL_STATES.has(editorState() ?? "")}>
-                  <button
-                    class="quiet-button"
-                    type="button"
-                    disabled={sourceRecovering() || editorRecovering()}
-                    title="Stops your editor before starting another epoch. Running Apps and Builds are not restarted."
-                    onClick={() => void restartEditor()}
-                  >
-                    {editorRecovering() ? "Restarting editor…" : "Restart editor"}
-                  </button>
-                </Show>
-              </Show>
-            </div>
+            <Show when={startingSelection() || sourceRecovering() || editorRecovering()}>
+              <p>
+                {startingSelection()
+                  ? "Starting workspace compute…"
+                  : editorRecovering()
+                    ? "Reconnecting editor…"
+                    : "Reconnecting workspace files…"}
+              </p>
+            </Show>
           </div>
         </Show>
       </div>

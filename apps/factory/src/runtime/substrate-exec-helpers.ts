@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { createDatabase } from "#db/client";
 import { runtimeConnectorTokens, runtimeIdentity } from "#runtime-domain/identity";
 import {
-  createSubstrateControl,
+  createPersistentSubstrateControl,
   type NativeActor,
   nativeActor,
   nativeRuntime,
@@ -169,7 +169,7 @@ export function createSubstrateExecContext(
     .parse(input);
   if (config.deployment === "owned-test" && !/^owned_[a-f0-9]{32}$/.test(config.database))
     throw new Error("Owned native proof requires its explicitly owned database");
-  const call = rpc ?? createSubstrateControl(config.connection);
+  const call = rpc ?? createPersistentSubstrateControl(config.connection);
   const workspaceID = "workspaceID" in config ? config.workspaceID : undefined;
   const verificationID = "verificationID" in config ? config.verificationID : undefined;
   const isolated = "isolatedID" in config ? config : undefined;

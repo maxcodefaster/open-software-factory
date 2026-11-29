@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/open-software-factory/open-software-factory/services/runtime-connector/workspacefiles"
@@ -494,18 +495,41 @@ func restoreSubstrateSource(ctx context.Context, b bootstrap, actorUID string, c
 		}
 		defer file.Close()
 		hash := sha256.New()
-		for i, expected := range bundle.Chunks {
-			chunk, err := request(url.Values{"chunk": {fmt.Sprint(i)}, "checkpoint": {saved.ID}}.Encode(), reply.WriterEpoch)
-			if err != nil {
-				return err
+		const batchSize = 8
+		for start := 0; start < len(bundle.Chunks); start += batchSize {
+			end := min(start+batchSize, len(bundle.Chunks))
+			count := end - start
+			chunks := make([][]byte, count)
+			errs := make([]error, count)
+			if count == 1 {
+				chunk, err := request(url.Values{"chunk": {fmt.Sprint(start)}, "checkpoint": {saved.ID}}.Encode(), reply.WriterEpoch)
+				chunks[0], errs[0] = chunk, err
+			} else {
+				var wg sync.WaitGroup
+				for offset := range count {
+					idx := start + offset
+					wg.Add(1)
+					go func(pos, chunkIndex int) {
+						defer wg.Done()
+						chunks[pos], errs[pos] = request(url.Values{"chunk": {fmt.Sprint(chunkIndex)}, "checkpoint": {saved.ID}}.Encode(), reply.WriterEpoch)
+					}(offset, idx)
+				}
+				wg.Wait()
 			}
-			digest := sha256.Sum256(chunk)
-			if hex.EncodeToString(digest[:]) != expected || int64(len(chunk)) != min(int64(workspacefiles.SourceChunkBytes), bundle.Bytes-int64(i)*workspacefiles.SourceChunkBytes) {
-				return errors.New("Source restore chunk is incomplete or corrupt")
-			}
-			hash.Write(chunk)
-			if _, err := file.Write(chunk); err != nil {
-				return err
+			for offset := range count {
+				idx := start + offset
+				if errs[offset] != nil {
+					return errs[offset]
+				}
+				chunk := chunks[offset]
+				digest := sha256.Sum256(chunk)
+				if hex.EncodeToString(digest[:]) != bundle.Chunks[idx] || int64(len(chunk)) != min(int64(workspacefiles.SourceChunkBytes), bundle.Bytes-int64(idx)*workspacefiles.SourceChunkBytes) {
+					return errors.New("Source restore chunk is incomplete or corrupt")
+				}
+				hash.Write(chunk)
+				if _, err := file.Write(chunk); err != nil {
+					return err
+				}
 			}
 		}
 		if hex.EncodeToString(hash.Sum(nil)) != bundle.SHA256 {

@@ -1,9 +1,10 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { type ExecutionPolicy, executionPolicy } from "#conversation-domain/execution-policy";
 import type { currentComputeView, UsageSettingsView } from "#conversation-domain/usage-view";
 import { plainErrorMessage } from "../command-error";
 import { serverCall } from "../server-functions/result";
 import { getCurrentCompute, getUsage, saveUsage } from "../server-functions/usage";
+import { SettingsDialog } from "../ui/settings-dialog";
 import "./settings.css";
 import { ContractPrices } from "./contract-prices";
 
@@ -21,7 +22,25 @@ const usd = (nano: string) =>
   }).format(Number(nano) / 1_000_000_000);
 const tokens = (count: string) => new Intl.NumberFormat("en-US").format(Number(count));
 
-export function UsageSettings(props: { projectID?: string | undefined }) {
+export function UsageSettings(props: {
+  projectID?: string | undefined;
+  project?: { id: string; name: string } | undefined;
+  systemManager?: boolean | undefined;
+}) {
+  const effectiveProjectID = () => props.project?.id ?? props.projectID;
+  const canSwitchScope = () => Boolean(effectiveProjectID() && props.systemManager);
+  const [selectedScope, setSelectedScope] = createSignal<"project" | "system">(
+    untrack(() => (effectiveProjectID() ? "project" : "system")),
+  );
+  createEffect(
+    () => [effectiveProjectID(), props.systemManager] as const,
+    ([projectID, systemManager]) => {
+      if (!projectID && systemManager) setSelectedScope("system");
+      else if (projectID && !systemManager) setSelectedScope("project");
+    },
+  );
+  const activeProjectID = () => (selectedScope() === "project" ? effectiveProjectID() : undefined);
+
   const [view, setView] = createSignal<UsageSettingsView>();
   const [compute, setCompute] = createSignal<ReturnType<typeof currentComputeView.parse>>();
   const [policy, setPolicy] = createSignal<ExecutionPolicy>(executionPolicy.parse({}));
@@ -30,11 +49,14 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
   const [attempt, setAttempt] = createSignal(0);
+  const [limitsOpen, setLimitsOpen] = createSignal(false);
+  const [pricesOpen, setPricesOpen] = createSignal(false);
   let epoch = 0;
+  const [hasRetry, setHasRetry] = createSignal(false);
   let retry:
     | { commandID: string; version: number; policy: ExecutionPolicy; timezone?: string }
     | undefined;
-  const scope = () => props.projectID ?? null;
+  const scope = () => activeProjectID() ?? null;
   const usageRead = createMemo(() => {
     const target = scope();
     attempt();
@@ -50,7 +72,7 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
   function publish(value: UsageSettingsView) {
     setView(value);
     setPolicy(
-      props.projectID
+      activeProjectID()
         ? (value.project ?? executionPolicy.parse({ finishPercent: value.factory.finishPercent }))
         : value.factory,
     );
@@ -63,7 +85,10 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
     setCompute(undefined);
     setError("");
     setNotice("");
+    setLimitsOpen(false);
+    setPricesOpen(false);
     retry = undefined;
+    setHasRetry(false);
     setBusy(false);
     let refreshing = false;
     const refresh = async () => {
@@ -98,12 +123,15 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
     const current = view();
     if (!current?.canEdit || busy()) return;
     const generation = epoch;
-    retry ??= {
-      commandID: crypto.randomUUID(),
-      version: current.version,
-      policy: policy(),
-      ...(!props.projectID ? { timezone: timezone() } : {}),
-    };
+    if (!retry) {
+      retry = {
+        commandID: crypto.randomUUID(),
+        version: current.version,
+        policy: policy(),
+        ...(!activeProjectID() ? { timezone: timezone() } : {}),
+      };
+      setHasRetry(true);
+    }
     setBusy(true);
     setError("");
     setNotice("");
@@ -112,7 +140,9 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
       const value = await serverCall(getUsage({ data: [scope()] }));
       if (generation !== epoch) return;
       retry = undefined;
+      setHasRetry(false);
       publish(value);
+      setLimitsOpen(false);
       setNotice("Saved. Existing work is retained.");
     } catch (cause) {
       if (generation === epoch)
@@ -125,9 +155,66 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
       if (generation === epoch) setBusy(false);
     }
   }
-  const coding = () => view()?.scopes.find((scope) => scope.scope === (props.projectID ?? null));
+  const coding = () => view()?.scopes.find((s) => s.scope === (activeProjectID() ?? null));
+
+  const limitsSummary = (value: UsageSettingsView) => {
+    const parts: string[] = [];
+    if (value.effective.codingUSD !== null)
+      parts.push(`Coding allowance ${usd(String(Math.round(value.effective.codingUSD * 1e9)))}`);
+    if (value.effective.sandboxes !== null) parts.push(`${value.effective.sandboxes} Sandboxes`);
+    if (value.effective.cpuMilli !== null) parts.push(`${value.effective.cpuMilli} mCPU`);
+    if (value.effective.memoryMiB !== null) parts.push(`${value.effective.memoryMiB} MiB`);
+    parts.push(`${value.effective.finishPercent}% finish reserve`);
+    return parts.join(" · ");
+  };
+
   return (
     <section class="usage-settings" aria-label="Usage & limits">
+      <div class="settings-scope-bar">
+        <p>
+          {(() => {
+            const current = view();
+            return current
+              ? `This calendar month · ${current.timezone}. Estimates use observed consumption and saved rates.`
+              : "Observed consumption, compute allocation, and optional allowances.";
+          })()}
+        </p>
+        <div class="settings-section-actions">
+          <Show when={canSwitchScope()}>
+            <label class="settings-scope-picker">
+              Scope
+              <select
+                aria-label="Usage scope"
+                value={selectedScope()}
+                onChange={(event) =>
+                  setSelectedScope(event.currentTarget.value as "project" | "system")
+                }
+              >
+                <option value="project">Project · {props.project?.name ?? "Active project"}</option>
+                <option value="system">Factory</option>
+              </select>
+            </label>
+          </Show>
+          <Show when={view()?.canEdit}>
+            <button
+              type="button"
+              class="quiet-button"
+              onClick={() => {
+                setError("");
+                setLimitsOpen(true);
+              }}
+            >
+              Edit limits
+            </button>
+          </Show>
+          <Show when={!activeProjectID() && view()?.canEdit}>
+            <button type="button" class="quiet-button" onClick={() => setPricesOpen(true)}>
+              Contract prices
+            </button>
+          </Show>
+        </div>
+      </div>
+
       <Show when={error() && !view()}>
         <div class="usage-load-error">
           <p role="alert">{error()}</p>
@@ -143,9 +230,15 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
           </button>
         </div>
       </Show>
-      <Show when={error() && view()}>
+      <Show when={error() && view() && !limitsOpen()}>
         <p role="alert">{error()}</p>
       </Show>
+      <Show when={notice()}>
+        <p role="status" class="usage-note">
+          {notice()}
+        </p>
+      </Show>
+
       <Show
         when={view()}
         fallback={
@@ -156,10 +249,6 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
       >
         {(value) => (
           <>
-            <p class="usage-note">
-              This calendar month · {value().timezone}. Estimates use observed consumption and the
-              rate saved for each operation.
-            </p>
             <div class="usage-totals">
               <section>
                 <span>Coding</span>
@@ -194,23 +283,32 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
                   : "The Coding start allowance is used. Existing work has its finish reserve."}
               </p>
             </Show>
-            <Show when={value().effective.codingUSD !== null}>
-              <p class="usage-note">
-                New Coding starts stop at{" "}
-                {usd(String(Math.round((value().effective.codingUSD ?? 0) * 1e9)))}. Already
-                commissioned work shares a {value().effective.finishPercent}% finish reserve.
-                In-flight calls finish and may exceed the estimate. Resets{" "}
-                {coding()?.reset
-                  ? new Date(coding()?.reset ?? "").toLocaleDateString()
-                  : "at the next calendar month"}
-                .
-              </p>
-            </Show>
+            <section class="settings-section" aria-label="Active limits">
+              <div class="settings-rows">
+                <div class="settings-row">
+                  <div class="settings-row-copy">
+                    <strong>Active limits</strong>
+                    <small>{limitsSummary(value())}</small>
+                    <Show when={value().effective.codingUSD !== null}>
+                      <small>
+                        Resets{" "}
+                        {coding()?.reset
+                          ? new Date(coding()?.reset ?? "").toLocaleDateString()
+                          : "at the next calendar month"}
+                        .
+                      </small>
+                    </Show>
+                  </div>
+                </div>
+              </div>
+            </section>
             <Show when={value().summary.length}>
-              <details class="usage-breakdown">
-                <summary>
-                  {value().detailScope === "own" ? "Your model usage" : "Model usage"}
-                </summary>
+              <section class="settings-section usage-breakdown" aria-label="Model usage">
+                <div class="settings-section-header">
+                  <div>
+                    <h3>{value().detailScope === "own" ? "Your model usage" : "Model usage"}</h3>
+                  </div>
+                </div>
                 <section class="usage-table" aria-label="Model usage table" tabindex="0">
                   <table>
                     <thead>
@@ -246,16 +344,20 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
                     </tbody>
                   </table>
                 </section>
-              </details>
+              </section>
             </Show>
-            <section>
-              <h3>Compute allocation</h3>
-              <p class="usage-note">
-                {value().allocation.sandboxes} execution{" "}
-                {value().allocation.sandboxes === 1 ? "Sandbox" : "Sandboxes"} ·{" "}
-                {value().allocation.cpuMilli} millicores · {value().allocation.memoryMiB} MiB
-                reserved. Includes preparation and pending cleanup.
-              </p>
+            <section class="settings-section">
+              <div class="settings-section-header">
+                <div>
+                  <h3>Compute allocation</h3>
+                  <p>
+                    {value().allocation.sandboxes} execution{" "}
+                    {value().allocation.sandboxes === 1 ? "Sandbox" : "Sandboxes"} ·{" "}
+                    {value().allocation.cpuMilli} millicores · {value().allocation.memoryMiB} MiB
+                    reserved. Includes preparation and pending cleanup.
+                  </p>
+                </div>
+              </div>
               <Show
                 when={compute()}
                 fallback={<p class="usage-note">Current CPU and memory are unavailable.</p>}
@@ -303,98 +405,122 @@ export function UsageSettings(props: { projectID?: string | undefined }) {
                 )}
               </Show>
             </section>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save(event);
-              }}
-            >
-              <fieldset disabled={!value().canEdit || busy() || Boolean(retry)}>
-                <legend>Optional limits</legend>
-                <p class="usage-note">
-                  Empty values leave limits disabled
-                  {props.projectID ? " or inherited from Factory" : ""}. Lowering limits never
-                  removes allocated work. CPU and memory apply to reservations, not momentary load.
-                </p>
-                <div class="usage-fields">
-                  <For each={fields}>
-                    {(field) => (
-                      <label>
-                        {field.label}
-                        <div>
-                          <input
-                            type="number"
-                            min="0"
-                            step={field.step}
-                            value={policy()[field.key] ?? ""}
-                            placeholder={props.projectID ? "Inherit" : "Disabled"}
-                            onInput={(event) =>
-                              setPolicy((previous) => ({
-                                ...previous,
-                                [field.key]:
-                                  event.currentTarget.value === ""
-                                    ? null
-                                    : Number(event.currentTarget.value),
-                              }))
-                            }
-                          />
-                          <small>{field.unit}</small>
-                        </div>
-                        <Show when={props.projectID && value().effective[field.key] !== null}>
-                          <small>
-                            Effective: {value().effective[field.key]} {field.unit}
-                          </small>
-                        </Show>
-                      </label>
-                    )}
-                  </For>
-                  <label>
-                    Finish reserve
-                    <div>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="1"
-                        value={policy().finishPercent}
-                        onInput={(event) =>
-                          setPolicy((previous) => ({
-                            ...previous,
-                            finishPercent: Number(event.currentTarget.value),
-                          }))
-                        }
-                      />
-                      <small>%</small>
-                    </div>
-                  </label>
-                  <Show when={!props.projectID}>
-                    <label>
-                      Installation timezone
-                      <input
-                        value={timezone()}
-                        onInput={(event) => setTimezone(event.currentTarget.value)}
-                      />
-                    </label>
-                  </Show>
-                </div>
-              </fieldset>
-              <Show when={value().canEdit}>
-                <button type="submit" class="primary-button" disabled={busy()}>
-                  {busy() ? "Saving…" : retry ? "Retry exact save" : "Save limits"}
-                </button>
-              </Show>
-              <Show when={notice()}>
-                <p role="status">{notice()}</p>
-              </Show>
-            </form>
-            <Show when={!props.projectID}>
-              <ContractPrices />
-            </Show>
             <p class="usage-note">
               Start thresholds are estimates, not invoice caps. Limits do not stop IDE access or
               ongoing calls. Usage details are retained for twelve months. No prompts or responses
               are included.
             </p>
+
+            <SettingsDialog
+              open={limitsOpen()}
+              title="Optional limits"
+              subtitle={`Empty values leave limits disabled${activeProjectID() ? " or inherited from Factory" : ""}. Lowering limits never removes allocated work.`}
+              closeDisabled={busy()}
+              onClose={() => {
+                if (hasRetry()) return;
+                setLimitsOpen(false);
+              }}
+            >
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void save(event);
+                }}
+              >
+                <fieldset disabled={!value().canEdit || busy() || hasRetry()}>
+                  <legend class="sr-only">Optional limits</legend>
+                  <div class="usage-fields">
+                    <For each={fields}>
+                      {(field) => (
+                        <label>
+                          {field.label}
+                          <div>
+                            <input
+                              type="number"
+                              min="0"
+                              step={field.step}
+                              value={policy()[field.key] ?? ""}
+                              placeholder={activeProjectID() ? "Inherit" : "Disabled"}
+                              onInput={(event) =>
+                                setPolicy((previous) => ({
+                                  ...previous,
+                                  [field.key]:
+                                    event.currentTarget.value === ""
+                                      ? null
+                                      : Number(event.currentTarget.value),
+                                }))
+                              }
+                            />
+                            <small>{field.unit}</small>
+                          </div>
+                          <Show when={activeProjectID() && value().effective[field.key] !== null}>
+                            <small>
+                              Effective: {value().effective[field.key]} {field.unit}
+                            </small>
+                          </Show>
+                        </label>
+                      )}
+                    </For>
+                    <label>
+                      Finish reserve
+                      <div>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value={policy().finishPercent}
+                          onInput={(event) =>
+                            setPolicy((previous) => ({
+                              ...previous,
+                              finishPercent: Number(event.currentTarget.value),
+                            }))
+                          }
+                        />
+                        <small>%</small>
+                      </div>
+                    </label>
+                    <Show when={!activeProjectID()}>
+                      <label>
+                        Installation timezone
+                        <input
+                          value={timezone()}
+                          onInput={(event) => setTimezone(event.currentTarget.value)}
+                        />
+                      </label>
+                    </Show>
+                  </div>
+                </fieldset>
+                <Show when={error()}>
+                  <p role="alert" class="model-settings-error">
+                    {error()}
+                  </p>
+                </Show>
+                <div class="control-actions">
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={busy() || hasRetry()}
+                    onClick={() => setLimitsOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" class="primary-button" disabled={busy()}>
+                    {busy() ? "Saving…" : hasRetry() ? "Retry exact save" : "Save limits"}
+                  </button>
+                </div>
+              </form>
+            </SettingsDialog>
+
+            <SettingsDialog
+              open={pricesOpen() && !activeProjectID()}
+              title="Contract prices"
+              subtitle="Override negotiated provider model rates in USD per million tokens."
+              wide
+              onClose={() => setPricesOpen(false)}
+            >
+              <ContractPrices />
+            </SettingsDialog>
           </>
         )}
       </Show>

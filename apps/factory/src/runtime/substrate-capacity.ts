@@ -150,10 +150,8 @@ export function createSubstrateCapacity(
       const [currentDatabase] = await sql<{ name: string }[]>`SELECT current_database() AS name`;
       if (currentDatabase?.name !== config.database)
         throw new Error("Native worker admission database differs from its installation");
-      const [poolsInput, nodesInput, podsInput, sandboxInput] = await Promise.all([
+      const [poolsInput, sandboxInput] = await Promise.all([
         json(["get", "workerpools", "--all-namespaces", "-l", labelSelector, "-o", "json"]),
-        json(["get", "nodes", "-o", "json"]),
-        json(["get", "pods", "--all-namespaces", "-o", "json"]),
         json(["get", "sandboxconfig", config.profile, "-o", "json"]),
       ]);
       const base = requireNativeCapacityBase(poolsInput, selector, architecture);
@@ -175,8 +173,33 @@ export function createSubstrateCapacity(
           ),
         );
       let original = installed ? (installed.payload as InstallationPayload).intent : undefined;
-      const originalNode = nativeCapacityOriginalNode(nodesInput, base, architecture);
       const baseReadyReplicas = nativeCapacityReadyReplicas(base);
+      const operatorManagedMultiNode =
+        !original &&
+        saved.length === 0 &&
+        !base.spec.template.nodeSelector["kubernetes.io/hostname"];
+      if (operatorManagedMultiNode) {
+        // Official multi-node Substrate topology: an operator-managed multi-replica
+        // WorkerPool (scheduled across nodes by Kubernetes / Cluster Autoscaler) does
+        // not need cluster-wide Pod scraping or Factory-created per-node WorkerPools.
+        const baseResources = nativeCapacityReservedPoolResources(base);
+        if (baseResources && baseReadyReplicas >= 1) {
+          for (let slot = 0; slot < baseReadyReplicas; slot++) ready.push(baseResources);
+        }
+        return { ready, refused: [] };
+      }
+      const [nodesInput, podsInput] = await Promise.all([
+        json(["get", "nodes", "-o", "json"]),
+        json([
+          "get",
+          "pods",
+          "--all-namespaces",
+          "--field-selector=status.phase!=Succeeded,status.phase!=Failed",
+          "-o",
+          "json",
+        ]),
+      ]);
+      const originalNode = nativeCapacityOriginalNode(nodesInput, base, architecture);
       if (!original && originalNode && baseReadyReplicas >= 1) {
         original = {
           database: config.database,

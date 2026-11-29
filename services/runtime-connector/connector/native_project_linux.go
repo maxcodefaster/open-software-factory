@@ -71,6 +71,7 @@ func RunSubstrateProject(ctx context.Context) error {
 	}
 	var trust []byte
 	deadline := time.Now().Add(120 * time.Second)
+	trustDelay := 15 * time.Millisecond
 	for {
 		trust, err = nativeProjectTrust()
 		if err == nil {
@@ -82,8 +83,9 @@ func RunSubstrateProject(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(trustDelay):
 		}
+		trustDelay = min(2*trustDelay, 100*time.Millisecond)
 	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(trust) {

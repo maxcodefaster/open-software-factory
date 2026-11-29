@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createOpenBaoKV, type OpenBaoOptions } from "../secrets/openbao";
+import { createTypedOpenBaoStore, type OpenBaoOptions } from "../secrets/openbao";
 
 export const mcpSecret = z
   .object({
@@ -16,15 +16,13 @@ export type MCPSecrets = {
   create(key: string, value: MCPSecret): Promise<void>;
 };
 export function createMCPSecrets(options?: OpenBaoOptions): MCPSecrets {
-  const store = createOpenBaoKV(options);
-  function validate(key: string) {
-    if (!/^mcp\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(key))
-      throw new Error("Invalid MCP credential identity");
-    return key;
-  }
-  return {
-    configured: store.configured,
-    read: (key) => store.read(validate(key), mcpSecret),
-    create: (key, value) => store.create(validate(key), value, mcpSecret),
-  };
+  return createTypedOpenBaoStore(
+    mcpSecret,
+    (key) => {
+      if (!/^mcp\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(key))
+        throw new Error("Invalid MCP credential identity");
+      return key;
+    },
+    options,
+  );
 }

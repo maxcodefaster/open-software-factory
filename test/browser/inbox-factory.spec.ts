@@ -9,7 +9,7 @@ import { ownedBrowserEnvironment } from "../fixtures/owned-browser-run";
 import { openProjectMenu } from "../fixtures/project-menu";
 import { fixtureValue } from "../fixtures/value";
 
-test("the real Factory dock aggregates Projects and opens the exact shared question without commissioning work", async ({
+test("the Home Needs you strip surfaces questions and archives receipts without commissioning work", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -56,7 +56,7 @@ test("the real Factory dock aggregates Projects and opens the exact shared quest
     await page.getByLabel("Email", { exact: true }).fill(`owned-${fixture.id}@factory.local`);
     await page.getByLabel("Password", { exact: true }).fill("owned-process-password-not-a-secret");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Settings/ })).toBeVisible();
     const [administrator] = await database.client<
       { id: string }[]
     >`SELECT user_id AS id FROM factory.administrator`;
@@ -83,10 +83,8 @@ test("the real Factory dock aggregates Projects and opens the exact shared quest
           ${`Which customer flow for Project ${index + 1}?`},
           ${JSON.stringify({ question: { type: "free-text", prompt: `Which customer flow for Project ${index + 1}?`, placeholder: "Describe the customer flow" } })}::jsonb)`;
     }
-    await expect(
-      page.getByRole("button", { name: "Inbox, 2 items need your attention" }),
-    ).toBeVisible();
-    // Always cross Projects. A random initial Project can otherwise hide snapshot-order bugs.
+
+    // Switch to Project 1 and verify Project 1's Needs you pill opens the exact shared question
     await openProjectMenu(page);
     await page
       .getByRole("button")
@@ -95,183 +93,51 @@ test("the real Factory dock aggregates Projects and opens the exact shared quest
     await expect(page.getByRole("button", { name: /open project menu$/i })).toHaveText(
       "Inbox proof 1",
     );
-    await page.getByRole("button", { name: "Inbox, 2 items need your attention" }).click();
-    const inbox = page.getByRole("region", { name: "Personal Inbox" });
-    await expect(inbox.getByText("Clarify invoice flow 1", { exact: true })).toBeVisible();
-    await expect(inbox.getByText("Clarify invoice flow 2", { exact: true })).toBeVisible();
-    await inbox.getByRole("button", { name: /Inbox proof 2.*Answer the Agent/ }).click();
-    const question = page.locator(`#conversation-entry-${questions[1]}`);
+
+    const needsYou = page.getByRole("region", { name: "Needs you" });
+    await expect(needsYou.getByRole("button", { name: /Clarify invoice flow 1/ })).toBeVisible();
+    await needsYou.getByRole("button", { name: /Clarify invoice flow 1/ }).click();
+    const question = page.locator(`#conversation-entry-${questions[0]}`);
     await expect(question).toBeFocused();
-    await expect(question).toContainText("Which customer flow for Project 2?");
+    await expect(question).toContainText("Which customer flow for Project 1?");
+    const inlineCard = page.getByRole("complementary", { name: "Ticket summary" });
+    await expect(inlineCard).toBeVisible();
+    expect(await database.client`SELECT id FROM factory.agent_turn`).toHaveLength(0);
+
+    // Clicking Open Ticket on the inline card opens the Ticket document side-by-side
+    await inlineCard.getByRole("button", { name: /Open Ticket/ }).click();
     await expect(page.getByRole("article", { name: "Ticket document", exact: true })).toBeVisible();
-    const queue = page.getByRole("navigation", { name: "Inbox queue", exact: true });
-    await expect(queue.getByRole("button", { name: "Next item", exact: true })).toBeEnabled();
-    await queue.getByRole("button", { name: "Next item", exact: true }).click();
-    await expect(page.locator(`#conversation-entry-${questions[0]}`)).toBeFocused();
-    await expect(queue.getByRole("button", { name: "Next item", exact: true })).toBeDisabled();
-    expect(await database.client`SELECT id FROM factory.agent_turn`).toHaveLength(0);
-    await queue.getByRole("button", { name: "Back to Inbox", exact: true }).click();
-    await expect(inbox.locator(".inbox-sections .is-current")).toHaveText("Needs you 2");
-    await expect(
-      inbox.locator(".inbox-open").filter({ hasText: "Clarify invoice flow 1" }),
-    ).toBeFocused();
-    await inbox
-      .getByLabel("Filter Inbox by Project")
-      .selectOption(fixtureValue(projects[1], "projects[1]"));
-    await inbox.getByRole("button", { name: /Inbox proof 2.*Answer the Agent/ }).click();
-    await expect(question).toBeFocused();
-    await expect(queue.getByRole("button", { name: "Next item", exact: true })).toBeDisabled();
-    await queue.getByRole("button", { name: "Back to Inbox", exact: true }).click();
-    await expect(inbox.getByLabel("Filter Inbox by Project")).toHaveValue(
-      fixtureValue(projects[1], "projects[1]"),
-    );
-    await expect(inbox.locator(".inbox-sections .is-current")).toHaveText("Needs you 1");
-    await inbox.getByLabel("Filter Inbox by Project").selectOption("");
-    await inbox.getByRole("button", { name: /Inbox proof 2.*Answer the Agent/ }).click();
-    await expect(question).toBeFocused();
-    await page.getByRole("button", { name: /add person$/i }).click();
-    const people = page.getByRole("dialog", { name: "Assign responsibility" });
-    await expect(people.getByRole("searchbox")).toBeFocused();
-    await people.getByRole("button", { name: "Local administrator", exact: true }).click();
-    await expect
-      .poll(async () => {
-        const [row] = await fixtureValue(database, "database").client<{ id: string | null }[]>`
-        SELECT (payload->>'userId')::uuid AS id FROM factory.operation
-        WHERE kind='tickets.responsibility'
-          AND idempotency_key=${`tickets.responsibility:${fixtureValue(tickets[1], "tickets[1]")}`}`;
-        return row?.id;
-      })
-      .toBe(administrator.id);
-    await expect
-      .poll(async () => {
-        const [row] = await fixtureValue(database, "database").client<{ id: string | null }[]>`
-        SELECT payload->>'seenEventId' AS id FROM factory.operation
-        WHERE kind='inbox.receipt'
-          AND idempotency_key=${`inbox.receipt:${administrator.id}:question:${questions[1]}`}`;
-        return row?.id;
-      })
-      .toBe(questions[1]);
-    // Reading and assigning responsibility did not answer or commission an Agent.
-    expect(await database.client`SELECT id FROM factory.agent_turn`).toHaveLength(0);
-    await expect(
-      page.getByRole("button", { name: "Inbox, 2 items need your attention" }),
-    ).toBeVisible();
+
     await mkdir(".factory/test-results/inbox", { recursive: true });
     await page.screenshot({
       path: ".factory/test-results/inbox/real-factory-question-1440.png",
       fullPage: true,
     });
+
+    // On narrow viewport, Home pill in Top Dock carries the Needs you badge count
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Inbox, 2 items need your attention" }).click();
-    await expect(inbox).toBeVisible();
-    await expect
-      .poll(async () =>
-        page.getByRole("heading", { name: "Inbox", exact: true }).evaluate((heading) => {
-          const bounds = heading.getBoundingClientRect();
-          return heading.contains(
-            document.elementFromPoint(
-              bounds.left + bounds.width / 2,
-              bounds.top + bounds.height / 2,
-            ),
-          );
-        }),
-      )
-      .toBe(true);
-    await expect(inbox.getByRole("listitem")).toHaveCount(2);
-    await page.getByRole("button", { name: "Toggle Agent panel", exact: true }).click();
-    await expect(page.locator(".agent-panel")).toBeVisible();
-    await page.getByRole("button", { name: "Inbox, 2 items need your attention" }).click();
-    await expect(page.locator(".agent-panel")).not.toBeVisible();
-    await expect(inbox).toBeVisible();
-    await page.screenshot({
-      path: ".factory/test-results/inbox/real-factory-inbox-390.png",
-      fullPage: true,
-    });
-    // A colleague's retained discussion exercises the real personal receipt commands.
-    const colleague = crypto.randomUUID(),
-      update = crypto.randomUUID();
-    await database.client`INSERT INTO auth."user"(id,name,email,email_verified)
-      VALUES(${colleague},'Owned Inbox colleague',${`${colleague}@inbox.test`},true)`;
-    await database.client`INSERT INTO factory.project_membership(project_id,user_id,role,updated_by)
-      VALUES(${fixtureValue(projects[0], "projects[0]")},${colleague},'product-contributor',${administrator.id})`;
+    await expect(page.locator(".top-dock-badge")).toBeVisible();
+
+    // Right-clicking a Needs you pill on Home archives its inbox receipt
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.getByRole("button", { name: /^Home/ }).click();
+    const pillButton = needsYou.getByRole("button", { name: /Clarify invoice flow 1/ });
+    await expect(pillButton).toBeVisible();
+    await pillButton.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
     const [conversation] = await database.client<{ id: string }[]>`
       SELECT id FROM factory.ticket_conversation WHERE ticket_id=${fixtureValue(tickets[0], "tickets[0]")}`;
     if (!conversation) throw new Error("Owned discussion is missing");
-    await database.client`INSERT INTO factory.conversation_entry
-      (id,conversation_id,ordinal,kind,actor,mode,body,payload,created_by)
-      VALUES(${update},${conversation.id},2,'user-message','user','plan',
-        'Please inspect the empty invoice state.','{"intent":"project-research"}'::jsonb,${colleague})`;
-    await expect(
-      page.getByRole("button", { name: "Activity 1 unread", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Activity 1 unread", exact: true }).click();
-    await inbox
-      .getByLabel("Filter Inbox by Project")
-      .selectOption(fixtureValue(projects[0], "projects[0]"));
-    await inbox.locator(".inbox-open").filter({ hasText: "New Ticket discussion" }).click();
-    await expect(page.locator(`#conversation-entry-${update}`)).toBeFocused();
-    await page.screenshot({
-      path: ".factory/test-results/inbox/real-factory-queue-source-390.png",
-      fullPage: true,
-    });
-    await queue.getByRole("button", { name: "Back to Inbox", exact: true }).click();
-    await expect(inbox.getByLabel("Filter Inbox by Project")).toHaveValue(
-      fixtureValue(projects[0], "projects[0]"),
-    );
-    await expect(inbox.locator(".inbox-sections .is-current")).toHaveText("Activity 0 unread");
-    const discussion = inbox.locator(".inbox-item").filter({ hasText: "New Ticket discussion" });
-    await expect(discussion.locator(".inbox-open")).toBeFocused();
-    await page.keyboard.press("u");
-    await inbox.getByLabel("Filter Inbox by Project").selectOption("");
-    const read = discussion.getByRole("button", { name: "Mark read: New Ticket discussion" });
-    await expect(read).toBeEnabled();
-    await read.focus();
-    await expect(read).toBeFocused();
-    await read.press("Enter");
-    await expect(
-      discussion.getByRole("button", { name: "Mark unread: New Ticket discussion" }),
-    ).toBeVisible();
     const receipt = async () =>
       (
-        await fixtureValue(database, "database").client<
-          { archived: boolean; seen: string | null }[]
-        >`
-      SELECT coalesce((payload->>'archived')::boolean, false) AS archived, payload->>'seenEventId' AS seen
+        await fixtureValue(database, "database").client<{ archived: boolean }[]>`
+      SELECT coalesce((payload->>'archived')::boolean, false) AS archived
       FROM factory.operation
       WHERE kind='inbox.receipt'
         AND idempotency_key=${`inbox.receipt:${administrator.id}:conversation:${conversation.id}:original`}`
       )[0];
-    await expect.poll(receipt).toEqual({ archived: false, seen: update });
-    const archive = discussion.getByRole("button", { name: "Archive: New Ticket discussion" });
-    await expect(archive).toBeEnabled();
-    await archive.focus();
-    await archive.press("Enter");
-    await expect.poll(receipt).toEqual({ archived: true, seen: update });
-    await expect(
-      inbox.getByRole("heading", { name: "No activity yet.", exact: true }),
-    ).toBeVisible();
-    await inbox.getByRole("button", { name: "Archived", exact: true }).click();
-    const restore = inbox.getByRole("button", { name: "Move to Activity: New Ticket discussion" });
-    await expect(restore).toBeEnabled();
-    await restore.focus();
-    await restore.press("Enter");
-    await expect.poll(receipt).toEqual({ archived: false, seen: update });
-    await expect(
-      inbox.getByRole("heading", { name: "No archived activity.", exact: true }),
-    ).toBeVisible();
-    await inbox.getByRole("button", { name: "Activity 0 unread", exact: true }).click();
-    await expect(discussion).toHaveAttribute("data-unread", "false");
-    await expect(
-      page.getByRole("button", { name: "Inbox, 2 items need your attention" }),
-    ).toBeVisible();
+    await expect.poll(receipt).toEqual({ archived: true });
     expect(await database.client`SELECT id FROM factory.agent_turn`).toHaveLength(0);
-    await page.screenshot({
-      path: ".factory/test-results/inbox/real-factory-restored-activity-390.png",
-      fullPage: true,
-    });
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-    ).toBeLessThanOrEqual(1);
     expect(errors).toEqual([]);
   } finally {
     await database?.client.end();

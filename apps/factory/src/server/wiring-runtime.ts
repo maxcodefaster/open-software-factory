@@ -307,9 +307,11 @@ export async function wireRuntime({
     mcpAuthorization: factoryAuth,
   });
 
-  const observeRecoveredRuntimes = await runtimeController.recover();
-  await workspaceSources.recover();
-  await developerEditors.recover();
+  const [observeRecoveredRuntimes] = await Promise.all([
+    runtimeController.recover(),
+    workspaceSources.recover(),
+    developerEditors.recover(),
+  ]);
 
   function sameRuntimeOrigin(request: Request) {
     const origin = request.headers.get("origin");

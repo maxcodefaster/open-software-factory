@@ -96,6 +96,45 @@ export function RichTextSurface(props: TextSurfaceProps) {
   );
 }
 
+type TicketSlashMenuItem = {
+  id: SlashBlock;
+  label: string;
+  command?: string;
+  keywords?: readonly string[];
+  section: "ticket" | "document";
+};
+
+const factorySlashBlocks: readonly TicketSlashMenuItem[] = [
+  {
+    id: "acceptance",
+    label: "Acceptance criteria",
+    command: "/acceptance",
+    keywords: [
+      "acceptance",
+      "acceptance criteria",
+      "acceptance criterion",
+      "criteria",
+      "criterion",
+    ],
+    section: "ticket",
+  },
+  {
+    id: "non-goal",
+    label: "Out of scope",
+    command: "/out-of-scope",
+    keywords: ["out-of-scope", "out of scope", "non-goal", "non goal", "exclusion", "scope"],
+    section: "ticket",
+  },
+];
+
+const documentSlashItems: readonly TicketSlashMenuItem[] = slashBlocks
+  .filter((block) => block.id !== "acceptance" && block.id !== "non-goal")
+  .map((block) => ({
+    id: block.id,
+    label: block.label,
+    section: "document" as const,
+  }));
+
 export type EditorPopoverState =
   | { kind: "closed" }
   | { kind: "toolbar"; toolbar: SelectionToolbar; linkEditing: boolean }
@@ -132,13 +171,20 @@ export function createTicketEditorPopovers(options: {
     return current.kind === "toolbar" && current.linkEditing;
   };
 
-  const filteredSlashBlocks = () =>
-    filterDocumentBlocks(
-      options.specificationVisible()
-        ? slashBlocks
-        : slashBlocks.filter((block) => block.id !== "acceptance" && block.id !== "non-goal"),
-      slashMenu()?.query ?? "",
+  const filteredSlashBlocks = (): readonly TicketSlashMenuItem[] => {
+    const query = (slashMenu()?.query ?? "").trim().toLocaleLowerCase();
+    const candidates = options.specificationVisible()
+      ? [...factorySlashBlocks, ...documentSlashItems]
+      : documentSlashItems;
+    if (!query) return candidates;
+    const baseMatches = new Set(filterDocumentBlocks(candidates, query).map((item) => item.id));
+    return candidates.filter(
+      (item) =>
+        baseMatches.has(item.id) ||
+        item.keywords?.some((keyword) => keyword.includes(query)) ||
+        item.command?.slice(1).includes(query),
     );
+  };
 
   function placePopover(element: HTMLElement | undefined, anchor: Range, preferBelow: boolean) {
     const documentRoot = options.documentElement();
@@ -352,7 +398,7 @@ export function createTicketEditorPopovers(options: {
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        const block = optionsList[current.index];
+        const block = optionsList[current.index] ?? optionsList[0];
         if (block) insertSpecificationBlock(block.id);
         return;
       }
@@ -478,15 +524,33 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
           >
             <For each={props.controller.filteredSlashBlocks()}>
               {(block, index) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  class={props.controller.slashIndex() === index() ? "active" : undefined}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => props.controller.insertSpecificationBlock(block.id)}
-                >
-                  <span>{block.label}</span>
-                </button>
+                <>
+                  <Show
+                    when={
+                      index() > 0 &&
+                      block.section === "document" &&
+                      props.controller.filteredSlashBlocks()[index() - 1]?.section === "ticket"
+                    }
+                  >
+                    <hr class="slash-menu-separator" />
+                  </Show>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class={props.controller.slashIndex() === index() ? "active" : undefined}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => props.controller.insertSpecificationBlock(block.id)}
+                  >
+                    <span class="slash-menu-label">{block.label}</span>
+                    <Show when={block.command}>
+                      {(command) => (
+                        <span class="slash-command-hint" aria-hidden="true">
+                          {command()}
+                        </span>
+                      )}
+                    </Show>
+                  </button>
+                </>
               )}
             </For>
             <Show when={!props.controller.filteredSlashBlocks().length}>

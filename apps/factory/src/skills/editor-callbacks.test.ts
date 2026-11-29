@@ -40,7 +40,7 @@ function setup(
       "../command-error": { plainErrorMessage: (message: string) => message },
       "../api-client": { APIRequestError },
     },
-    stubs: ["diff"],
+    stubs: ["diff", "../ui/settings-dialog"],
   });
   return solid.createRoot((dispose) => ({
     dispose,

@@ -8,3 +8,19 @@ declare module "@shikijs/langs/*" {
   }[];
   export default grammars;
 }
+
+declare module "@shikijs/themes/*" {
+  const theme: {
+    readonly name: string;
+    readonly type?: "light" | "dark";
+    readonly colors?: Readonly<Record<string, string>>;
+    readonly semanticHighlighting?: boolean;
+    readonly semanticTokenColors?: Readonly<Record<string, unknown>>;
+    readonly tokenColors?: readonly {
+      readonly name?: string;
+      readonly scope?: string | readonly string[];
+      readonly settings: Readonly<Record<string, string | undefined>>;
+    }[];
+  };
+  export default theme;
+}

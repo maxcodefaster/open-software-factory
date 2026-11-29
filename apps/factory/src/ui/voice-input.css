@@ -1,0 +1,181 @@
+.voice-input-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.voice-trigger-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-muted);
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.voice-trigger-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  color: var(--color-ink);
+}
+
+.voice-trigger-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.voice-trigger-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.voice-recording-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: var(--control-height);
+  margin: 0;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border: 1px solid var(--line-danger);
+  border-radius: var(--radius-pill);
+  background: var(--material-danger);
+  color: var(--color-danger);
+  font: var(--weight-medium) var(--text-xs) / 1 var(--font-technical);
+}
+
+.voice-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  flex: none;
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+.voice-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  height: 14px;
+}
+
+.voice-bars > span {
+  display: block;
+  width: 2px;
+  height: calc(4px + 10px * var(--bar-level, 0.3));
+  border-radius: 99px;
+  background: currentColor;
+  transition: height 80ms linear;
+}
+
+.voice-timer {
+  min-width: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+}
+
+.voice-pill-action {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.voice-pill-action svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.voice-pill-cancel {
+  background: transparent;
+  color: var(--color-ink-muted);
+}
+
+.voice-pill-cancel:hover {
+  background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+  color: var(--color-ink);
+}
+
+.voice-pill-done {
+  background: var(--color-river-deep);
+  color: var(--color-ink-inverse);
+}
+
+.voice-pill-done:hover {
+  filter: brightness(1.06);
+}
+
+.voice-transcribing-pill {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height);
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-pill);
+  background: var(--material-accent);
+  color: var(--color-river-deep);
+  font: var(--weight-medium) var(--text-xs) / 1 var(--font-interface);
+  white-space: nowrap;
+}
+
+.voice-error-toast {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: var(--layer-popover, 50);
+  max-width: min(280px, 78vw);
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 1px solid var(--line-danger);
+  border-radius: var(--radius-sm);
+  background: var(--material-popover);
+  color: var(--color-danger);
+  box-shadow: var(--shadow-float);
+  font: var(--weight-medium) var(--text-xs) / 1.4 var(--font-interface);
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-live-dot {
+    animation: none;
+  }
+  .voice-bars > span {
+    transition: none;
+  }
+}

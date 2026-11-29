@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { LibraryCoverKey } from "#conversation-domain/library-covers";
 import {
   type MCPChoice,
@@ -8,6 +8,7 @@ import {
 } from "#conversation-domain/mcp-library";
 import { LibraryCoverPicker } from "../library-covers/picker";
 import { monitoringSourceAvailable } from "../monitoring/client";
+import { SettingsDialog } from "../ui/settings-dialog";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import {
   cover,
@@ -55,6 +56,11 @@ export function MCPLibraryDetail(props: {
   onProposeShare: (revisionId: string) => void;
 }) {
   const latest = () => props.item.revisions[0];
+  const [schemaTool, setSchemaTool] = createSignal<
+    NonNullable<MCPEntry["connection"]>["tools"][number] | undefined
+  >();
+  const [historyOpen, setHistoryOpen] = createSignal(false);
+  const [shareOpen, setShareOpen] = createSignal(false);
   return (
     <section
       class="skill-gallery-detail"
@@ -127,16 +133,13 @@ export function MCPLibraryDetail(props: {
             adopting it for new work. Existing choices have not changed.
           </p>
         </Show>
-        <Show when={props.item.connection}>
-          <details open={!props.monitoringSetup}>
-            <summary hidden={!props.monitoringSetup}>Changing account access</summary>
-            <p class="skill-help">
-              Reconnect replaces the account authorization
-              {props.item.scope === "system" ? " and requires new Project grants" : ""}. Work
-              admitted with the old connection cannot perform further lookups. Disconnect blocks new
-              lookups here; revoke or rotate the provider credential separately when needed.
-            </p>
-          </details>
+        <Show when={props.item.connection && !props.monitoringSetup}>
+          <p class="skill-help">
+            Reconnect replaces the account authorization
+            {props.item.scope === "system" ? " and requires new Project grants" : ""}. Work admitted
+            with the old connection cannot perform further lookups. Disconnect blocks new lookups
+            here; revoke or rotate the provider credential separately when needed.
+          </p>
         </Show>
         <Show
           when={props.item.editable}
@@ -229,13 +232,27 @@ export function MCPLibraryDetail(props: {
                 <small>
                   {tool.readOnlyHint ? "Server declares read-only" : "No read-only declaration"}
                 </small>
-                <details>
-                  <summary>Input schema</summary>
-                  <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
-                </details>
+                <button type="button" class="quiet-button" onClick={() => setSchemaTool(tool)}>
+                  Input schema
+                </button>
               </div>
             )}
           </For>
+          <SettingsDialog
+            open={Boolean(schemaTool())}
+            title={schemaTool() ? `${schemaTool()?.name} input schema` : "Input schema"}
+            wide
+            onClose={() => setSchemaTool(undefined)}
+            footer={
+              <button type="button" class="primary-button" onClick={() => setSchemaTool(undefined)}>
+                Done
+              </button>
+            }
+          >
+            <Show when={schemaTool()}>
+              {(tool) => <pre>{JSON.stringify(tool().inputSchema, null, 2)}</pre>}
+            </Show>
+          </SettingsDialog>
           <label class="mcp-checkbox">
             <input
               type="checkbox"
@@ -443,62 +460,118 @@ export function MCPLibraryDetail(props: {
         </p>
       </section>
       <Show when={props.item.revisions.length > 1}>
-        <details class="skill-version-history">
-          <summary>Definition history</summary>
-          <For each={props.item.revisions}>
-            {(revision) => (
-              <section>
-                <h4>
-                  v{revision.revision} · {revision.content.name}
-                </h4>
-                <p>{revision.content.description}</p>
-                <p class="mcp-endpoint">{revision.content.endpoint}</p>
-                <p>
-                  {revision.content.authentication} ·{" "}
-                  {revision.content.roles.map(roleLabel).join(", ")}
-                </p>
-              </section>
-            )}
-          </For>
-        </details>
+        <section class="settings-section skill-version-history">
+          <div class="settings-rows">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <strong>Definition history</strong>
+                <small>{props.item.revisions.length} versions</small>
+              </div>
+              <div class="settings-row-control">
+                <button type="button" class="quiet-button" onClick={() => setHistoryOpen(true)}>
+                  View history
+                </button>
+              </div>
+            </div>
+          </div>
+          <SettingsDialog
+            open={historyOpen()}
+            title="Definition history"
+            wide
+            onClose={() => setHistoryOpen(false)}
+            footer={
+              <button type="button" class="primary-button" onClick={() => setHistoryOpen(false)}>
+                Done
+              </button>
+            }
+          >
+            <For each={props.item.revisions}>
+              {(revision) => (
+                <section>
+                  <h4>
+                    v{revision.revision} · {revision.content.name}
+                  </h4>
+                  <p>{revision.content.description}</p>
+                  <p class="mcp-endpoint">{revision.content.endpoint}</p>
+                  <p>
+                    {revision.content.authentication} ·{" "}
+                    {revision.content.roles.map(roleLabel).join(", ")}
+                  </p>
+                </section>
+              )}
+            </For>
+          </SettingsDialog>
+        </section>
       </Show>
       <Show
         when={
           !props.monitoringSetup && props.item.scope === "personal" && props.scope === "personal"
         }
       >
-        <details class="skill-sharing">
-          <summary>Share this MCP definition</summary>
-          <p>
-            Propose the displayed version for manager review. Your credentials and other private
-            versions stay private.
-          </p>
-          <label>
-            Share with
-            <select
-              value={props.projectId ? props.shareTarget : "system"}
-              onChange={(event) =>
-                props.onShareTargetChange(event.currentTarget.value as "project" | "system")
-              }
-            >
-              <Show when={props.projectId}>
-                <option value="project">{props.projectName ?? "This Project"}</option>
-              </Show>
-              <option value="system">Factory</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            class="quiet-button"
-            disabled={props.busy}
-            onClick={() => {
-              const revision = latest();
-              if (revision) props.onProposeShare(revision.id);
-            }}
+        <section class="settings-section skill-sharing">
+          <div class="settings-rows">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <strong>Share this MCP definition</strong>
+                <small>
+                  Propose the displayed version for manager review. Your credentials stay private.
+                </small>
+              </div>
+              <div class="settings-row-control">
+                <button
+                  type="button"
+                  class="quiet-button"
+                  disabled={props.busy}
+                  onClick={() => setShareOpen(true)}
+                >
+                  Share definition
+                </button>
+              </div>
+            </div>
+          </div>
+          <SettingsDialog
+            open={shareOpen()}
+            title="Share this MCP definition"
+            subtitle="Propose the displayed version for manager review."
+            onClose={() => setShareOpen(false)}
           >
-            Propose shared definition
-          </button>
-        </details>
+            <p>
+              Propose the displayed version for manager review. Your credentials and other private
+              versions stay private.
+            </p>
+            <label class="control-field">
+              Share with
+              <select
+                value={props.projectId ? props.shareTarget : "system"}
+                onChange={(event) =>
+                  props.onShareTargetChange(event.currentTarget.value as "project" | "system")
+                }
+              >
+                <Show when={props.projectId}>
+                  <option value="project">{props.projectName ?? "This Project"}</option>
+                </Show>
+                <option value="system">Factory</option>
+              </select>
+            </label>
+            <div class="control-actions">
+              <button type="button" class="quiet-button" onClick={() => setShareOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="primary-button"
+                disabled={props.busy}
+                onClick={() => {
+                  const revision = latest();
+                  if (revision) props.onProposeShare(revision.id);
+                  setShareOpen(false);
+                }}
+              >
+                Propose shared definition
+              </button>
+            </div>
+          </SettingsDialog>
+        </section>
       </Show>
     </section>
   );

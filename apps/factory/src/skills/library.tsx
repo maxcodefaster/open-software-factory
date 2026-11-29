@@ -26,6 +26,7 @@ export function SkillLibrary(props: {
   const [view, setView] = createSignal<SkillLibraryView>();
   const [filters, setFilters] = createSignal<SkillFilters>(state.initialSkillFilters());
   const [filtersOpen, setFiltersOpen] = createSignal(false);
+  const [actionsOpen, setActionsOpen] = createSignal(false);
   const [mode, setMode] = createSignal(state.initialSkillViewMode());
   const [surface, setSurface] = createSignal(state.initialSkillSurface());
   const [activity, setActivity] = createSignal(state.initialSkillActivity());
@@ -48,8 +49,8 @@ export function SkillLibrary(props: {
   let sequence = 0;
   let detailHeading: HTMLHeadingElement | undefined;
   let newButton: HTMLButtonElement | undefined;
-  let actionMenu: HTMLDetailsElement | undefined;
-  let actionTrigger: HTMLElement | undefined;
+  let actionMenu: HTMLDivElement | undefined;
+  let actionTrigger: HTMLButtonElement | undefined;
   let filterRoot: HTMLDivElement | undefined;
   let filterButton: HTMLButtonElement | undefined;
   let libraryRoot: HTMLDivElement | undefined;
@@ -142,7 +143,7 @@ export function SkillLibrary(props: {
       const dismiss = (event: PointerEvent) => {
         if (!(event.target instanceof Node)) return;
         if (filtersOpen() && !filterRoot?.contains(event.target)) setFiltersOpen(false);
-        if (actionMenu?.open && !actionMenu.contains(event.target)) actionMenu.open = false;
+        if (actionsOpen() && !actionMenu?.contains(event.target)) setActionsOpen(false);
       };
       document.addEventListener("pointerdown", dismiss);
       return () => document.removeEventListener("pointerdown", dismiss);
@@ -150,7 +151,7 @@ export function SkillLibrary(props: {
   );
 
   function closeActions() {
-    if (actionMenu) actionMenu.open = false;
+    setActionsOpen(false);
   }
   function openSkill(id: string) {
     savedScroll = galleryScroll?.scrollTop ?? 0;
@@ -222,6 +223,7 @@ export function SkillLibrary(props: {
         managing={managing()}
         filters={filters()}
         filtersOpen={filtersOpen()}
+        actionsOpen={actionsOpen()}
         filterID={filterID}
         onActionMenuRef={(element) => {
           actionMenu = element;
@@ -237,6 +239,10 @@ export function SkillLibrary(props: {
         }}
         onFilterButtonRef={(element) => {
           filterButton = element;
+        }}
+        onToggleActions={() => {
+          setFiltersOpen(false);
+          setActionsOpen((open) => !open);
         }}
         onCloseActions={closeActions}
         onOpenImport={() => {

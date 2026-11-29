@@ -1,3 +1,6 @@
+.environment-settings {
+  max-width: var(--settings-canvas-max, 50rem);
+}
 .environment-settings form {
   display: grid;
   gap: var(--space-3);
@@ -11,34 +14,35 @@
 .environment-wide-title {
   margin: 0;
   font-size: var(--text-xl);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
 }
 .environment-heading .workspace-action-leading {
   display: none;
+}
+.environment-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line-subtle);
 }
 .environment-settings .environment-heading .model-settings-note {
   margin: 0;
   max-width: 70ch;
 }
-.environment-tabs {
-  display: flex;
-  gap: var(--space-4);
-  border-bottom: 1px solid var(--line-subtle);
-  margin-block: var(--space-3) var(--space-4);
-}
-.environment-tabs button {
-  min-height: var(--space-8);
-  padding: var(--space-1-5) var(--space-1);
+.environment-import-dialog,
+.environment-variable-dialog {
+  display: grid;
+  gap: var(--space-3);
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--color-ink-muted);
-  font-size: var(--text-sm);
-}
-.environment-tabs button[aria-pressed="true"] {
-  border-bottom-color: var(--color-ink);
-  color: var(--color-ink);
+  padding: 0;
+  margin: 0;
+  min-width: 0;
 }
 .environment-toolbar {
   display: grid;
@@ -83,7 +87,10 @@
   margin-bottom: var(--space-2);
 }
 .environment-settings .environment-variable-list {
-  border-block: 1px solid var(--line-subtle);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md);
+  background: var(--material-card);
+  box-shadow: var(--shadow-card);
 }
 .environment-variable + .environment-variable {
   border-top: 1px solid var(--line-subtle);
@@ -94,7 +101,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-height: var(--space-10);
-  padding-block: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   font-size: var(--text-sm);
 }
 .environment-variable-identity {
@@ -126,10 +133,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: start;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--line-subtle);
 }
 .environment-variable[data-editing="true"] {
-  background: var(--material-input);
+  background: var(--material-document);
 }
 .environment-settings .environment-editor-done {
   grid-column: 1 / -1;
@@ -161,7 +169,7 @@
   min-width: 11rem;
   max-width: calc(100vw - var(--space-4));
   padding: var(--space-1);
-  border: 0;
+  border: 1px solid var(--line-subtle);
   border-radius: var(--radius-sm);
   background: var(--material-popover);
   box-shadow: var(--shadow-float);
@@ -316,7 +324,6 @@
     grid-template-columns: minmax(0, 1fr);
     padding-inline: var(--space-3);
   }
-  .environment-tabs button,
   .environment-toolbar select,
   .environment-settings input:not([type="checkbox"]),
   .environment-settings .workspace-action,
@@ -328,8 +335,9 @@
   }
 }
 @media (pointer: coarse) {
-  .environment-tabs button,
-  .environment-actions-menu button {
+  .environment-actions-menu button,
+  .environment-grants label,
+  .environment-settings .environment-check {
     min-height: var(--touch-target);
   }
 }

@@ -4,7 +4,7 @@ import { resolveHeaderPlanningBadges } from "./ticket-header-planning-badges";
 describe("resolveHeaderPlanningBadges", () => {
   test("shows Technical planning in progress and suppresses contradictory Clarification in progress", () => {
     const result = resolveHeaderPlanningBadges({
-      technicalBadge: { kind: "planning-required", label: "Technical planning required" },
+      technicalBadge: { kind: "planning-required", label: "Technical design pending" },
       hasChange: false,
       hasProposal: false,
       technicalPlanningPending: true,
@@ -20,7 +20,7 @@ describe("resolveHeaderPlanningBadges", () => {
 
   test("also suppresses Clarification in progress when assistantPending drives status during pending technical planning", () => {
     const result = resolveHeaderPlanningBadges({
-      technicalBadge: { kind: "planning-required", label: "Technical planning required" },
+      technicalBadge: { kind: "planning-required", label: "Technical design pending" },
       hasChange: false,
       hasProposal: false,
       technicalPlanningPending: true,
@@ -34,9 +34,9 @@ describe("resolveHeaderPlanningBadges", () => {
     });
   });
 
-  test("retains Technical planning required when technical planning is idle and pending", () => {
+  test("retains Technical design pending when technical planning is idle and pending", () => {
     const result = resolveHeaderPlanningBadges({
-      technicalBadge: { kind: "planning-required", label: "Technical planning required" },
+      technicalBadge: { kind: "planning-required", label: "Technical design pending" },
       hasChange: false,
       hasProposal: false,
       technicalPlanningPending: true,
@@ -45,7 +45,7 @@ describe("resolveHeaderPlanningBadges", () => {
       clarificationAction: { label: "Ask AI to clarify", status: false },
     });
     expect(result).toEqual({
-      technicalBadge: { label: "Technical planning required", live: false },
+      technicalBadge: { label: "Technical design pending", live: false },
       clarificationStatus: undefined,
     });
   });

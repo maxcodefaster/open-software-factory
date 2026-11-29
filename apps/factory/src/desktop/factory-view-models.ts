@@ -1,4 +1,5 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
+import { createMemo, onSettled } from "solid-js";
 import type { EpicProposal } from "#conversation-domain/epic-proposal";
 import type { FactoryZeroContext, FactoryZeroSchema } from "#zero-schema";
 import type { useZero } from "#zero-solid";
@@ -6,10 +7,13 @@ import type { WriterView } from "../agent/contracts";
 import type { Change, PersonalTicketDraft, TicketDraft } from "../change/contracts";
 import type { DeliveryView } from "../delivery/contracts";
 import type { ActivityNavigationRequest } from "../ide-messages";
+import type { InboxItem } from "../inbox/contracts";
+import { isSettingsInputAlert } from "../inbox/rail-items";
 import type { createKnowledgeState } from "../knowledge/state";
 import type { FactoryNavigation } from "../navigation/router";
 import type { createConversationSelection } from "../project-agent/selection";
 import type { createProjectPlanning } from "../projects/planning";
+import { ticketReference } from "../projects/ticket-content";
 import type { AppPreview, RuntimeAttempt } from "../runtime/contracts";
 import type { createProjectSetupInteraction } from "../setup/panel";
 import type { createWorkspaceState } from "../workspace/state";
@@ -20,7 +24,9 @@ import type { createCodingCommands } from "./coding-commands";
 import type { DesktopMutation, FactoryDesktopProps, TicketDetail } from "./contracts";
 import type { createConversationCommands } from "./conversation-commands";
 import type { createConversationState } from "./conversation-state";
-import type { DocumentWindowModel } from "./document-window";
+import { createDesktopSpaceActions } from "./desktop-space-actions";
+import { resolveSplitLayout, type SplitPaneSlot } from "./desktop-space-state";
+import type { DocumentWindowModel } from "./document-window-model";
 import type { createFactoryAgentState, ImplementationPreparation } from "./factory-agent-state";
 import type { createFactoryInboxState } from "./factory-inbox-state";
 import type { createFactoryUrlSync } from "./factory-url-sync";
@@ -31,7 +37,7 @@ import type { createProjectCommands } from "./project-commands";
 import type { createDesktopReads } from "./reads";
 import type { createRuntimeNavigation } from "./runtime-navigation";
 import type { createTicketCommands } from "./ticket-commands";
-import type { DesktopTopbarModel } from "./topbar";
+import type { OpenTicketPill, TopDockModel } from "./top-dock";
 
 export interface FactoryViewModelsDependencies {
   bootstrap: FactoryDesktopProps;
@@ -120,6 +126,127 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
 
   const knowledgePageList = () => knowledge.pages.data() ?? [];
   const selectedKnowledgePage = () => knowledge.page.data();
+  const {
+    mainPreviewTarget,
+    openHome,
+    openPersonalIDE,
+    openLiveApp,
+    toggleRuntimeSplit,
+    openTicketDocument,
+    closeTicketArtifact,
+    openTicketPreview,
+    openTicketIDE,
+    openTicketSplit,
+    openOrchestrator,
+  } = createDesktopSpaceActions({
+    selectedProjectID: dependencies.selectedProjectID,
+    assistantTicketID: dependencies.assistantTicketID,
+    canDevelopProject: dependencies.canDevelopProject,
+    windowState,
+    agentState,
+    presentation,
+    workspaceActions,
+    runtimeNavigation,
+    conversationSelection,
+    conversationState,
+    reads,
+    selectedProject: board.selectedProject,
+  });
+
+  const needsYouItems = createMemo<InboxItem[]>(() => {
+    const items = inboxState.inbox.view()?.items ?? [];
+    return items.filter((item) => item.needsAction && !isSettingsInputAlert(item));
+  });
+
+  const settingsAlertCount = createMemo(() => {
+    const items = inboxState.inbox.view()?.items ?? [];
+    return items.filter(
+      (item) => isSettingsInputAlert(item) && (item.needsAction || (item.unread && !item.archived)),
+    ).length;
+  });
+
+  const activeSlots = createMemo<SplitPaneSlot[]>(() => {
+    const layout = resolveSplitLayout({
+      space: windowState.desktopSpace(),
+      runtimeSplit: windowState.runtimeSplit(),
+      ticketArtifactMode: windowState.ticketArtifactMode(),
+      ticketChatOpen: windowState.ticketChatOpen(),
+      secondaryPane: windowState.secondaryPane(),
+      panesSwapped: windowState.panesSwapped(),
+    });
+    return [layout.primary, layout.secondary].filter((slot): slot is SplitPaneSlot =>
+      Boolean(slot),
+    );
+  });
+
+  const openTicketPills = createMemo<OpenTicketPill[]>(() => {
+    const activeTicketID =
+      windowState.desktopSpace() === "ticket"
+        ? (windowState.activeWorkspaceTab()?.ticketID ?? dependencies.selectedTicketID())
+        : undefined;
+    return workspaces
+      .tabs()
+      .filter((tab): tab is typeof tab & { ticketID: string } =>
+        Boolean(tab.view === "ticket" && tab.ticketID),
+      )
+      .slice(-3)
+      .map((tab) => ({
+        id: tab.id,
+        ticketID: tab.ticketID,
+        ref: ticketReference(tab.ticketID),
+        title: tab.label,
+        active: tab.ticketID === activeTicketID,
+      }));
+  });
+
+  async function openWikiSpace(beside = false) {
+    if (beside && windowState.desktopSpace() !== "wiki") {
+      await knowledge.open();
+      windowState.setSecondaryPane("chat");
+      return;
+    }
+    windowState.setSecondaryPane(null);
+    windowState.setRuntimeSplit("none");
+    windowState.setPanesSwapped(false);
+    await knowledge.open();
+  }
+
+  function openTicketBeside(ticketID: string) {
+    const currentSpace = windowState.desktopSpace();
+    const keepChat = currentSpace === "chat" || windowState.secondaryPane() === "chat";
+    const keepIDE = currentSpace === "my-ide" || windowState.secondaryPane() === "ide";
+    const keepPreview = currentSpace === "live-app" || windowState.secondaryPane() === "preview";
+    workspaceActions.selectTicket(ticketID, false, true, true, "document");
+    if (keepChat) windowState.setTicketChatOpen(true);
+    else if (keepIDE) windowState.setSecondaryPane("ide");
+    else if (keepPreview) windowState.setSecondaryPane("preview");
+    else windowState.setSecondaryPane("board");
+  }
+
+  async function askFromHome(message: string) {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID || !message.trim()) return;
+    await openOrchestrator(true);
+    await new Promise<void>((resolve) => onSettled(resolve));
+    await conversationCommands.sendProjectMessage(message.trim());
+  }
+
+  async function saveDirectTicket(title: string, description: string): Promise<boolean> {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID || !title.trim()) return false;
+    return projectCommands.createDirectTicket(title.trim(), description, projectID);
+  }
+
+  async function openInboxFromHome(item: InboxItem, beside = false) {
+    await inboxState.startInboxItem(
+      item,
+      needsYouItems().map((entry) => entry.id),
+    );
+    if (beside && item.ticketId) {
+      windowState.setTicketArtifactMode("document");
+      windowState.setTicketChatOpen(true);
+    }
+  }
 
   const documentWindowModel: DocumentWindowModel = {
     get workspaceElement() {
@@ -129,6 +256,35 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
       windowState.refs.workspaceElement = value;
     },
     workspaceView: windowState.workspaceView,
+    desktopSpace: windowState.desktopSpace,
+    narrowViewport: windowState.narrowViewport,
+    railCollapsed: windowState.railCollapsed,
+    selectedProject: board.selectedProject,
+    runtimeSplit: windowState.runtimeSplit,
+    setRuntimeSplit: windowState.setRuntimeSplit,
+    ticketArtifactMode: windowState.ticketArtifactMode,
+    setTicketArtifactMode: windowState.setTicketArtifactMode,
+    ticketChatOpen: windowState.ticketChatOpen,
+    setTicketChatOpen: windowState.setTicketChatOpen,
+    secondaryPane: windowState.secondaryPane,
+    setSecondaryPane: windowState.setSecondaryPane,
+    panesSwapped: windowState.panesSwapped,
+    setPanesSwapped: windowState.setPanesSwapped,
+    swapPanes: windowState.swapPanes,
+    narrowSplitPane: windowState.narrowSplitPane,
+    setNarrowSplitPane: windowState.setNarrowSplitPane,
+    openBoard: openHome,
+    openOrchestrator: (beside = true, options) => void openOrchestrator(beside, options),
+    openWikiSpace: (beside = false) => void openWikiSpace(beside),
+    openIDESpace: (beside = false) => void openPersonalIDE(beside),
+    openPreviewSpace: (beside = false) => void openLiveApp(beside),
+    openTicketBeside,
+    closeTicketArtifact,
+    openTicketPreview,
+    openTicketIDE,
+    openTicketSplit,
+    toggleRuntimeSplit,
+    previewTargets: agentState.previewTargets,
     workspaceWindow: windowState.workspaceWindow,
     workspaceVisible: windowState.workspaceVisible,
     workspaceTabs: workspaces.tabs,
@@ -259,7 +415,32 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     setupVisible,
     preparingImplementation: presentation.preparingImplementation,
     detail: dependencies.detail,
+    delivery: dependencies.delivery,
     dismissAgent: windowState.dismissAgent,
+    collapseTicketChat: () => {
+      if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+      else windowState.setTicketChatOpen(false);
+    },
+    ticketArtifactMode: windowState.ticketArtifactMode,
+    latestRequirement: presentation.latestRequirement,
+    openTicketDocument,
+    openTicketPreview,
+    openTicketIDE,
+    hasTicketPreview: () =>
+      Boolean(
+        presentation.selectedChange() &&
+          runtimeNavigation.ticketPreviewTarget(presentation.selectedChange()?.id),
+      ),
+    hasTicketIDE: () => {
+      const change = presentation.selectedChange();
+      return Boolean(
+        change &&
+          dependencies.canDevelopProject() &&
+          !["cancelled", "cancelling", "delivering", "delivered"].includes(change.state),
+      );
+    },
+    approveDelivery: ticketCommands.approveDelivery,
+    retryReview: ticketCommands.retryReview,
     projectSetup,
     openSettings: workspaceActions.openSettings,
     selectProject: workspaceActions.selectProject,
@@ -344,10 +525,9 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     agentOverlay: windowState.agentOverlay,
     setupVisible,
     selectedProject: board.selectedProject,
+    selectedProjectID: dependencies.selectedProjectID,
     projectsLoading: () => {
       const destination = navigation?.location();
-      // Explicit Project links use the restore/access notice, not the chooser,
-      // including the batched gap between query completeness and selection.
       return (
         planning.projects.completeness() !== "complete" ||
         urlSync.desktopNavigation.pending() ||
@@ -356,6 +536,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     },
     setProjectMenuOpen: windowState.setProjectMenuOpen,
     narrowViewport: windowState.narrowViewport,
+    railCollapsed: windowState.railCollapsed,
     historyTickets: board.historyTickets,
     boardHasMore: board.boardHasMore,
     ticketLimit: planning.ticketLimit,
@@ -371,8 +552,49 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     setFind: planning.setFind,
     boardStatus: board.boardStatus,
     selectTicket: workspaceActions.selectTicket,
+    openTicketBeside,
+    trashTicket: async (ticket) => {
+      await ticketCommands.ticketTrashCommand(ticket.id, "trash");
+    },
+    needsYouItems,
+    openInboxItem: openInboxFromHome,
+    archiveInboxItem: async (item) => {
+      await inboxState.inbox.mark(item, "archive");
+    },
+    askFromHome,
+    saveDirectTicket,
     pending: dependencies.pending,
     openTicketDraft: projectCommands.openTicketDraft,
+    openWorkspaceTab: workspaceActions.openWorkspaceTab,
+    activeMenu: windowState.activeMenu,
+    setActiveMenu: windowState.setActiveMenu,
+    toggleMenu: windowState.toggleMenu,
+    closeMenus: windowState.closeMenus,
+    get wallpaperControlElement() {
+      return windowState.refs.wallpaperControlElement;
+    },
+    set wallpaperControlElement(value) {
+      windowState.refs.wallpaperControlElement = value;
+    },
+    get boardMenuPopover() {
+      return windowState.refs.boardMenuPopover;
+    },
+    set boardMenuPopover(value) {
+      windowState.refs.boardMenuPopover = value;
+    },
+    get wallpaperPopover() {
+      return windowState.refs.wallpaperPopover;
+    },
+    set wallpaperPopover(value) {
+      windowState.refs.wallpaperPopover = value;
+    },
+    canManageProject: dependencies.canManageProject,
+    backgroundSaves: windowState.backgroundSaves,
+    backgroundChoices: windowState.backgroundChoices,
+    backgroundPickerExpanded: windowState.backgroundPickerExpanded,
+    desktopBackgroundKey: windowState.desktopBackgroundKey,
+    chooseDesktopBackground: windowState.chooseDesktopBackground,
+    setBackgroundPickerExpanded: windowState.setBackgroundPickerExpanded,
     scopedTickets: board.scopedTickets,
     epicList: board.epicList,
     lane: board.lane,
@@ -384,95 +606,83 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     tickets: planning.tickets,
   };
 
-  const desktopTopbarModel: DesktopTopbarModel = {
-    agentOpen: windowState.agentOpen,
-    get agentToggleElement() {
-      return windowState.refs.agentToggleElement;
+  const topDockModel: Omit<TopDockModel, "openCommandPalette"> = {
+    bootstrap,
+    space: windowState.desktopSpace,
+    activeSlots,
+    orchestratorActive: () =>
+      windowState.desktopSpace() === "chat" ||
+      windowState.secondaryPane() === "chat" ||
+      (windowState.desktopSpace() === "ticket" && windowState.ticketChatOpen()),
+    needsYouCount: () => needsYouItems().length,
+    needsYouItems,
+    openNeedsYouItem: (item, beside) => void openInboxFromHome(item, beside),
+    archiveNeedsYouItem: (item) => void inboxState.inbox.mark(item, "archive"),
+    settingsAlertCount,
+    selectedProject: board.selectedProject,
+    selectedProjectID: dependencies.selectedProjectID,
+    projects: () => planning.projects.data() ?? [],
+    filteredProjects: board.filteredProjects,
+    projectSearchQuery: dependencies.projectSearchQuery,
+    setProjectSearchQuery: dependencies.setProjectSearchQuery,
+    setPreloadProjectID: planning.setPreloadProjectID,
+    selectProject: workspaceActions.selectProject,
+    openCreateProject: () => {
+      dependencies.setError("");
+      void projectSetup?.open();
     },
-    set agentToggleElement(value) {
-      windowState.refs.agentToggleElement = value;
-    },
-    rememberAgentOpener: windowState.rememberAgentOpener,
-    setAgentOpen: windowState.setAgentOpen,
+    canCreateProject: () => Boolean(bootstrap.session.systemManager && projectSetup),
+    canDevelopProject: dependencies.canDevelopProject,
+    hasLiveApp: () => Boolean(mainPreviewTarget()),
+    activeMenu: windowState.activeMenu,
+    toggleMenu: windowState.toggleMenu,
+    closeMenus: windowState.closeMenus,
     get projectControlElement() {
       return windowState.refs.projectControlElement;
     },
     set projectControlElement(value) {
       windowState.refs.projectControlElement = value;
     },
-    narrowViewport: windowState.narrowViewport,
-    activeMenu: windowState.activeMenu,
-    setActiveMenu: windowState.setActiveMenu,
-    toggleMenu: windowState.toggleMenu,
-    closeMenus: windowState.closeMenus,
-    selectedProject: board.selectedProject,
     get projectPopover() {
       return windowState.refs.projectPopover;
     },
     set projectPopover(value) {
       windowState.refs.projectPopover = value;
     },
-    bootstrap,
-    setError: dependencies.setError,
-    setWorkspaceVisible: windowState.setWorkspaceVisible,
-    projectSetup,
-    projects: planning.projects,
-    projectSearchQuery: dependencies.projectSearchQuery,
-    setProjectSearchQuery: dependencies.setProjectSearchQuery,
-    filteredProjects: board.filteredProjects,
-    selectedProjectID: dependencies.selectedProjectID,
-    setPreloadProjectID: planning.setPreloadProjectID,
-    selectProject: workspaceActions.selectProject,
-    workspaceVisible: windowState.workspaceVisible,
-    setupVisible,
-    workspaceView: windowState.workspaceView,
-    workspaceTabs: workspaces.tabs,
-    openKnowledge: knowledge.open,
-    detail: dependencies.detail,
-    selectedTicketID: dependencies.selectedTicketID,
-    activateWorkspaceTab: workspaceActions.activateWorkspaceTab,
-    selectTicket: workspaceActions.selectTicket,
-    ideTargets: agentState.ideTargets,
-    activeWorkspaceTab: windowState.activeWorkspaceTab,
-    selectedChange: presentation.selectedChange,
-    openIDETarget: runtimeNavigation.openIDETarget,
-    previewTargets: agentState.previewTargets,
-    openPreviewTarget: runtimeNavigation.openPreviewTarget,
-    inboxCount: () => inboxState.inbox.view()?.count,
-    returnToInbox: inboxState.returnToInbox,
-    agentOverlay: windowState.agentOverlay,
-    foundTickets: planning.foundTickets,
-    setFind: planning.setFind,
-    boardStatus: board.boardStatus,
-    pending: dependencies.pending,
-    openTicketDraft: projectCommands.openTicketDraft,
-    get settingsControlElement() {
-      return windowState.refs.settingsControlElement;
+    get profileControlElement() {
+      return windowState.refs.profileControlElement;
     },
-    set settingsControlElement(value) {
-      windowState.refs.settingsControlElement = value;
+    set profileControlElement(value) {
+      windowState.refs.profileControlElement = value;
     },
-    get settingsPopover() {
-      return windowState.refs.settingsPopover;
+    get profilePopover() {
+      return windowState.refs.profilePopover;
     },
-    set settingsPopover(value) {
-      windowState.refs.settingsPopover = value;
+    set profilePopover(value) {
+      windowState.refs.profilePopover = value;
+    },
+    openTicketPills,
+    openHome,
+    openOrchestrator: (beside = true) => void openOrchestrator(beside, { toggle: true }),
+    openWiki: (beside = false) => void openWikiSpace(beside),
+    openIDE: (beside = false) => void openPersonalIDE(beside),
+    openPreview: (beside = false) => void openLiveApp(beside),
+    openTicketPill: (ticketID, beside = false) => {
+      if (beside) openTicketBeside(ticketID);
+      else workspaceActions.selectTicket(ticketID, false, true, true, "document");
+    },
+    closeTicketPill: (ticketID) => {
+      const tab = workspaces.tabs().find((t) => t.view === "ticket" && t.ticketID === ticketID);
+      if (tab) workspaceActions.closeWorkspaceTab(tab.id);
     },
     openSettings: workspaceActions.openSettings,
-    openWorkspaceTab: workspaceActions.openWorkspaceTab,
-    backgroundSaves: windowState.backgroundSaves,
-    canManageProject: dependencies.canManageProject,
-    backgroundChoices: windowState.backgroundChoices,
-    backgroundPickerExpanded: windowState.backgroundPickerExpanded,
-    desktopBackgroundKey: windowState.desktopBackgroundKey,
-    chooseDesktopBackground: windowState.chooseDesktopBackground,
-    setBackgroundPickerExpanded: windowState.setBackgroundPickerExpanded,
+    setError: dependencies.setError,
   };
 
   return {
     documentWindowModel,
     assistantPanelModel,
     projectBoardModel,
-    desktopTopbarModel,
+    topDockModel,
   };
 }

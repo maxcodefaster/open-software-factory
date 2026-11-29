@@ -228,14 +228,6 @@ func verifyNativeProjectTemplate(project, selectedPath string, expected *nativeP
 	return trust.VerifyProjectTemplate(project, selectedPath, expected)
 }
 
-func copyChildExecutable(ctx context.Context, containerID, source, destination string) error {
-	return artifacts.CopyChildExecutable(ctx, containerID, source, destination)
-}
-
-func prepareChildPermissions(ctx context.Context, containerID, connectorPath, assignmentPath string) error {
-	return artifacts.PrepareChildPermissions(ctx, containerID, connectorPath, assignmentPath)
-}
-
 func newContainerFileManager(root string) (*containerFileManager, error) {
 	return containerfiles.NewManager(root)
 }

@@ -1,0 +1,357 @@
+import type { Accessor, SourceAccessor } from "solid-js";
+import { onSettled } from "solid-js";
+import type { createConversationSelection } from "../project-agent/selection";
+import type { createAssistantPresentation } from "./assistant-presentation";
+import type { createConversationState } from "./conversation-state";
+import type { createFactoryAgentState } from "./factory-agent-state";
+import type { createFactoryWindowState } from "./factory-window-state";
+import type { createFactoryWorkspaceActions } from "./factory-workspace-actions";
+import type { createDesktopReads } from "./reads";
+import type { createRuntimeNavigation } from "./runtime-navigation";
+
+export function createDesktopSpaceActions(dependencies: {
+  selectedProjectID: SourceAccessor<string | undefined>;
+  assistantTicketID: () => string | undefined;
+  canDevelopProject: () => boolean;
+  windowState: ReturnType<typeof createFactoryWindowState>;
+  agentState: ReturnType<typeof createFactoryAgentState>;
+  presentation: ReturnType<typeof createAssistantPresentation>;
+  workspaceActions: ReturnType<typeof createFactoryWorkspaceActions>;
+  runtimeNavigation: ReturnType<typeof createRuntimeNavigation>;
+  conversationSelection: ReturnType<typeof createConversationSelection>;
+  conversationState: ReturnType<typeof createConversationState>;
+  reads: ReturnType<typeof createDesktopReads>;
+  selectedProject: Accessor<{ id: string; name: string } | undefined>;
+}) {
+  const {
+    windowState,
+    agentState,
+    presentation,
+    workspaceActions,
+    runtimeNavigation,
+    conversationSelection,
+    conversationState,
+    reads,
+  } = dependencies;
+
+  const personalIDETarget = () => {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID || !dependencies.canDevelopProject()) return undefined;
+    return (
+      agentState.ideTargets().find((target) => !target.changeId) ?? {
+        id: `personal:${projectID}`,
+        label: "My Workspace (main)",
+        detail: "Starts or resumes compute",
+        projectId: projectID,
+      }
+    );
+  };
+
+  const mainPreviewTarget = () => {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID) return undefined;
+    return (
+      agentState.previewTargets().find((target) => target.id.startsWith(`staging:${projectID}`)) ??
+      agentState.previewTargets()[0]
+    );
+  };
+
+  function focusChatComposer() {
+    queueMicrotask(() => {
+      const textarea = windowState.refs.agentPanelElement?.querySelector<HTMLTextAreaElement>(
+        'textarea[name="message"]:not(:disabled)',
+      );
+      textarea?.focus({ preventScroll: true });
+    });
+  }
+
+  function openHome() {
+    windowState.setRuntimeSplit("none");
+    windowState.setSecondaryPane(null);
+    windowState.setPanesSwapped(false);
+    workspaceActions.openBoard();
+  }
+
+  async function openPersonalIDE(beside = false) {
+    const target = personalIDETarget();
+    if (!target) return;
+    if (beside && windowState.desktopSpace() !== "my-ide") {
+      if (windowState.desktopSpace() === "ticket" && presentation.selectedChange()?.id) {
+        const ticketIDE = agentState
+          .ideTargets()
+          .find((candidate) => candidate.changeId === presentation.selectedChange()?.id);
+        await runtimeNavigation.openIDETarget(ticketIDE ?? target, { activate: false });
+      } else {
+        await runtimeNavigation.openIDETarget(target, { activate: false });
+      }
+      if (
+        windowState.desktopSpace() === "ticket" &&
+        (windowState.ticketArtifactMode() === "ide" ||
+          windowState.ticketArtifactMode() === "split-ide-preview")
+      ) {
+        windowState.setTicketArtifactMode("document");
+      }
+      windowState.setRuntimeSplit("none");
+      windowState.setTicketChatOpen(false);
+      windowState.setSecondaryPane("ide");
+      return;
+    }
+    windowState.setSecondaryPane(null);
+    windowState.setRuntimeSplit("none");
+    windowState.setPanesSwapped(false);
+    await runtimeNavigation.openIDETarget(target);
+  }
+
+  async function openLiveApp(beside = false) {
+    const target = mainPreviewTarget();
+    if (!target) return;
+    if (beside && windowState.desktopSpace() !== "live-app") {
+      if (windowState.desktopSpace() === "ticket") {
+        const branchPreview = runtimeNavigation.ticketPreviewTarget(
+          presentation.selectedChange()?.id,
+        );
+        await runtimeNavigation.openPreviewTarget(branchPreview ?? target, { activate: false });
+      } else {
+        await runtimeNavigation.openPreviewTarget(target, { activate: false });
+      }
+      if (
+        windowState.desktopSpace() === "ticket" &&
+        (windowState.ticketArtifactMode() === "preview" ||
+          windowState.ticketArtifactMode() === "split-ide-preview")
+      ) {
+        windowState.setTicketArtifactMode("document");
+      }
+      windowState.setRuntimeSplit("none");
+      windowState.setTicketChatOpen(false);
+      windowState.setSecondaryPane("preview");
+      return;
+    }
+    windowState.setSecondaryPane(null);
+    windowState.setRuntimeSplit("none");
+    windowState.setPanesSwapped(false);
+    await runtimeNavigation.openPreviewTarget(target);
+  }
+
+  async function toggleRuntimeSplit() {
+    if (windowState.runtimeSplit() === "ide-preview") {
+      windowState.setRuntimeSplit("none");
+      return;
+    }
+    const space = windowState.desktopSpace();
+    if (space === "my-ide") {
+      const preview = mainPreviewTarget();
+      if (!preview) return;
+      windowState.setSecondaryPane(null);
+      windowState.setRuntimeSplit("ide-preview");
+      await runtimeNavigation.openPreviewTarget(preview, { activate: false });
+    } else if (space === "live-app") {
+      const ide = personalIDETarget();
+      if (!ide) return;
+      windowState.setSecondaryPane(null);
+      windowState.setRuntimeSplit("ide-preview");
+      await runtimeNavigation.openIDETarget(ide, { activate: false });
+    }
+  }
+
+  function openTicketDocument() {
+    windowState.setTicketArtifactMode("document");
+    windowState.setTicketChatOpen(false);
+    windowState.setSecondaryPane(null);
+    windowState.setRuntimeSplit("none");
+    windowState.setPanesSwapped(false);
+    if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+  }
+
+  function closeTicketArtifact() {
+    windowState.setTicketArtifactMode("none");
+    windowState.setTicketChatOpen(false);
+    windowState.setSecondaryPane(null);
+    windowState.setRuntimeSplit("none");
+    windowState.setPanesSwapped(false);
+    if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+  }
+
+  async function openTicketPreview(beside = false) {
+    const target = runtimeNavigation.ticketPreviewTarget(presentation.selectedChange()?.id);
+    if (!target) return;
+    if (beside && windowState.desktopSpace() === "ticket") {
+      if (
+        windowState.ticketArtifactMode() === "preview" ||
+        windowState.ticketArtifactMode() === "split-ide-preview"
+      ) {
+        windowState.setTicketArtifactMode("document");
+      }
+      windowState.setRuntimeSplit("none");
+      windowState.setTicketChatOpen(false);
+      windowState.setSecondaryPane("preview");
+      await runtimeNavigation.openPreviewTarget(target, { activate: false });
+      return;
+    }
+    windowState.setSecondaryPane(null);
+    windowState.setRuntimeSplit("none");
+    windowState.setPanesSwapped(false);
+    windowState.setTicketArtifactMode("preview");
+    windowState.setTicketChatOpen(false);
+    if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+    await runtimeNavigation.openPreviewTarget(target, { activate: false });
+  }
+
+  async function openTicketIDE(beside = false) {
+    const changeID = presentation.selectedChange()?.id;
+    const target = agentState.ideTargets().find((candidate) => candidate.changeId === changeID);
+    if (!target) return;
+    if (beside && windowState.desktopSpace() === "ticket") {
+      if (
+        windowState.ticketArtifactMode() === "ide" ||
+        windowState.ticketArtifactMode() === "split-ide-preview"
+      ) {
+        windowState.setTicketArtifactMode("document");
+      }
+      windowState.setRuntimeSplit("none");
+      windowState.setTicketChatOpen(false);
+      windowState.setSecondaryPane("ide");
+      await runtimeNavigation.openIDETarget(target, { activate: false });
+      return;
+    }
+    windowState.setSecondaryPane(null);
+    windowState.setRuntimeSplit("none");
+    windowState.setPanesSwapped(false);
+    windowState.setTicketArtifactMode("ide");
+    windowState.setTicketChatOpen(false);
+    if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+    await runtimeNavigation.openIDETarget(target, { activate: false });
+  }
+
+  async function openTicketSplit() {
+    const changeID = presentation.selectedChange()?.id;
+    const ideTarget = agentState.ideTargets().find((candidate) => candidate.changeId === changeID);
+    const previewTarget = runtimeNavigation.ticketPreviewTarget(changeID);
+    if (!ideTarget || !previewTarget) return;
+    windowState.setSecondaryPane(null);
+    windowState.setTicketArtifactMode("split-ide-preview");
+    if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+    await Promise.all([
+      runtimeNavigation.openIDETarget(ideTarget, { activate: false }),
+      runtimeNavigation.openPreviewTarget(previewTarget, { activate: false }),
+    ]);
+  }
+
+  /**
+   * ONE unified Chat Side Panel: opens/toggles beside whatever window is currently open
+   * (Board, Ticket, Wiki, IDE, Preview, Settings) without closing it.
+   * Only expands to full-width chat when `options.full === true` (via the panel's Expand button).
+   */
+  async function openOrchestrator(beside = true, options?: { toggle?: boolean; full?: boolean }) {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID) return;
+    conversationSelection.setSelections((previous) => ({
+      ...previous,
+      [`${projectID}:none`]: "original",
+    }));
+
+    const full = Boolean(options?.full);
+    const toggle = Boolean(options?.toggle);
+    const space = windowState.desktopSpace();
+
+    if (full) {
+      windowState.setSecondaryPane(null);
+      windowState.setRuntimeSplit("none");
+      windowState.setPanesSwapped(false);
+      workspaceActions.openChat(projectID);
+      await new Promise<void>((resolve) => onSettled(resolve));
+      if (dependencies.selectedProjectID() !== projectID) return;
+      const current = conversationState.current();
+      if (!current || current.projectId !== projectID || current.ticketId) {
+        await reads.refreshConversation(projectID, undefined);
+      }
+      focusChatComposer();
+      return;
+    }
+
+    // If currently in expanded full-width chat, dock back cleanly onto Home (or close if toggling)
+    if (space === "chat") {
+      windowState.setRuntimeSplit("none");
+      windowState.setPanesSwapped(false);
+      workspaceActions.openBoard();
+      windowState.setSecondaryPane(toggle ? null : "chat");
+      if (!toggle) focusChatComposer();
+      return;
+    }
+
+    // On a Ticket, toggle/open the unified Side Panel bound to that Ticket's thread
+    if (space === "ticket") {
+      if (windowState.ticketArtifactMode() === "none") {
+        // Already viewing full-screen ticket chat -> dock back beside the Ticket Spec
+        windowState.setTicketArtifactMode("document");
+        windowState.setTicketChatOpen(!toggle);
+        return;
+      }
+      if (toggle && windowState.ticketChatOpen()) {
+        windowState.setTicketChatOpen(false);
+        return;
+      }
+      if (windowState.ticketArtifactMode() === "split-ide-preview") {
+        windowState.setTicketArtifactMode("document");
+      }
+      windowState.setRuntimeSplit("none");
+      windowState.setSecondaryPane(null);
+      windowState.setTicketChatOpen(true);
+      if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+      focusChatComposer();
+      return;
+    }
+
+    // On Board, Wiki, IDE, Preview, Settings, Trash, etc.: toggle/open Side Panel WITHOUT closing window
+    if (beside !== false) {
+      if (toggle && windowState.secondaryPane() === "chat") {
+        windowState.setSecondaryPane(null);
+        return;
+      }
+      windowState.setRuntimeSplit("none");
+      windowState.setSecondaryPane("chat");
+      if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+      await new Promise<void>((resolve) => onSettled(resolve));
+      if (dependencies.selectedProjectID() !== projectID) return;
+      const current = conversationState.current();
+      if (!current || current.projectId !== projectID || current.ticketId) {
+        await reads.refreshConversation(projectID, undefined);
+      }
+      focusChatComposer();
+      return;
+    }
+  }
+
+  function openProjectChat(projectID: string, contextID: string) {
+    if (dependencies.selectedProjectID() !== projectID) {
+      workspaceActions.selectProject(projectID, false, false);
+    }
+    conversationSelection.setSelections((previous) => ({
+      ...previous,
+      [`${projectID}:none`]: contextID,
+    }));
+    windowState.setSecondaryPane(null);
+    windowState.setPanesSwapped(false);
+    workspaceActions.openChat(projectID);
+    onSettled(() => {
+      if (dependencies.selectedProjectID() === projectID) {
+        void reads.refreshConversation(projectID, undefined);
+      }
+    });
+  }
+
+  return {
+    mainPreviewTarget,
+    openHome,
+    openPersonalIDE,
+    openLiveApp,
+    toggleRuntimeSplit,
+    openTicketDocument,
+    closeTicketArtifact,
+    openTicketPreview,
+    openTicketIDE,
+    openTicketSplit,
+    openOrchestrator,
+    openNewChat: () => openOrchestrator(false),
+    openProjectChat,
+  };
+}

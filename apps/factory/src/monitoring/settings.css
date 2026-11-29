@@ -1,5 +1,5 @@
 .input-settings {
-  max-width: 1120px;
+  max-width: var(--settings-canvas-max, 50rem);
   font-size: var(--text-sm);
   line-height: var(--leading-body);
   caret-color: var(--color-focus);
@@ -73,7 +73,8 @@
 .input-wide-title {
   margin: 0;
   font-size: var(--text-xl);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
 }
 .input-settings .input-message {
   margin-bottom: var(--space-3);
@@ -95,11 +96,16 @@
   margin-bottom: var(--space-2);
 }
 .input-list {
-  border-top: 1px solid var(--line-subtle);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md);
+  background: var(--material-card);
+  box-shadow: var(--shadow-card);
 }
 .input-row {
-  padding-block: var(--space-3);
-  border-bottom: 1px solid var(--line-subtle);
+  padding: var(--space-3) var(--space-4);
+}
+.input-row + .input-row {
+  border-top: 1px solid var(--line-subtle);
 }
 .input-row-main {
   align-items: start;
@@ -129,16 +135,15 @@
 .input-settings .input-error {
   color: var(--color-danger);
 }
+.input-row-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
 .input-row-menu {
   position: relative;
   flex: 0 0 auto;
-  margin-top: calc(-1 * var(--space-1));
-}
-.input-row-menu summary {
-  list-style: none;
-}
-.input-row-menu summary::-webkit-details-marker {
-  display: none;
 }
 .input-row-menu > div {
   position: absolute;
@@ -153,7 +158,7 @@
   background: var(--material-popover);
   box-shadow: var(--shadow-float);
 }
-.input-row-menu button {
+.input-row-menu > div button {
   justify-content: start;
   padding: var(--space-2) var(--space-3);
   border: 0;
@@ -162,41 +167,13 @@
   translate: none;
   scale: none;
 }
-.input-row-menu button:hover:not(:disabled) {
+.input-row-menu > div button:hover:not(:disabled) {
   background: var(--material-accent);
-}
-.input-row-details {
-  margin-top: var(--space-2);
-}
-.input-settings summary {
-  cursor: pointer;
-}
-.input-row-details > summary {
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  min-height: var(--control-height);
-  gap: var(--space-1);
-  list-style: none;
-  color: var(--color-ink-muted);
-  font-size: var(--text-xs);
-}
-.input-row-details > summary::-webkit-details-marker {
-  display: none;
-}
-.input-row-details > summary > svg,
-.input-event > summary > svg {
-  transform: rotate(-90deg);
-}
-.input-row-details[open] > summary > svg,
-.input-event[open] > summary > svg {
-  transform: rotate(0);
 }
 .input-detail-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-4);
-  padding-block: var(--space-3) var(--space-1);
 }
 .input-detail-content > section {
   display: grid;
@@ -218,19 +195,11 @@
   padding-block: var(--space-3);
   border-bottom: 1px solid var(--line-subtle);
 }
-.input-event > summary {
+.input-event-header {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: var(--space-3);
   align-items: baseline;
-  list-style: none;
-}
-.input-event > summary::-webkit-details-marker {
-  display: none;
-}
-.input-event > summary > :where(svg) {
-  align-self: start;
-  margin-top: calc(var(--space-1-5) / 2);
 }
 .input-event strong {
   display: block;
@@ -249,7 +218,7 @@
   display: grid;
   justify-items: start;
   gap: var(--space-2);
-  margin: var(--space-2) 0 0 var(--space-6);
+  margin-top: var(--space-2);
 }
 .input-editor,
 .input-setup-result {
@@ -341,18 +310,10 @@
   font-size: var(--text-xs);
 }
 .input-advanced {
+  display: grid;
+  gap: var(--space-2);
   border-top: 1px solid var(--line-subtle);
   padding-top: var(--space-3);
-}
-.input-advanced > summary {
-  min-height: var(--control-height);
-  font-weight: var(--weight-medium);
-}
-.input-advanced > p {
-  color: var(--color-ink-muted);
-}
-.input-advanced > :not(summary) {
-  margin-top: var(--space-3);
 }
 .input-form-actions {
   justify-content: end;
@@ -390,7 +351,7 @@
   color: var(--color-river-deep);
   font-weight: var(--weight-semibold);
 }
-.input-setup-result > button {
+.input-setup-result > button.workspace-action {
   justify-self: start;
   margin-top: var(--space-2);
 }
@@ -413,8 +374,8 @@
   .input-settings {
     padding-inline: var(--space-4);
   }
-  .input-event > summary {
-    grid-template-columns: 16px minmax(0, 1fr) auto;
+  .input-event-header {
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2);
   }
   .input-event .input-state {
@@ -422,7 +383,7 @@
     text-align: right;
   }
   .input-event time {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
   }
   .input-setup-result h3 {
     max-width: 30ch;

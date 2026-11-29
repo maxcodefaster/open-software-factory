@@ -6,6 +6,7 @@ import { APIRequestError } from "../api-client";
 import { plainErrorMessage } from "../command-error";
 import { serverCall } from "../server-functions/result";
 import { saveSkill } from "../server-functions/skills";
+import { SettingsDialog } from "../ui/settings-dialog";
 
 export function SkillRevisionEditor(props: {
   content: SkillContent;
@@ -41,6 +42,8 @@ export function SkillRevisionEditor(props: {
   const [saveNotice, setSaveNotice] = createSignal("");
   const [error, setError] = createSignal("");
   const [reviewed, setReviewed] = createSignal(initial.reviewed);
+  const [compareOpen, setCompareOpen] = createSignal(false);
+  const [sourceOpen, setSourceOpen] = createSignal(false);
   let pending:
     | {
         libraryId: string;
@@ -225,8 +228,8 @@ export function SkillRevisionEditor(props: {
         Saving creates an exact version. Enable it for new work after saving. A personal version
         used in shared Project work becomes inspectable by collaborators.
       </p>
-      <details>
-        <summary>Files, source &amp; options</summary>
+      <section class="settings-section skill-editor-options" aria-label="Files, source and options">
+        <h4>Files, source &amp; options</h4>
         <label>
           Invocation name
           <input
@@ -235,20 +238,18 @@ export function SkillRevisionEditor(props: {
             onInput={(event) => update({ key: event.currentTarget.value })}
           />
         </label>
-        <Show when={props.entry?.revisions[0]}>
-          {(saved) => (
-            <details>
-              <summary>Compare with saved version</summary>
-              <pre>
-                {createPatch(
-                  draft().key,
-                  JSON.stringify(saved().content, null, 2),
-                  JSON.stringify(draft(), null, 2),
-                ).slice(0, 50000)}
-              </pre>
-            </details>
-          )}
-        </Show>
+        <div class="control-actions">
+          <Show when={props.entry?.revisions[0]}>
+            <button type="button" class="quiet-button" onClick={() => setCompareOpen(true)}>
+              Compare with saved version
+            </button>
+          </Show>
+          <Show when={draft().sourceSkill}>
+            <button type="button" class="quiet-button" onClick={() => setSourceOpen(true)}>
+              Original SKILL.md
+            </button>
+          </Show>
+        </div>
         <fieldset class="skill-roles">
           <legend>Available in</legend>
           <For each={["planning", "build"] as const}>
@@ -361,13 +362,43 @@ export function SkillRevisionEditor(props: {
         <Show when={draft().review}>
           <p class="model-settings-note">{draft().review?.adaptations}</p>
         </Show>
-        <Show when={draft().sourceSkill}>
-          <details>
-            <summary>Original SKILL.md</summary>
-            <pre>{draft().sourceSkill}</pre>
-          </details>
-        </Show>
-      </details>
+        <SettingsDialog
+          open={compareOpen() && Boolean(props.entry?.revisions[0])}
+          title="Compare with saved version"
+          wide
+          onClose={() => setCompareOpen(false)}
+          footer={
+            <button type="button" class="primary-button" onClick={() => setCompareOpen(false)}>
+              Done
+            </button>
+          }
+        >
+          <Show when={props.entry?.revisions[0]}>
+            {(saved) => (
+              <pre>
+                {createPatch(
+                  draft().key,
+                  JSON.stringify(saved().content, null, 2),
+                  JSON.stringify(draft(), null, 2),
+                ).slice(0, 50000)}
+              </pre>
+            )}
+          </Show>
+        </SettingsDialog>
+        <SettingsDialog
+          open={sourceOpen() && Boolean(draft().sourceSkill)}
+          title="Original SKILL.md"
+          wide
+          onClose={() => setSourceOpen(false)}
+          footer={
+            <button type="button" class="primary-button" onClick={() => setSourceOpen(false)}>
+              Done
+            </button>
+          }
+        >
+          <pre>{draft().sourceSkill}</pre>
+        </SettingsDialog>
+      </section>
       <Show when={props.warnings?.length}>
         <div class="skill-import-warnings">
           <For each={props.warnings}>{(warning) => <p>{warning}</p>}</For>

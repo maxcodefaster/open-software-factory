@@ -1,10 +1,12 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { z } from "zod";
 import {
   type InterviewAnswer,
   type InterviewQuestion,
   interviewAnswerInput,
   interviewQuestionInput,
 } from "#conversation-domain/conversation";
+import { requirementContentInput } from "#requirement-domain/content";
 import type { AgentMessage } from "./agent/contracts";
 import { composerKeyDown, resizeComposer } from "./assistant-interaction";
 import { attachmentText, readAttachmentContent } from "./attachments/composer";
@@ -38,6 +40,71 @@ function MessageCopy(props: { text: string; scope: string; user?: boolean }) {
     </div>
   );
 }
+const proposalTicketSchema = z.object({
+  title: z.string().trim().min(1),
+  description: z.string().optional(),
+});
+
+const proposalEpicSchema = z.object({
+  epic: z.object({
+    title: z.string().trim().min(1),
+    description: z.string().default(""),
+  }),
+  members: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1),
+      }),
+    )
+    .default([]),
+});
+
+interface ProposalCardPreview {
+  readonly kind: "spec" | "epic";
+  readonly badge: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly checklistLabel: string;
+  readonly checklistItems: readonly string[];
+  readonly memberCount?: number | undefined;
+  readonly showBodyNote: boolean;
+}
+
+function parseProposalCardPreview(entry: ConversationEntry): ProposalCardPreview | undefined {
+  const epicParsed = proposalEpicSchema.safeParse(entry.payload["epicProposal"]);
+  if (epicParsed.success) {
+    const { epic, members } = epicParsed.data;
+    const summary = epic.description.trim();
+    const body = entry.body.trim();
+    return {
+      kind: "epic",
+      badge: "Epic Proposal",
+      title: epic.title,
+      summary: summary || body,
+      checklistLabel: "Proposed Tickets",
+      checklistItems: members.map((member) => member.title),
+      memberCount: members.length,
+      showBodyNote: Boolean(body && summary && body !== summary),
+    };
+  }
+  const requirementParsed = requirementContentInput.safeParse(entry.payload["requirement"]);
+  if (requirementParsed.success) {
+    const ticketParsed = proposalTicketSchema.safeParse(entry.payload["ticket"]);
+    const summary = requirementParsed.data.summary.trim();
+    const body = entry.body.trim();
+    return {
+      kind: "spec",
+      badge: "Spec Proposal",
+      title: ticketParsed.success ? ticketParsed.data.title : "Proposed Specification",
+      summary,
+      checklistLabel: "Acceptance criteria",
+      checklistItems: requirementParsed.data.acceptanceCriteria,
+      showBodyNote: Boolean(body && body !== summary),
+    };
+  }
+  return undefined;
+}
+
 export function conversationQuestion(entry: ConversationEntry): InterviewQuestion | undefined {
   const parsed = interviewQuestionInput.safeParse(entry.payload["question"]);
   return parsed.success ? parsed.data : undefined;
@@ -432,30 +499,106 @@ export function ConversationEntryCard(props: {
     );
   }
   if (entry.kind === "requirement") {
+    const preview = parseProposalCardPreview(entry);
+    const isEpic = Boolean(entry.payload["epicProposal"]);
+    const actionLabel = isEpic
+      ? "Review Epic"
+      : entry.payload["ticketId"]
+        ? "Open Spec"
+        : "Review & Create Ticket";
+    const visibleCriteria = preview ? preview.checklistItems.slice(0, 4) : [];
+    const remainingCriteria = preview
+      ? Math.max(0, preview.checklistItems.length - visibleCriteria.length)
+      : 0;
+
     return (
-      <article class="conversation-requirement" id={`conversation-entry-${entry.id}`} tabindex="-1">
-        <div class="markdown-body" innerHTML={markdownHTML(entry.body)} />
+      <article
+        class={`conversation-requirement spec-proposal-card${isEpic ? " is-epic" : ""}`}
+        id={`conversation-entry-${entry.id}`}
+        tabindex="-1"
+      >
         <MessageCopy text={entry.body} scope={entry.id} />
-        <Show when={entry.payload["epicProposal"] || !props.requirementVisible}>
-          <button
-            type="button"
-            class="quiet-button"
-            disabled={props.pending}
-            onClick={props.onReviewRequirements}
+
+        <Show when={preview?.showBodyNote}>
+          <div
+            class="spec-proposal-commentary markdown-body"
+            innerHTML={markdownHTML(entry.body)}
+          />
+        </Show>
+
+        <div class="spec-proposal-sheet">
+          <header class="spec-proposal-top">
+            <span class="spec-proposal-badge" data-kind={isEpic ? "epic" : "spec"}>
+              <Icon name={isEpic ? "epic" : "ticket"} />
+              <span>{preview?.badge ?? (isEpic ? "Epic Proposal" : "Spec Proposal")}</span>
+            </span>
+            <Show when={preview?.memberCount}>
+              {(count) => (
+                <span class="spec-proposal-count">
+                  {count()} {count() === 1 ? "Ticket" : "Tickets"}
+                </span>
+              )}
+            </Show>
+            <Show when={preview?.title}>
+              {(title) => <h3 class="spec-proposal-title">{title()}</h3>}
+            </Show>
+          </header>
+
+          <Show
+            when={preview}
+            fallback={<div class="markdown-body" innerHTML={markdownHTML(entry.body)} />}
           >
-            {entry.payload["epicProposal"]
-              ? "Review proposed work"
-              : entry.payload["ticketId"]
-                ? "Open ticket"
-                : "Review draft"}
-          </button>
-        </Show>
-        <Show when={props.requirementApproved}>
-          <span class="approved">Approved</span>
-        </Show>
-        <Show when={entry.requirementRevisionId && !props.requirementCurrent}>
-          <small>Superseded by a newer revision</small>
-        </Show>
+            {(card) => (
+              <>
+                <Show when={card().summary}>
+                  {(summary) => <p class="spec-proposal-summary">{summary()}</p>}
+                </Show>
+
+                <Show when={visibleCriteria.length > 0}>
+                  <div class="spec-proposal-checklist-block">
+                    <span class="spec-proposal-checklist-label">{card().checklistLabel}</span>
+                    <ul class="spec-proposal-checklist">
+                      <For each={visibleCriteria}>
+                        {(criterion) => (
+                          <li class="spec-proposal-checklist-item">
+                            <span class="spec-proposal-checkbox" aria-hidden="true" />
+                            <span>
+                              <InlineCodeText text={criterion} />
+                            </span>
+                          </li>
+                        )}
+                      </For>
+                      <Show when={remainingCriteria > 0}>
+                        <li class="spec-proposal-more">+{remainingCriteria} more</li>
+                      </Show>
+                    </ul>
+                  </div>
+                </Show>
+              </>
+            )}
+          </Show>
+
+          <footer class="spec-proposal-footer">
+            <div class="spec-proposal-meta">
+              <Show when={props.requirementApproved}>
+                <span class="approved">Approved</span>
+              </Show>
+              <Show when={entry.requirementRevisionId && !props.requirementCurrent}>
+                <small class="spec-proposal-superseded">Superseded by a newer revision</small>
+              </Show>
+            </div>
+            <Show when={isEpic || !props.requirementVisible}>
+              <button
+                type="button"
+                class="primary-button spec-proposal-cta"
+                disabled={props.pending}
+                onClick={props.onReviewRequirements}
+              >
+                {actionLabel}
+              </button>
+            </Show>
+          </footer>
+        </div>
       </article>
     );
   }

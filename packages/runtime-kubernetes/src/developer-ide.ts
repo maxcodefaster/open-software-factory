@@ -1,10 +1,13 @@
+import { isIP } from "node:net";
 import { z } from "zod";
+import { runCommand } from "./command";
 import { kubernetesCommand } from "./config";
 import {
   createDeveloperIDEKubernetesClient,
   type DeveloperIDEKubernetesClient,
 } from "./developer-ide-kubernetes";
 import { type DeveloperIDEResources, renderDeveloperIDEResources } from "./developer-ide-manifest";
+import { inClusterKubernetesRequest, isInClusterKubernetes } from "./kubernetes-api";
 import { createOwnedServiceForwards, type OwnedServiceForward } from "./owned-service-forward";
 import { startServiceForward } from "./service-forward";
 
@@ -18,6 +21,7 @@ const podSchema = z.object({
   status: z
     .object({
       phase: z.string(),
+      podIP: z.string().optional(),
       conditions: z.array(z.object({ type: z.string(), status: z.string() })).default([]),
     })
     .optional(),
@@ -25,6 +29,7 @@ const podSchema = z.object({
 export interface DeveloperIDEObservation {
   readonly namespaceUID: string;
   readonly podUID: string;
+  readonly podIP?: string;
   readonly ready: boolean;
   readonly failed: boolean;
 }
@@ -90,6 +95,7 @@ export function validateDeveloperIDEObservation(
   return {
     namespaceUID: namespace.uid,
     podUID: pod.metadata.uid,
+    ...(pod.status?.podIP && isIP(pod.status.podIP) ? { podIP: pod.status.podIP } : {}),
     ready:
       pod.status?.conditions.some((item) => item.type === "Ready" && item.status === "True") ??
       false,
@@ -98,6 +104,25 @@ export function validateDeveloperIDEObservation(
 }
 
 async function command(args: string[], input?: unknown) {
+  if (isInClusterKubernetes()) {
+    if (args[0] === "get" && args[1] === "pod" && args[2] && args[3] === "-n" && args[4]) {
+      const res = await inClusterKubernetesRequest(
+        "GET",
+        `/api/v1/namespaces/${encodeURIComponent(args[4])}/pods/${encodeURIComponent(args[2])}`,
+      );
+      if (res.status === 404) return null;
+      if (res.status < 200 || res.status >= 300)
+        throw new Error("Developer IDE infrastructure command failed");
+      return res.body;
+    }
+    if (args[0] === "delete" && args[1] === "--raw" && args[2]) {
+      const res = await inClusterKubernetesRequest("DELETE", args[2], input);
+      if (res.status === 404) return null;
+      if (res.status < 200 || res.status >= 300)
+        throw new Error("Developer IDE infrastructure command failed");
+      return res.body;
+    }
+  }
   const {
     stdout: output,
     stderr: error,
@@ -153,6 +178,13 @@ export function createDeveloperIDEClient(
     },
     async endpoint(input) {
       if (!input.podUID) throw new Error("Developer IDE Pod outcome has not been recorded");
+      if (isInClusterKubernetes() && forward === startServiceForward) {
+        const observed = await observe(input);
+        if (!observed?.ready) throw new Error("Developer IDE is not ready");
+        if (observed.podIP) {
+          return `http://${isIP(observed.podIP) === 6 ? `[${observed.podIP}]` : observed.podIP}:4400`;
+        }
+      }
       const key = JSON.stringify([
         input.identity.userID,
         input.identity.resourceID,
@@ -217,5 +249,3 @@ export function createDeveloperIDEClient(
     },
   };
 }
-
-import { runCommand } from "./command";

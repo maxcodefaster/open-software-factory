@@ -49,7 +49,7 @@ test("Change start requires explicit Implement admission before any database or 
   }
 });
 
-test.each(["stale revision", "partial document", "pending technical planning"] as const)(
+test.each(["stale revision", "partial document"] as const)(
   "Implement rejects %s before saving approval or creating a branch",
   async (scenario) => {
     const keys = {
@@ -105,9 +105,7 @@ test.each(["stale revision", "partial document", "pending technical planning"] a
         message:
           scenario === "stale revision"
             ? "The Ticket changed. Review the current requirements before implementing."
-            : scenario === "partial document"
-              ? "Finish the current specification before implementing."
-              : "Finish Technical Planning before implementing this Ticket.",
+            : "Finish the current specification before implementing.",
       });
       expect(fixture.statements.some(({ text }) => /^(insert|update)/.test(text))).toBe(false);
     } finally {

@@ -4,6 +4,7 @@ import {
   resolveTicketProgressBanner,
   resolveTicketSaveError,
   resolveTicketSaveFeedback,
+  resolveTicketTechnicalBadge,
 } from "./ticket-section-state";
 import type { TicketWorkspaceProps } from "./ticket-workspace-types";
 
@@ -162,9 +163,30 @@ describe("ticket section discriminated states", () => {
     });
     expect(pendingTechBanner.kind).toBe("progress");
     if (pendingTechBanner.kind !== "hidden") {
-      expect(pendingTechBanner.hasActionReasonId).toBe(true);
+      expect(pendingTechBanner.hasActionReasonId).toBe(false);
       expect(pendingTechBanner.message).toContain("Technical planning is unfinished");
+      expect(pendingTechBanner.message).toContain("Implement is ready");
     }
+
+    const pendingTechBadge = resolveTicketTechnicalBadge({
+      workspace: {
+        ...baseWorkspace,
+        latestRevision: {
+          id: "rev-1",
+          ordinal: 1,
+          canonicalContent: "{}",
+          contentDigest: "digest-1",
+        },
+        current: { ...baseWorkspace.current, technicalPlanningPending: true },
+      },
+      hasProposal: false,
+      technical: undefined,
+      technicalDirty: false,
+    });
+    expect(pendingTechBadge).toEqual({
+      kind: "planning-required",
+      label: "Technical design pending",
+    });
 
     const incompleteBanner = resolveTicketProgressBanner({
       workspace: baseWorkspace,

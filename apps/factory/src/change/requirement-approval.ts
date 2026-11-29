@@ -12,7 +12,6 @@ import {
 } from "#db/schema";
 import { projectDevelopmentAuthorityIn } from "../access/authority";
 import { CommandError } from "../command-error";
-import { technicalPlanningOutstandingIn } from "../technical-design/api";
 
 export type ImplementationAdmission = {
   commandID: string;
@@ -70,11 +69,6 @@ export async function ensureImplementationApprovalIn(
     .limit(1);
   if (document && document.revisionID !== implementation.revisionID)
     throw new CommandError("conflict", "Finish the current specification before implementing.");
-  if (await technicalPlanningOutstandingIn(sql, ticketID, implementation.revisionID))
-    throw new CommandError(
-      "conflict",
-      "Finish Technical Planning before implementing this Ticket.",
-    );
   const [technical] = await db
     .select({
       id: technicalDesignRevision.id,

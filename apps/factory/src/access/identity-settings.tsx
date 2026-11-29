@@ -16,6 +16,7 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
   const [mode, setMode] = createSignal("local");
   const [issuer, setIssuer] = createSignal("");
   const [days, setDays] = createSignal(7);
+  const [showDirectory, setShowDirectory] = createSignal(false);
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [notice, setNotice] = createSignal("");
@@ -184,27 +185,37 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
               <p class="model-settings-note">
                 Callback: <code>{location.origin}/api/auth/sso/callback/company</code>
               </p>
-              <details>
-                <summary>Optional directory provisioning</summary>
-                <label class="control-field">
-                  SCIM bearer token
-                  <input
-                    name="directoryToken"
-                    type="password"
-                    minlength={32}
-                    disabled={busy()}
-                    autocomplete="new-password"
-                  />
-                </label>
-                <label class="control-field">
-                  Stable directory claim
-                  <input name="directorySubjectClaim" value="oid" disabled={busy()} />
-                </label>
-                <p class="model-settings-note">
-                  SCIM endpoint: {location.origin}/api/auth/scim/v2. Entra externalId must match the
-                  verified oid claim. Directory changes grant no project roles.
-                </p>
-              </details>
+              <label class="control-check">
+                <input
+                  type="checkbox"
+                  checked={showDirectory()}
+                  disabled={busy()}
+                  onChange={(event) => setShowDirectory(event.currentTarget.checked)}
+                />
+                Configure optional directory provisioning (SCIM)
+              </label>
+              <Show when={showDirectory()}>
+                <div class="access-directory-fields">
+                  <label class="control-field">
+                    SCIM bearer token
+                    <input
+                      name="directoryToken"
+                      type="password"
+                      minlength={32}
+                      disabled={busy()}
+                      autocomplete="new-password"
+                    />
+                  </label>
+                  <label class="control-field">
+                    Stable directory claim
+                    <input name="directorySubjectClaim" value="oid" disabled={busy()} />
+                  </label>
+                  <p class="model-settings-note">
+                    SCIM endpoint: {location.origin}/api/auth/scim/v2. Entra externalId must match
+                    the verified oid claim. Directory changes grant no project roles.
+                  </p>
+                </div>
+              </Show>
             </Show>
             <label class="control-field">
               Browser session duration

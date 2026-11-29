@@ -94,7 +94,7 @@ for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`${origin}/repository-mirrors.html`);
-    await chooseSettingsPage(page, "Repository mirrors", "Factory administration");
+    await chooseSettingsPage(page, "Repository mirrors", "Administration");
     const region = page.getByRole("region", { name: "Repository mirrors", exact: true });
     await expect(region.getByText("No external mirror configured for this Project.")).toBeVisible();
     expect(writes).toBe(0);
@@ -202,7 +202,7 @@ test("a refused mirror target is explained in the danger colour and keeps no tok
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Repository mirrors", "Factory administration");
+  await chooseSettingsPage(page, "Repository mirrors", "Administration");
   const region = page.getByRole("region", { name: "Repository mirrors", exact: true });
   await region.getByLabel("Target Git URL", { exact: true }).fill("https://evil.example/x.git");
   await region.getByLabel("Git username", { exact: true }).fill("git-user");
@@ -228,9 +228,7 @@ test("Project contributors do not receive Factory mirror administration", async 
     },
   });
   await page.goto(`${origin}/repository-mirrors.html?contributor`);
-  await expect(
-    page.getByRole("heading", { name: "Factory administration", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Administration", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Repository mirrors", exact: true })).toHaveCount(
     0,
   );
@@ -273,7 +271,7 @@ test.describe("touch mirror settings", () => {
       },
     });
     await page.goto(`${origin}/repository-mirrors.html`);
-    await chooseSettingsPage(page, "Repository mirrors", "Factory administration");
+    await chooseSettingsPage(page, "Repository mirrors", "Administration");
     const region = page.getByRole("region", { name: "Repository mirrors", exact: true });
     const another = region.getByRole("button", { name: "Add mirror", exact: true });
     await another.tap();
@@ -333,7 +331,7 @@ test("failed attempts and uncertain operations stay distinct and acknowledgement
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Repository mirrors", "Factory administration");
+  await chooseSettingsPage(page, "Repository mirrors", "Administration");
   const region = page.getByRole("region", { name: "Repository mirrors", exact: true });
   await expect(region.getByText(/Last attempt failed/)).toBeVisible();
   await expect(region.getByText(/A mirror operation is unconfirmed/)).toBeVisible();

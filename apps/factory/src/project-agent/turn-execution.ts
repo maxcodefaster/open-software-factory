@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { interviewQuestionInput, type ProjectAgentOutput } from "#conversation-domain/conversation";
+import { modelProvider } from "#conversation-domain/model-connection";
 import type { SkillRevision } from "#conversation-domain/skills";
-import { technicalPlanningBaseInput } from "#requirement-domain/technical-design";
+import {
+  type TechnicalPlanningBase,
+  technicalPlanningBaseInput,
+} from "#requirement-domain/technical-design";
 import type { AgentTurnRecord } from "../agent/turn-record";
 import type { createAgentTurnStore } from "../agent/turns-api";
 import { CommandError } from "../command-error";
@@ -111,6 +115,25 @@ function startLeaseRenewal(
   };
 }
 
+function installationCodingConnection(): ResolvedModelConnection | undefined {
+  const apiKey = process.env["FACTORY_MODEL_API_KEY"]?.trim();
+  if (!apiKey) return undefined;
+  const baseURL = process.env["FACTORY_MODEL_BASE_URL"]?.trim();
+  const provider = modelProvider.parse(process.env["FACTORY_MODEL_PROVIDER"]?.trim() || "openai");
+  return { provider, ...(baseURL ? { baseURL: baseURL.replace(/\/$/, "") } : {}), apiKey };
+}
+
+export function resolveEnvTechnicalConnection(modelId: string): ResolvedModelConnection {
+  const buildModel = process.env["FACTORY_AGENT_MODEL_ID"]?.trim();
+  const planningModel = process.env["FACTORY_PROJECT_AGENT_MODEL"]?.trim();
+  const preferCoding = Boolean(buildModel) && (modelId === buildModel || modelId !== planningModel);
+  if (preferCoding) {
+    const coding = installationCodingConnection();
+    if (coding) return coding;
+  }
+  return installationPlanningConnection();
+}
+
 export async function executeProjectTurn(
   deps: ProjectTurnExecutionDeps,
   record: AgentTurnRecord,
@@ -136,18 +159,27 @@ export async function executeProjectTurn(
   let connection: ResolvedModelConnection;
   let history: ConversationEntry[];
   let loadedSkills: SkillRevision[];
+  let request: ConversationEntry | undefined;
+  let technicalPlanning: TechnicalPlanningBase | undefined;
   try {
     const rawHistory = await readConversationEntries(database, conversationID, command.contextId);
     const canDevelop = await access.canDevelop(command.createdBy, command.projectId);
     history = filterVisibleEntries(rawHistory, canDevelop);
     if (await tryAdvanceInterviewRound(turns, owner, token, command, conversationID, history))
       return;
+    request = planningRequest(command, history);
+    technicalPlanning =
+      request?.payload["intent"] === "technical-planning" || request?.payload["technicalBase"]
+        ? technicalPlanningBaseInput.parse(request?.payload["technicalBase"])
+        : undefined;
     connection = authority.modelConnection
       ? await modelConnections.resolve(
           authority.modelConnection.connectionID,
           authority.modelConnection.version,
         )
-      : installationPlanningConnection();
+      : technicalPlanning
+        ? resolveEnvTechnicalConnection(authority.modelId)
+        : installationPlanningConnection();
     loadedSkills = await skills.load(authority.skillRevisionIds);
   } catch (cause) {
     await turns.failPending(
@@ -163,12 +195,6 @@ export async function executeProjectTurn(
     await turns.failPending(owner.id, token, "The admitted Project input could not be found.");
     throw new Error("Admitted Project input missing");
   }
-
-  const request = planningRequest(command, history);
-  const technicalPlanning =
-    request?.payload["intent"] === "technical-planning"
-      ? technicalPlanningBaseInput.parse(request.payload["technicalBase"])
-      : undefined;
 
   if (!(await turns.beginDispatch(owner.id, token))) {
     await turns.failPending(owner.id, token, "The conversation authority changed before dispatch.");

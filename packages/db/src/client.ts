@@ -56,9 +56,56 @@ export function databaseURL() {
   return "postgresql://factory:factory-local-only@127.0.0.1:57432/factory";
 }
 
+const coordinationPools = new WeakMap<postgres.Sql, () => postgres.Sql>();
+
+/**
+ * Acquire a session advisory lock on a pooled coordination connection associated with `database`,
+ * avoiding per-call TCP/Postgres handshakes while keeping connection usage bounded.
+ */
+export async function withAdvisoryLock<T>(
+  database: Pick<ReturnType<typeof createDatabase>, "client" | "coordination">,
+  lockKey: string,
+  run: (sql: postgres.ReservedSql | postgres.Sql) => Promise<T>,
+): Promise<T> {
+  const getPool = coordinationPools.get(database.client);
+  if (getPool) {
+    const reserved = await getPool().reserve();
+    try {
+      await reserved`SELECT pg_advisory_lock(hashtext(${lockKey}))`;
+      return await run(reserved);
+    } finally {
+      await reserved`SELECT pg_advisory_unlock_all()`.catch(() => {});
+      reserved.release();
+    }
+  }
+  const lock = database.coordination();
+  try {
+    await lock`SELECT pg_advisory_lock(hashtext(${lockKey}))`;
+    return await run(lock);
+  } finally {
+    await lock`SELECT pg_advisory_unlock_all()`.catch(() => {});
+    await lock.end({ timeout: 1 });
+  }
+}
+
 export function createDatabase(max = 10) {
   const url = databaseURL();
   const client = postgres(url, { max });
+  let coordinationPool: postgres.Sql | null = null;
+  const getCoordinationPool = () => {
+    if (!coordinationPool) {
+      coordinationPool = postgres(url, { max: 16, idle_timeout: 20 });
+      drizzleTransaction(coordinationPool);
+    }
+    return coordinationPool;
+  };
+  coordinationPools.set(client, getCoordinationPool);
+  const originalEnd = client.end.bind(client);
+  client.end = (async (options?: { timeout?: number }) => {
+    const pool = coordinationPool;
+    coordinationPool = null;
+    await Promise.all([originalEnd(options), pool ? pool.end(options).catch(() => {}) : undefined]);
+  }) as typeof client.end;
   return {
     client,
     db: drizzleTransaction(client),

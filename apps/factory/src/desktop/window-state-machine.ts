@@ -1,7 +1,13 @@
 import type { DesktopBackgroundKey } from "#interface-domain/background";
 import type { WorkspaceView } from "../workspace-tabs";
 
-export type DesktopMenuOverlay = "none" | "project-menu" | "settings-menu";
+export type DesktopMenuOverlay =
+  | "none"
+  | "project-menu"
+  | "settings-menu"
+  | "board-menu"
+  | "wallpaper-menu"
+  | "profile-menu";
 export type DesktopOverlay = DesktopMenuOverlay | "agent-overlay";
 
 export interface DesktopChromeState {
@@ -66,10 +72,16 @@ export interface DesktopDomRefs {
   noticesElement: HTMLDivElement | undefined;
   projectControlElement: HTMLDivElement | undefined;
   settingsControlElement: HTMLDivElement | undefined;
+  wallpaperControlElement: HTMLDivElement | undefined;
+  profileControlElement: HTMLDivElement | undefined;
   projectPopover: HTMLElement | undefined;
   settingsPopover: HTMLElement | undefined;
+  boardMenuPopover: HTMLElement | undefined;
+  wallpaperPopover: HTMLElement | undefined;
+  profilePopover: HTMLElement | undefined;
   agentPanelElement: HTMLElement | undefined;
   agentToggleElement: HTMLButtonElement | undefined;
+  railToggleElement: HTMLButtonElement | undefined;
 }
 
 export function createDesktopDomRefs(): DesktopDomRefs {
@@ -79,10 +91,16 @@ export function createDesktopDomRefs(): DesktopDomRefs {
     noticesElement: undefined,
     projectControlElement: undefined,
     settingsControlElement: undefined,
+    wallpaperControlElement: undefined,
+    profileControlElement: undefined,
     projectPopover: undefined,
     settingsPopover: undefined,
+    boardMenuPopover: undefined,
+    wallpaperPopover: undefined,
+    profilePopover: undefined,
     agentPanelElement: undefined,
     agentToggleElement: undefined,
+    railToggleElement: undefined,
   };
 }
 

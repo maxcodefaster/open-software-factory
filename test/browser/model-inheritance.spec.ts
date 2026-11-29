@@ -55,15 +55,13 @@ test("Project managers set model defaults and locks; developers select and Reset
     await openProjectMenu(current);
     await current.locator(".project-choice", { hasText: name }).click();
   }
-  async function open(current: Page, group = "Personal") {
+  async function open(current: Page, scope: "personal" | "project" = "personal") {
     await current.getByRole("button", { name: "Settings", exact: true }).click();
     await current.getByRole("button", { name: "Open settings", exact: true }).click();
     const dialog = current.getByRole("region", { name: "Settings", exact: true });
-    await chooseSettingsPage(
-      current,
-      group === "Personal" ? "Model overrides" : "Models",
-      group === "Personal" ? group : `Project · ${group}`,
-    );
+    await chooseSettingsPage(current, "Models", "AI & Tools");
+    const scopeSelect = dialog.getByRole("combobox", { name: "Models scope", exact: true });
+    if (await scopeSelect.isVisible()) await scopeSelect.selectOption(scope);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("combobox", { name: /^Build/ })).toHaveCount(1);
     return dialog;
@@ -100,11 +98,11 @@ test("Project managers set model defaults and locks; developers select and Reset
     );
     const modelId = initial.effective.build.modelId;
     expect(initial.effective.build.allowOverride).toBe(true);
-    const managerDialog = await open(manager, name);
+    const managerDialog = await open(manager, "project");
     await expect(
       managerDialog
         .getByRole("navigation", { name: "Settings navigation" })
-        .getByRole("heading", { name: "Factory administration", exact: true }),
+        .getByRole("heading", { name: "Administration", exact: true }),
     ).toHaveCount(0);
     await managerDialog
       .getByRole("combobox", { name: /^Investigate & Plan/ })
@@ -130,8 +128,9 @@ test("Project managers set model defaults and locks; developers select and Reset
       name: "Build configuration",
       exact: true,
     });
-    await managerBuild.getByText("Build permissions", { exact: true }).click();
-    await managerBuild.getByLabel("Allow personal overrides", { exact: true }).uncheck();
+    await managerBuild.getByRole("button", { name: "Build permissions", exact: true }).click();
+    await managerDialog.getByLabel("Allow personal overrides", { exact: true }).uncheck();
+    await managerDialog.getByRole("button", { name: "Done", exact: true }).click();
     await managerDialog.getByRole("button", { name: "Save models", exact: true }).click();
     await expect(managerDialog.getByRole("status")).toHaveText("Model settings saved");
     await developer.getByRole("button", { name: "Minimize workspace", exact: true }).click();
@@ -166,7 +165,7 @@ test("Project managers set model defaults and locks; developers select and Reset
         .toBeLessThanOrEqual(390);
     }
     await developer.screenshot({ path: ".factory/test-results/model-inheritance/narrow.png" });
-    await managerBuild.getByText("Build permissions", { exact: true }).click();
+    await managerBuild.getByRole("button", { name: "Build permissions", exact: true }).click();
     await manager.setViewportSize({ width: 1440, height: 960 });
     await managerDialog.evaluate((element) => {
       element.scrollTop = 0;

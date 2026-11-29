@@ -1,6 +1,5 @@
 import { For, Show } from "solid-js";
 import { Icon } from "../icon";
-import { WorkspaceActionBar } from "../ui/workspace-actions";
 import type { MonitoringSettingsState } from "./settings-state";
 
 export function MonitoringHookEditor(props: {
@@ -19,34 +18,6 @@ export function MonitoringHookEditor(props: {
           aria-label="Input configuration"
           onSubmit={(event) => props.state.save(event)}
         >
-          <header>
-            <WorkspaceActionBar
-              label="Input editor navigation"
-              status={
-                <h3
-                  tabindex="-1"
-                  ref={(element) => {
-                    props.state.refs.editorHeading = element;
-                  }}
-                >
-                  {activeDraft().input.expectedVersion ? "Edit input" : "New input"}
-                </h3>
-              }
-            >
-              <button
-                type="button"
-                class="workspace-action"
-                disabled={props.state.blocked()}
-                onClick={() => props.state.cancelEdit()}
-              >
-                Back to inputs
-              </button>
-            </WorkspaceActionBar>
-            <p>
-              Give this webhook a task. Factory will clarify incoming requests and prepare
-              requirements automatically.
-            </p>
-          </header>
           <Show when={!props.state.draftHere()}>
             <p role="alert">
               This draft belongs to {activeDraft().projectName}. Return to that Project to save it.
@@ -67,7 +38,7 @@ export function MonitoringHookEditor(props: {
               Task
               <textarea
                 required
-                rows={5}
+                rows={4}
                 maxlength={6000}
                 value={activeDraft().input.instructions}
                 onInput={(event) => props.state.change({ instructions: event.currentTarget.value })}
@@ -145,12 +116,7 @@ export function MonitoringHookEditor(props: {
                 </p>
               </Show>
             </fieldset>
-            <details class="input-advanced" open={props.state.automatic()}>
-              <summary>Automatic implementation</summary>
-              <p>
-                By default, prepared Tickets wait for human approval. You can explicitly delegate
-                bounded application fixes and Delivery.
-              </p>
+            <section class="input-advanced" aria-label="Automatic implementation">
               <label class="control-check">
                 <input
                   type="checkbox"
@@ -166,8 +132,12 @@ export function MonitoringHookEditor(props: {
                 />
                 <span>Enable application Autofix and Delivery</span>
               </label>
+              <p class="input-help">
+                By default, prepared Tickets wait for human approval. You can explicitly delegate
+                bounded application fixes and Delivery.
+              </p>
               <Show when={props.state.automatic()}>
-                <p>
+                <p class="input-help">
                   Only source-grounded application defects are eligible. Verification and
                   independent review remain required. Delivery merges into the configured default
                   branch; it does not deploy to production.
@@ -192,10 +162,15 @@ export function MonitoringHookEditor(props: {
                 </label>
               </Show>
               <Show when={!props.state.view()?.canDelegate}>
-                <p>Autofix requires Project management and Developer access.</p>
+                <p class="input-help">Autofix requires Project management and Developer access.</p>
               </Show>
-            </details>
+            </section>
           </fieldset>
+          <Show when={props.state.error()}>
+            <p class="input-error" role="alert">
+              {props.state.error()}
+            </p>
+          </Show>
           <footer class="input-form-actions">
             <button
               type="button"

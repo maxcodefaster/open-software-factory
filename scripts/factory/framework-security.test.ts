@@ -3,14 +3,13 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { parse } from "jsonc-parser";
 import { verifyFrameworkVersion } from "./framework-image-proof";
 
 const fixedVersion = "1.169.45";
 
 test("document packages stay aligned and reader/editor share the qualified parser versions", async () => {
   const manifest = await Bun.file("package.json").json();
-  const lock = parse(await Bun.file("bun.lock").text()) as {
+  const lock = Bun.JSONC.parse(await Bun.file("bun.lock").text()) as {
     packages: Record<string, [string, ...unknown[]]>;
   };
   const tiptapVersions = Object.entries(manifest.dependencies)

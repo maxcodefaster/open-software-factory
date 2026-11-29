@@ -6,7 +6,7 @@ import type { TicketWorkspaceProps } from "./ticket-workspace-types";
 export type TicketTechnicalBadgeState =
   | { kind: "hidden" }
   | { kind: "editing"; label: "Editing technical design" }
-  | { kind: "planning-required"; label: "Technical planning required" }
+  | { kind: "planning-required"; label: "Technical design pending" }
   | { kind: "stale"; label: "Technical design out of date" }
   | { kind: "review-required"; label: "Developer review required" };
 
@@ -55,7 +55,7 @@ export function resolveTicketTechnicalBadge(options: {
     return { kind: "hidden" };
   if (technicalDirty) return { kind: "editing", label: "Editing technical design" };
   if (workspace.current.technicalPlanningPending)
-    return { kind: "planning-required", label: "Technical planning required" };
+    return { kind: "planning-required", label: "Technical design pending" };
   if (technicalDesignStale(technical, workspace.latestRevision.id))
     return { kind: "stale", label: "Technical design out of date" };
   if (workspace.current.technicalDesignPresent && !workspace.canDevelop)
@@ -180,10 +180,21 @@ export function resolveTicketProgressBanner(options: {
       message: options.incompleteReason,
     };
   }
-  const explainsPlanningReason = Boolean(
+  if (
     !workspace.change &&
-      !workspace.awaitingAnswer &&
-      (workspace.planningBusy || workspace.current.technicalPlanningPending),
+    !workspace.awaitingAnswer &&
+    !workspace.planningBusy &&
+    workspace.current.technicalPlanningPending
+  ) {
+    return {
+      kind: "progress",
+      hasActionReasonId,
+      message:
+        "Technical planning is unfinished. Implement is ready for the saved specification, or continue technical planning.",
+    };
+  }
+  const explainsPlanningReason = Boolean(
+    !workspace.change && !workspace.awaitingAnswer && workspace.planningBusy,
   );
   return {
     kind: "progress",
@@ -213,7 +224,7 @@ export function resolveTicketProgressBanner(options: {
       canDevelop: workspace.canDevelop,
       planning: workspace.planningBusy,
       awaitingAnswer: workspace.awaitingAnswer,
-      technicalPlanningOutstanding: workspace.current.technicalPlanningPending,
+      technicalPlanningOutstanding: false,
     }),
   };
 }

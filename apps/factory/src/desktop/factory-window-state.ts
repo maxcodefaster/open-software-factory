@@ -10,6 +10,13 @@ import { createWindowPresence } from "../window-presence";
 import { workspacePanelID, workspaceTabElementID } from "../workspace-tabbar";
 import { type ProjectWorkspaceState, selectedWorkspaceTab } from "../workspace-tabs";
 import type { DesktopProject } from "./contracts";
+import {
+  type RuntimeSplitMode,
+  resolveDesktopSpace,
+  resolveSplitLayout,
+  type SplitPaneSlot,
+  type TicketArtifactMode,
+} from "./desktop-space-state";
 import { createDesktopFocusController } from "./window-focus";
 import {
   createBackgroundPickerState,
@@ -19,7 +26,6 @@ import {
   type DesktopChromeEvent,
   type DesktopMenuOverlay,
   deferEffect,
-  isAgentOverlay,
   resolveActiveOverlay,
   resolveDesktopTitle,
   resolveNoticesInset,
@@ -64,10 +70,39 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
   const { visible: workspaceVisible } = workspaceWindow;
   const [workspaceFocusTarget, setWorkspaceFocusTarget] = createSignal<string>();
   const agentPresence = createWindowPresence();
-  const { visible: agentOpen, setVisible: setAgentOpen } = agentPresence;
+  const { visible: agentOpen, setVisible: setAgentVisible } = agentPresence;
+  const [userRailCollapsed, setUserRailCollapsed] = createSignal(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = createSignal(false);
+  const [runtimeSplit, setRuntimeSplit] = createSignal<RuntimeSplitMode>("none");
+  const [ticketArtifactMode, setTicketArtifactMode] = createSignal<TicketArtifactMode>("none");
+  const [ticketChatOpen, setTicketChatOpen] = createSignal(false);
+  const [secondaryPane, setSecondaryPane] = createSignal<SplitPaneSlot | null>(null);
+  const [panesSwapped, setPanesSwapped] = createSignal(false);
+  const [narrowSplitPane, setNarrowSplitPane] = createSignal<"primary" | "secondary">("primary");
   const [chrome, setChrome] = createSignal(createInitialDesktopChromeState());
   const refs = createDesktopDomRefs();
   const openers = createFocusOpenerState();
+
+  function setRailCollapsed(value: boolean | ((previous: boolean) => boolean)) {
+    const next = typeof value === "function" ? value(untrack(userRailCollapsed)) : value;
+    setUserRailCollapsed(next);
+    return next;
+  }
+
+  function setAgentOpen(value: boolean | ((previous: boolean) => boolean)) {
+    const next = typeof value === "function" ? value(untrack(agentOpen)) : value;
+    setAgentVisible(next);
+    if (next) {
+      setTicketChatOpen(true);
+      if (untrack(ticketArtifactMode) === "split-ide-preview") {
+        setTicketArtifactMode("document");
+      }
+      if (untrack(narrowViewport) && untrack(ticketArtifactMode) !== "none") {
+        setNarrowSplitPane("secondary");
+      }
+    }
+    return next;
+  }
 
   function dispatchChrome(event: DesktopChromeEvent) {
     const next = transitionDesktopChrome(untrack(chrome), event);
@@ -78,8 +113,8 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
 
   const activeMenu = createMemo(() => chrome().activeMenu);
   const narrowViewport = createMemo(() => chrome().narrowViewport);
-  const agentOverlay = createMemo(() => isAgentOverlay(chrome(), agentOpen()));
-  const activeOverlay = createMemo(() => resolveActiveOverlay(chrome(), agentOpen()));
+  const agentOverlay = () => false;
+  const activeOverlay = createMemo(() => resolveActiveOverlay(chrome(), false));
   const projectMenuOpen = () => activeMenu() === "project-menu";
   const settingsOpen = () => activeMenu() === "settings-menu";
 
@@ -116,10 +151,45 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
     return selectedWorkspaceTab(dependencies.currentWorkspaceState());
   };
   const workspaceView = () => activeWorkspaceTab()?.view;
+  const desktopSpace = createMemo(() =>
+    resolveDesktopSpace(workspaceVisible(), activeWorkspaceTab()),
+  );
+  const stageSplit = createMemo(
+    () =>
+      resolveSplitLayout({
+        space: desktopSpace(),
+        runtimeSplit: runtimeSplit(),
+        ticketArtifactMode: ticketArtifactMode(),
+        ticketChatOpen: ticketChatOpen(),
+        secondaryPane: secondaryPane(),
+        panesSwapped: panesSwapped(),
+      }).split,
+  );
+  // Strict Max-2-Panes Law: whenever the stage shows 2 split panes, automatically
+  // collapse legacy rail flags and reset swap when returning to 1 pane.
+  const railCollapsed = createMemo(() => userRailCollapsed() || stageSplit());
+  const railDrawerMode = createMemo(() => narrowViewport() || stageSplit());
   const activeWorkspaceLabelID = () => {
     const tab = activeWorkspaceTab();
     return tab ? workspaceTabElementID(tab.id) : undefined;
   };
+
+  createEffect(stageSplit, (split) => {
+    if (!split) setPanesSwapped(false);
+  });
+
+  // Sync agentOpen with the current space so conversation subscriptions stay accurate.
+  createEffect(
+    () => [desktopSpace(), ticketChatOpen(), ticketArtifactMode(), secondaryPane()] as const,
+    ([space, chatOpen, artifactMode, secondary]) => {
+      const shouldBeOpen =
+        space === "chat" ||
+        secondary === "chat" ||
+        (space === "ticket" &&
+          (artifactMode === "none" || (chatOpen && artifactMode !== "split-ide-preview")));
+      if (untrack(agentOpen) !== shouldBeOpen) setAgentVisible(shouldBeOpen);
+    },
+  );
 
   // Lasting notices take layout space so they never hide the window tab bar or Board controls.
   onSettled(() => {
@@ -139,9 +209,10 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
   });
 
   onSettled(() => {
-    const query = window.matchMedia("(max-width: 900px)");
+    const query = window.matchMedia("(max-width: 760px)");
     const update = () => {
       if (query.matches && agentOpen()) focus.rememberAgentOpener();
+      if (!query.matches) setMobileDrawerOpen(false);
       dispatchChrome({ type: "viewport-changed", narrow: query.matches });
     };
     update();
@@ -283,9 +354,9 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
   );
 
   createEffect(
-    () => [settingsOpen(), dependencies.selectedProjectID()] as const,
-    ([open]) => {
-      if (!open) return;
+    () => [activeMenu(), dependencies.selectedProjectID()] as const,
+    ([menu]) => {
+      if (menu !== "settings-menu" && menu !== "wallpaper-menu") return;
       // Snapshot on open, not on selection, so saving never moves the focused choice.
       setBackgroundPicker(createBackgroundPickerState(untrack(desktopBackgroundKey)));
     },
@@ -330,10 +401,30 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
     setWorkspaceFocusTarget,
     activeWorkspaceTab,
     workspaceView,
+    desktopSpace,
     activeWorkspaceLabelID,
     agentPresence,
     agentOpen,
     setAgentOpen,
+    railCollapsed,
+    setRailCollapsed,
+    railDrawerMode,
+    stageSplit,
+    mobileDrawerOpen,
+    setMobileDrawerOpen,
+    runtimeSplit,
+    setRuntimeSplit,
+    ticketArtifactMode,
+    setTicketArtifactMode,
+    ticketChatOpen,
+    setTicketChatOpen,
+    secondaryPane,
+    setSecondaryPane,
+    panesSwapped,
+    setPanesSwapped,
+    swapPanes: () => setPanesSwapped((current) => !current),
+    narrowSplitPane,
+    setNarrowSplitPane,
     narrowViewport,
     agentOverlay,
     activeMenu,

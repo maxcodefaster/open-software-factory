@@ -65,12 +65,12 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
       .waitFor({ timeout: 3_000 })
       .then(() => true)
       .catch(() => false);
-    if (reopened) return chooseSettingsPage(current, "Inputs");
+    if (reopened) return chooseSettingsPage(current, "Inputs & delivery");
     await openProjectMenu(current);
     await current.locator(".project-choice").filter({ hasText: projectName }).click();
     await current.getByRole("button", { name: "Settings", exact: true }).click();
     await current.getByRole("button", { name: "Open settings", exact: true }).click();
-    await chooseSettingsPage(current, "Inputs");
+    await chooseSettingsPage(current, "Inputs & delivery");
   }
   async function noOverflow() {
     expect(
@@ -111,7 +111,7 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
     await chooseSettingsPage(page, "MCP connections");
     await page.getByRole("button", { name: "Add MCP", exact: true }).click();
     await mcpUI.getByLabel("Name", { exact: true }).fill("Keep my personal draft");
-    await chooseSettingsPage(page, "Inputs");
+    await chooseSettingsPage(page, "Inputs & delivery");
     await monitoring.getByRole("button", { name: "Add input", exact: true }).click();
     await editor.getByRole("button", { name: "Add source", exact: true }).click();
     await editor.getByRole("button", { name: "Connect a service", exact: true }).click();
@@ -126,7 +126,7 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
       "personal",
     );
     await page.getByRole("button", { name: "Discard draft", exact: true }).click();
-    await chooseSettingsPage(page, "Inputs");
+    await chooseSettingsPage(page, "Inputs & delivery");
     await editor.getByRole("button", { name: "Connect a service", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Choose a source" })).toBeVisible();
     await page.screenshot({ path: `${evidence}/source-picker-desktop.png`, fullPage: true });
@@ -235,7 +235,7 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
     await page.screenshot({ path: `${evidence}/source-approved-desktop.png`, fullPage: true });
     await useSource.focus();
     await page.keyboard.press("Enter");
-    await expect(editor.getByRole("heading", { name: "New input", exact: true })).toBeFocused();
+    await expect(monitoring.getByRole("dialog", { name: "New input", exact: true })).toBeVisible();
     await expect(
       editor.getByRole("button", { name: "Remove Project Sentry", exact: true }),
     ).toBeVisible();
@@ -250,7 +250,7 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
       mcpActions.getByRole("button", { name: "Browse connections", exact: true }),
     ).toBeVisible();
     await mcpActions.getByRole("button", { name: "Browse connections", exact: true }).click();
-    await chooseSettingsPage(page, "Inputs");
+    await chooseSettingsPage(page, "Inputs & delivery");
     await stopConnectMock();
     const sourceView = await serverCall(browserFunction(page, "getMCPLibrary", [projectId]));
     expect(sourceView.choices).toHaveLength(0);
@@ -259,7 +259,7 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
     ).toEqual(["read_issue"]);
     // Remove synthetic discovery from the later eligibility matrix, not the definition.
     await database.client`UPDATE factory.mcp_connection SET state='revoked',version=4 WHERE id=${contextualSourceId}`;
-    await chooseSettingsPage(page, "Inputs");
+    await chooseSettingsPage(page, "Inputs & delivery");
 
     // Only discovery/approval state is synthetic in this UI fixture. It never calls a provider
     // or sends an executable alert. SDK/controller and live lanes cover those boundaries.
@@ -327,7 +327,7 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
         VALUES(${source.id},${revisionId},'ready',1,${crypto.randomUUID()},${JSON.stringify([tool])}::jsonb,${JSON.stringify(allowed)}::jsonb,${admin.id})`;
     }
     await monitoring.getByRole("button", { name: "Add input", exact: true }).click();
-    await expect(editor.getByRole("heading", { name: "New input", exact: true })).toBeFocused();
+    await expect(monitoring.getByRole("dialog", { name: "New input", exact: true })).toBeVisible();
     await editor.getByRole("button", { name: "Add source", exact: true }).click();
     await expect(editor.getByRole("checkbox", { name: /Reviewed Project source/ })).toBeVisible();
     await expect(editor.getByText("Private source", { exact: true })).toHaveCount(0);
@@ -341,7 +341,6 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
         .first()
         .evaluate((element) => getComputedStyle(element).textTransform),
     ).toBe("none");
-    await editor.getByText("Automatic implementation", { exact: true }).click();
     await editor.getByRole("checkbox", { name: "Enable application Autofix and Delivery" }).check();
     await expect(save).toBeDisabled();
     await consent.check();
@@ -413,16 +412,14 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
     await page.screenshot({ path: `${evidence}/created-desktop.png`, fullPage: true });
     await chooseSettingsPage(page, "MCP connections");
-    await chooseSettingsPage(page, "Inputs");
+    await chooseSettingsPage(page, "Inputs & delivery");
     await expect(secret).toBeHidden();
     await expect(monitoring.locator(":scope > .input-message[role='status']")).toHaveCount(0);
 
     const hook = monitoring.getByRole("article", { name: "Invoice errors input", exact: true });
     async function openActions() {
-      if (
-        !(await hook.locator(".input-row-menu").evaluate((node: HTMLDetailsElement) => node.open))
-      )
-        await hook.getByLabel("Actions for Invoice errors").click();
+      const trigger = hook.getByRole("button", { name: "Actions for Invoice errors", exact: true });
+      if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
     }
     await openActions();
     await hook.getByRole("button", { name: "Disable input", exact: true }).focus();
@@ -519,7 +516,7 @@ test("Project Inputs separate automatic preparation, source access, explicit Aut
     await expect(
       peerMonitoring.getByRole("button", { name: "Add input", exact: true }),
     ).toBeVisible();
-    await expect(peerPage.getByText("Factory administration", { exact: true })).toHaveCount(0);
+    await expect(peerPage.getByText("Administration", { exact: true })).toHaveCount(0);
     const denied = await browserFunction(peerPage, "saveProjectInput", [
       projectId,
       fixtureValue(commands[0], "commands[0]"),

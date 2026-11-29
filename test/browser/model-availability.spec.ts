@@ -124,7 +124,7 @@ test("saving a first managed Coding model enables Implement without reloading th
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Open settings", exact: true }).click();
     const settings = page.getByRole("region", { name: "Settings", exact: true });
-    await chooseSettingsPage(page, "Models", "Factory administration");
+    await chooseSettingsPage(page, "Models", "AI & Tools");
     const coding = settings.getByRole("region", { name: "Coding", exact: true });
     await coding.locator(".model-role-connection summary").click();
     await coding.getByLabel("Connection", { exact: true }).selectOption(connectionID);

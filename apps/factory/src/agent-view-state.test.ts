@@ -90,6 +90,9 @@ test("a status-only refresh keeps admitted input while a stopped Workspace is no
   expect(buildAgentActivityNotice({ ...unavailable, runtimeState: "stopped" })).toBe(
     "Activity will load when the Workspace resumes.",
   );
+  expect(buildAgentActivityNotice({ ...unavailable, runtimeState: "paused" })).toBe(
+    "Activity will load when the Workspace resumes.",
+  );
 });
 
 test("startup Stop offers Start rather than a nonexistent Session resume", () => {

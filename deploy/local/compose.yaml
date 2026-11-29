@@ -83,6 +83,32 @@ services:
     stop_grace_period: 10m
     volumes:
       - zero-cache-data:/data
+  voice:
+    image: ${FACTORY_VOICE_IMAGE:?Factory launcher supplies the approved Voice STT image}
+    environment:
+      UVICORN_HOST: "0.0.0.0"
+      UVICORN_PORT: "8000"
+      PRELOAD_MODELS: '["istupakov/parakeet-tdt-0.6b-v3-onnx"]'
+      STT_MODEL_TTL: "-1"
+      WHISPER__INFERENCE_DEVICE: cpu
+      WHISPER__COMPUTE_TYPE: int8
+      OMP_NUM_THREADS: "2"
+      ORT_NUM_THREADS: "2"
+      HOME: /var/lib/voice-cache
+      HF_HOME: /var/lib/voice-cache/hf
+      XDG_CACHE_HOME: /var/lib/voice-cache/xdg
+      DO_NOT_TRACK: "1"
+    ports:
+      - "127.0.0.1:${FACTORY_LOCAL_VOICE_PORT:-8891}:8000"
+    labels: *installation-labels
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:8000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+    volumes:
+      - factory-voice-cache:/var/lib/voice-cache
 volumes:
   factory-postgres:
     labels: *installation-labels
@@ -91,6 +117,8 @@ volumes:
   forgejo-config:
     labels: *installation-labels
   zero-cache-data:
+    labels: *installation-labels
+  factory-voice-cache:
     labels: *installation-labels
 networks:
   default:

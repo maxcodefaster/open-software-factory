@@ -67,15 +67,16 @@ export function requireModelConfiguration(environment: Record<string, string | u
 
 export function requireComposePins(config: { services: Record<string, { image?: unknown }> }) {
   const names = Object.keys(config.services).sort();
-  if (names.join(",") !== "forgejo,postgres,zero-cache")
+  if (names.join(",") !== "forgejo,postgres,voice,zero-cache")
     throw new Error(
-      "Factory local Compose must contain only its pinned PostgreSQL, Forgejo and Zero services",
+      "Factory local Compose must contain only its pinned PostgreSQL, Forgejo, Voice and Zero services",
     );
   for (const service of Object.values(config.services)) requirePinnedImage(service.image);
   for (const [name, image] of Object.entries({
     postgres: imagePins.postgres,
     forgejo: imagePins.forgejo,
     "zero-cache": imagePins.zero,
+    voice: imagePins.voice,
   }))
     if (config.services[name]?.image !== image)
       throw new Error(`Factory local ${name} image differs from its approved service pin`);

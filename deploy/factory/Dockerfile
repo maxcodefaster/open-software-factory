@@ -32,8 +32,14 @@ WORKDIR /opt/factory
 COPY package.json bun.lock ./
 COPY patches ./patches
 RUN bun install --frozen-lockfile
-COPY . .
-RUN NODE_ENV=production bun run factory:build
+COPY tsconfig.json tsconfig.base.json upstream.json ./
+COPY deploy/substrate/pins.json ./deploy/substrate/pins.json
+COPY deploy/helm/factory/image-pins.json ./deploy/helm/factory/image-pins.json
+COPY packages ./packages
+COPY scripts/factory ./scripts/factory
+COPY apps/factory ./apps/factory
+ARG FACTORY_SKIP_PRECOMPRESS=0
+RUN FACTORY_SKIP_PRECOMPRESS="$FACTORY_SKIP_PRECOMPRESS" NODE_ENV=production bun run factory:build
 
 FROM tools AS dependencies
 WORKDIR /opt/factory

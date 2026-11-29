@@ -4,7 +4,7 @@ import {
   type ModelProvider,
   modelProvider,
 } from "#conversation-domain/model-connection";
-import { WorkspaceActionBar } from "../ui/workspace-actions";
+import { SettingsDialog } from "../ui/settings-dialog";
 import {
   type Catalogue,
   type ConnectionFormState,
@@ -15,8 +15,10 @@ import {
 type ActiveFormState = Extract<ConnectionFormState, { kind: "editing" | "saving" }>;
 
 export function ModelConnectionCredentials(props: {
+  active?: boolean;
   data: Catalogue;
   form: ConnectionFormState;
+  saveError?: string;
   disabled: boolean;
   onAdd(): void;
   onEdit(connection: ModelConnectionView): void;
@@ -33,49 +35,61 @@ export function ModelConnectionCredentials(props: {
   const configuredConnections = () => props.data.connections.filter((entry) => entry.configured);
 
   return (
-    <details
-      class="model-credentials"
-      open={Boolean(activeForm()) || savedNotice() || configuredConnections().length === 0}
-    >
-      <summary>
-        Connections <span>Keys encrypted in OpenBao</span>
-      </summary>
-      <section class="model-credentials-body" aria-label="API connections">
-        <WorkspaceActionBar
-          label="Model connection actions"
-          status={
-            <p class="model-settings-note">Saved keys are never shown here or sent to chat.</p>
-          }
-        >
-          <button
-            type="button"
-            class="workspace-action"
-            data-primary="true"
-            disabled={locked()}
-            onClick={props.onAdd}
-          >
+    <section class="settings-section model-credentials" aria-label="API connections">
+      <div class="settings-section-header">
+        <div>
+          <h3>API connections</h3>
+          <p>Keys encrypted in OpenBao. Saved keys are never shown here or sent to chat.</p>
+        </div>
+        <div class="settings-section-actions">
+          <button type="button" class="quiet-button" disabled={locked()} onClick={props.onAdd}>
             Add connection
           </button>
-        </WorkspaceActionBar>
-        <For each={configuredConnections()}>
-          {(entry) => (
-            <div class="model-credential-row">
-              <div>
-                <strong>{connectionLabel(entry)}</strong>
-                <small>Encrypted in OpenBao · v{entry.version}</small>
+        </div>
+      </div>
+
+      <Show
+        when={configuredConnections().length}
+        fallback={<p class="model-settings-note">No saved API connections yet.</p>}
+      >
+        <div class="settings-rows">
+          <For each={configuredConnections()}>
+            {(entry) => (
+              <div class="settings-row model-credential-row">
+                <div class="settings-row-copy">
+                  <strong>{connectionLabel(entry)}</strong>
+                  <small>Encrypted in OpenBao · v{entry.version}</small>
+                </div>
+                <div class="settings-row-control">
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={locked()}
+                    aria-label={`Update key for ${connectionLabel(entry)}`}
+                    onClick={() => props.onEdit(entry)}
+                  >
+                    Update key
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                class="quiet-button"
-                disabled={locked()}
-                aria-label={`Update key for ${connectionLabel(entry)}`}
-                onClick={() => props.onEdit(entry)}
-              >
-                Update key
-              </button>
-            </div>
-          )}
-        </For>
+            )}
+          </For>
+        </div>
+      </Show>
+
+      <Show when={savedNotice()}>
+        <p role="status" class="model-settings-note">
+          Connection encrypted in OpenBao. Choose it above, then save &amp; check a model.
+        </p>
+      </Show>
+
+      <SettingsDialog
+        open={props.active !== false && Boolean(activeForm())}
+        title={activeForm()?.target ? "Update connection key" : "Add connection"}
+        subtitle="Keys are encrypted in OpenBao and never shown after saving."
+        closeDisabled={props.form.kind === "saving"}
+        onClose={props.onCancel}
+      >
         <Show when={activeForm()}>
           {(form) => (
             <form class="model-credential-form" onSubmit={props.onSubmit}>
@@ -114,48 +128,49 @@ export function ModelConnectionCredentials(props: {
                   onInput={(event) => props.onKeyChange(event.currentTarget.value)}
                 />
               </div>
-              <details open={Boolean(form().target?.endpoint)}>
-                <summary>Custom endpoint, including Azure</summary>
-                <label for="connection-endpoint">Approved HTTPS endpoint</label>
+              <div class="model-role">
+                <label for="connection-endpoint">Approved HTTPS endpoint (optional)</label>
                 <input
                   id="connection-endpoint"
                   type="url"
                   value={form().endpoint}
                   disabled={locked()}
-                  placeholder="Use the provider's default endpoint"
+                  placeholder="Use the provider's default endpoint (or custom / Azure URL)"
                   onInput={(event) => props.onEndpointChange(event.currentTarget.value)}
                 />
-              </details>
+              </div>
+              <Show when={props.saveError}>
+                <p role="alert" class="model-settings-error">
+                  {props.saveError}
+                </p>
+              </Show>
               <footer class="model-settings-actions">
-                <button
-                  type="button"
-                  class="quiet-button"
-                  disabled={locked()}
-                  onClick={props.onCancel}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  class="primary-button"
-                  disabled={props.disabled || (!form().apiKey.trim() && !form().pendingSave)}
-                >
-                  {form().kind === "saving"
-                    ? "Saving…"
-                    : form().pendingSave
-                      ? "Retry same save"
-                      : "Save connection"}
-                </button>
+                <div class="control-actions">
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={props.form.kind === "saving"}
+                    onClick={props.onCancel}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    class="primary-button"
+                    disabled={props.disabled || (!form().apiKey.trim() && !form().pendingSave)}
+                  >
+                    {form().kind === "saving"
+                      ? "Saving…"
+                      : form().pendingSave
+                        ? "Retry same save"
+                        : "Save connection"}
+                  </button>
+                </div>
               </footer>
             </form>
           )}
         </Show>
-        <Show when={savedNotice()}>
-          <p role="status" class="model-settings-note">
-            Connection encrypted in OpenBao. Choose it above, then save &amp; check a model.
-          </p>
-        </Show>
-      </section>
-    </details>
+      </SettingsDialog>
+    </section>
   );
 }

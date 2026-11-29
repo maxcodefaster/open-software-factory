@@ -13,6 +13,7 @@ import {
   saveProjectModels,
 } from "../server-functions/models";
 import { serverCall } from "../server-functions/result";
+import { SettingsDialog } from "../ui/settings-dialog";
 
 export function ProjectModelSettings(props: {
   projectID: string;
@@ -22,6 +23,7 @@ export function ProjectModelSettings(props: {
   const [view, setView] = createSignal<InheritedModelSettingsView>();
   const [project, setProject] = createSignal<ProjectSettings>();
   const [personal, setPersonal] = createSignal<PersonalModelSettings>();
+  const [permissionsRole, setPermissionsRole] = createSignal<ModelRole | undefined>();
   const management = () => props.management && view()?.canManageProject === true;
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -113,12 +115,23 @@ export function ProjectModelSettings(props: {
     (projectID) => {
       disposed = false;
       setView(undefined);
+      setPermissionsRole(undefined);
       void load(projectID);
       return () => {
         disposed = true;
       };
     },
   );
+  const roleLabel = (role: ModelRole) => (role === "planning" ? "Investigate & Plan" : "Build");
+  const allowedFor = (current: InheritedModelSettingsView, role: ModelRole) =>
+    management()
+      ? current.system.rules[role].models.filter((id) => current.system.models.includes(id))
+      : current.effective[role].models;
+  const lockedFor = (current: InheritedModelSettingsView, role: ModelRole) =>
+    management()
+      ? !current.system.rules[role].allowOverride
+      : !current.effective[role].allowOverride;
+
   return (
     <div class="model-settings-body">
       <Show
@@ -127,152 +140,89 @@ export function ProjectModelSettings(props: {
       >
         {(current) => (
           <>
-            <form onSubmit={(event) => void save(event)}>
-              <For each={modelRoles}>
-                {(role) => {
-                  const label = () => (role === "planning" ? "Investigate & Plan" : "Build");
-                  const effective = () =>
-                    management() ? current().projectEffective[role] : current().effective[role];
-                  const allowed = () =>
-                    management()
-                      ? current().system.rules[role].models.filter((id) =>
-                          current().system.models.includes(id),
-                        )
-                      : effective().models;
-                  const locked = () =>
-                    management()
-                      ? !current().system.rules[role].allowOverride
-                      : !effective().allowOverride;
-                  return (
-                    <section class="model-role" aria-label={`${label()} configuration`}>
-                      <label for={`${role}-project-model`}>
-                        <strong>{label()}</strong>
-                        <span>
-                          {role === "planning" ? "Research and requirements" : "Implementation"}
-                        </span>
-                      </label>
-                      <div class="model-effective">
-                        <strong>{effective().modelId}</strong>
-                        <small>
-                          {effective().source === "personal"
-                            ? "My selection"
-                            : effective().source === "project"
-                              ? "Inherited from Project"
-                              : "Inherited from Factory"}
-                          {!effective().available ? " · unavailable" : ""}
-                        </small>
-                      </div>
-                      <div class="model-selection">
-                        <select
-                          id={`${role}-project-model`}
-                          value={selection(role) ?? ""}
-                          disabled={busy() || locked()}
-                          onChange={(event) => select(role, event.currentTarget.value || null)}
-                        >
-                          <option value="">Use inherited default</option>
-                          <Show
-                            when={selection(role) && !allowed().includes(selection(role) ?? "")}
-                          >
-                            <option value={selection(role) ?? ""}>
-                              {selection(role)} · no longer permitted
-                            </option>
-                          </Show>
-                          <For each={allowed()}>{(id) => <option value={id}>{id}</option>}</For>
-                        </select>
-                        <button
-                          type="button"
-                          class="quiet-button"
-                          disabled={busy() || selection(role) == null}
-                          onClick={() => select(role, null)}
-                          aria-label={`Reset ${label()}`}
-                        >
-                          Reset
-                        </button>
-                      </div>
-                      <Show when={locked()}>
-                        <p class="model-settings-note">
-                          {management() ? "Locked by Factory policy" : effective().lockedReason}
-                        </p>
-                      </Show>
-                      <Show when={effective().ignoredReason}>
-                        <p class="model-settings-note">{effective().ignoredReason}</p>
-                      </Show>
-                      <Show when={management()}>
-                        <details class="model-policy">
-                          <summary>{label()} permissions</summary>
-                          <label class="model-checkbox">
-                            <input
-                              type="checkbox"
-                              checked={project()?.[role].allowOverride !== false}
-                              disabled={busy() || locked()}
-                              onChange={(event) => {
-                                const allowOverride = event.currentTarget.checked ? null : false;
-                                setProject((previous) =>
-                                  previous
-                                    ? { ...previous, [role]: { ...previous[role], allowOverride } }
-                                    : previous,
-                                );
-                                setSaved(false);
-                              }}
-                            />
-                            Allow personal overrides
+            <form class="settings-section" onSubmit={(event) => void save(event)}>
+              <div class="settings-rows">
+                <For each={modelRoles}>
+                  {(role) => {
+                    const label = () => roleLabel(role);
+                    const effective = () =>
+                      management() ? current().projectEffective[role] : current().effective[role];
+                    const allowed = () => allowedFor(current(), role);
+                    const locked = () => lockedFor(current(), role);
+                    return (
+                      <section
+                        class="settings-row model-role-row"
+                        aria-label={`${label()} configuration`}
+                      >
+                        <div class="settings-row-copy">
+                          <label for={`${role}-project-model`}>
+                            <strong>{label()}</strong>
                           </label>
-                          <fieldset>
-                            <legend>Permitted models</legend>
-                            <For each={allowed()}>
-                              {(id) => (
-                                <label class="model-checkbox">
-                                  <input
-                                    type="checkbox"
-                                    disabled={busy()}
-                                    checked={project()?.[role].models?.includes(id) ?? true}
-                                    onChange={(event) => {
-                                      const checked = event.currentTarget.checked;
-                                      setProject((previous) => {
-                                        if (!previous) return previous;
-                                        const ids = previous[role].models ?? allowed();
-                                        return {
-                                          ...previous,
-                                          [role]: {
-                                            ...previous[role],
-                                            models: checked
-                                              ? [...new Set([...ids, id])]
-                                              : ids.filter((model) => model !== id),
-                                          },
-                                        };
-                                      });
-                                      setSaved(false);
-                                    }}
-                                  />
-                                  {id}
-                                </label>
-                              )}
-                            </For>
-                          </fieldset>
+                          <small>
+                            {role === "planning" ? "Research and requirements" : "Implementation"}
+                          </small>
+                          <div class="model-effective">
+                            <strong>{effective().modelId}</strong>
+                            <small>
+                              {effective().source === "personal"
+                                ? "My selection"
+                                : effective().source === "project"
+                                  ? "Inherited from Project"
+                                  : "Inherited from Factory"}
+                              {!effective().available ? " · unavailable" : ""}
+                            </small>
+                          </div>
+                          <Show when={locked()}>
+                            <p class="model-settings-note">
+                              {management() ? "Locked by Factory policy" : effective().lockedReason}
+                            </p>
+                          </Show>
+                          <Show when={effective().ignoredReason}>
+                            <p class="model-settings-note">{effective().ignoredReason}</p>
+                          </Show>
+                        </div>
+                        <div class="settings-row-control model-selection">
+                          <select
+                            id={`${role}-project-model`}
+                            value={selection(role) ?? ""}
+                            disabled={busy() || locked()}
+                            onChange={(event) => select(role, event.currentTarget.value || null)}
+                          >
+                            <option value="">Use inherited default</option>
+                            <Show
+                              when={selection(role) && !allowed().includes(selection(role) ?? "")}
+                            >
+                              <option value={selection(role) ?? ""}>
+                                {selection(role)} · no longer permitted
+                              </option>
+                            </Show>
+                            <For each={allowed()}>{(id) => <option value={id}>{id}</option>}</For>
+                          </select>
                           <button
                             type="button"
                             class="quiet-button"
-                            disabled={busy()}
-                            onClick={() => {
-                              setProject((previous) =>
-                                previous
-                                  ? {
-                                      ...previous,
-                                      [role]: { modelId: null, models: null, allowOverride: null },
-                                    }
-                                  : previous,
-                              );
-                              setSaved(false);
-                            }}
+                            disabled={busy() || selection(role) == null}
+                            onClick={() => select(role, null)}
+                            aria-label={`Reset ${label()}`}
                           >
-                            Reset {label()} rules to System
+                            Reset
                           </button>
-                        </details>
-                      </Show>
-                    </section>
-                  );
-                }}
-              </For>
+                          <Show when={management()}>
+                            <button
+                              type="button"
+                              class="quiet-button"
+                              disabled={busy()}
+                              onClick={() => setPermissionsRole(role)}
+                            >
+                              {label()} permissions
+                            </button>
+                          </Show>
+                        </div>
+                      </section>
+                    );
+                  }}
+                </For>
+              </div>
               <p class="model-settings-note">
                 Selections apply to new work. Running implementations keep their original model.
               </p>
@@ -289,6 +239,103 @@ export function ProjectModelSettings(props: {
                 </button>
               </footer>
             </form>
+
+            <SettingsDialog
+              open={props.active !== false && Boolean(permissionsRole()) && management()}
+              title={(() => {
+                const role = permissionsRole();
+                return role ? `${roleLabel(role)} permissions` : "Permissions";
+              })()}
+              subtitle="Choose which models developers in this Project can select."
+              onClose={() => setPermissionsRole(undefined)}
+              footer={
+                <button
+                  type="button"
+                  class="primary-button"
+                  onClick={() => setPermissionsRole(undefined)}
+                >
+                  Done
+                </button>
+              }
+            >
+              <Show when={permissionsRole()}>
+                {(role) => {
+                  const allowed = () => allowedFor(current(), role());
+                  const locked = () => lockedFor(current(), role());
+                  return (
+                    <div class="model-policy">
+                      <label class="model-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={project()?.[role()].allowOverride !== false}
+                          disabled={busy() || locked()}
+                          onChange={(event) => {
+                            const allowOverride = event.currentTarget.checked ? null : false;
+                            setProject((previous) =>
+                              previous
+                                ? { ...previous, [role()]: { ...previous[role()], allowOverride } }
+                                : previous,
+                            );
+                            setSaved(false);
+                          }}
+                        />
+                        Allow personal overrides
+                      </label>
+                      <fieldset>
+                        <legend>Permitted models</legend>
+                        <For each={allowed()}>
+                          {(id) => (
+                            <label class="model-checkbox">
+                              <input
+                                type="checkbox"
+                                disabled={busy()}
+                                checked={project()?.[role()].models?.includes(id) ?? true}
+                                onChange={(event) => {
+                                  const checked = event.currentTarget.checked;
+                                  setProject((previous) => {
+                                    if (!previous) return previous;
+                                    const ids = previous[role()].models ?? allowed();
+                                    return {
+                                      ...previous,
+                                      [role()]: {
+                                        ...previous[role()],
+                                        models: checked
+                                          ? [...new Set([...ids, id])]
+                                          : ids.filter((model) => model !== id),
+                                      },
+                                    };
+                                  });
+                                  setSaved(false);
+                                }}
+                              />
+                              {id}
+                            </label>
+                          )}
+                        </For>
+                      </fieldset>
+                      <button
+                        type="button"
+                        class="quiet-button"
+                        disabled={busy()}
+                        onClick={() => {
+                          setProject((previous) =>
+                            previous
+                              ? {
+                                  ...previous,
+                                  [role()]: { modelId: null, models: null, allowOverride: null },
+                                }
+                              : previous,
+                          );
+                          setSaved(false);
+                        }}
+                      >
+                        Reset {roleLabel(role())} rules to System
+                      </button>
+                    </div>
+                  );
+                }}
+              </Show>
+            </SettingsDialog>
           </>
         )}
       </Show>

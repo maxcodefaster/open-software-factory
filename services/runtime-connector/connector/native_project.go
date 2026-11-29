@@ -148,6 +148,6 @@ func readNativeProjectEnvironment(ctx context.Context, entry nativeProject, acto
 			return runtimeEnvironment{}, ctx.Err()
 		case <-timer.C:
 		}
-		delay = min(2*delay, time.Second)
+		delay = min(2*delay, 500*time.Millisecond)
 	}
 }

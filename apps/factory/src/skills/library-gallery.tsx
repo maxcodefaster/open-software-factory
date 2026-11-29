@@ -1,10 +1,11 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type {
   SkillLibraryEntry,
   SkillLibraryView,
   SkillScope,
 } from "#conversation-domain/skill-library";
 import type { SkillRevision } from "#conversation-domain/skills";
+import { SettingsDialog } from "../ui/settings-dialog";
 import { skillCover, skillSummary } from "./cover";
 import { type SkillFilters, skillAvailability } from "./gallery-state";
 import { SkillRevisionDetails } from "./revision-details";
@@ -69,6 +70,7 @@ export function SkillLibraryGallery(props: {
   onOpenSkill: (id: string) => void;
   onClearFilters: () => void;
 }) {
+  const [sharedHistoryOpen, setSharedHistoryOpen] = createSignal(false);
   return (
     <div class="skill-gallery-scroll" hidden={props.hidden} ref={props.onGalleryRef}>
       <Show when={props.managing}>
@@ -160,22 +162,55 @@ export function SkillLibraryGallery(props: {
         </div>
       </Show>
       <Show when={props.view?.sharedVersions.length && !props.managing}>
-        <details class="skill-shared-history">
-          <summary>Versions used in shared work</summary>
-          <p>
-            Only these exact personal versions are visible. Other private versions stay private.
-          </p>
-          <For each={props.view?.sharedVersions}>
-            {(revision) => (
-              <section>
-                <h4>
-                  {revision.content.name} · v{revision.revision}
-                </h4>
-                <SkillRevisionDetails revision={revision} />
-              </section>
-            )}
-          </For>
-        </details>
+        <section class="settings-section skill-shared-history">
+          <div class="settings-rows">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <strong>Versions used in shared work</strong>
+                <small>
+                  Only these exact personal versions are visible. Other private versions stay
+                  private.
+                </small>
+              </div>
+              <div class="settings-row-control">
+                <button
+                  type="button"
+                  class="quiet-button"
+                  onClick={() => setSharedHistoryOpen(true)}
+                >
+                  View versions ({props.view?.sharedVersions.length})
+                </button>
+              </div>
+            </div>
+          </div>
+          <SettingsDialog
+            open={sharedHistoryOpen()}
+            title="Versions used in shared work"
+            subtitle="Only these exact personal versions are visible. Other private versions stay private."
+            wide
+            onClose={() => setSharedHistoryOpen(false)}
+            footer={
+              <button
+                type="button"
+                class="primary-button"
+                onClick={() => setSharedHistoryOpen(false)}
+              >
+                Done
+              </button>
+            }
+          >
+            <For each={props.view?.sharedVersions}>
+              {(revision) => (
+                <section>
+                  <h4>
+                    {revision.content.name} · v{revision.revision}
+                  </h4>
+                  <SkillRevisionDetails revision={revision} />
+                </section>
+              )}
+            </For>
+          </SettingsDialog>
+        </section>
       </Show>
     </div>
   );

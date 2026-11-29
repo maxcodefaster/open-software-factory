@@ -1,5 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
-import { createSubstrateControl, nativeActor, nativeSnapshot } from "./substrate-control";
+import {
+  closePersistentSubstrateBridges,
+  createPersistentSubstrateControl,
+  createSubstrateControl,
+  nativeActor,
+  nativeSnapshot,
+  SubstrateRPCError,
+} from "./substrate-control";
 
 const snapshot = nativeSnapshot.parse({
   uuid: crypto.randomUUID(),
@@ -160,6 +167,75 @@ test("native lifecycle bridge waits for Substrate finalization while reads keep 
       expect(Object.keys(options?.env ?? {})).toEqual(["PATH"]);
     }
   } finally {
+    spawn.mockRestore();
+  }
+});
+
+test("native snapshot accepts microvm sandbox class alongside gvisor", () => {
+  const candidate = {
+    ...snapshot,
+    sandboxRuntime: { ...snapshot.sandboxRuntime, sandboxClass: "microvm" as const },
+  };
+  expect(nativeSnapshot.parse(candidate)).toEqual(candidate);
+});
+
+test("persistent Substrate bridge multiplexes RPCs over one spawned --serve process", async () => {
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let exitResolve: ((code: number) => void) | undefined;
+  const written: string[] = [];
+  const spawn = spyOn(Bun, "spawn").mockImplementation((...args: unknown[]) => {
+    expect(args[0]).toEqual(["/owned/persistent-bridge", "--serve"]);
+    const opts = args[1] as { env?: Record<string, string | undefined> };
+    expect(Object.keys(opts.env ?? {})).toEqual(["PATH"]);
+    const stdout = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    });
+    return {
+      stdin: {
+        write(chunk: string) {
+          written.push(chunk);
+          const parsed = JSON.parse(chunk.trim()) as { id: string; method: string };
+          const reply =
+            parsed.method === "FailMe"
+              ? { id: parsed.id, error: { code: "NotFound", message: "missing" } }
+              : { id: parsed.id, result: { method: parsed.method } };
+          controller?.enqueue(new TextEncoder().encode(`${JSON.stringify(reply)}\n`));
+        },
+        flush() {},
+        end() {
+          controller?.close();
+          exitResolve?.(0);
+        },
+      },
+      stdout,
+      stderr: new Response("").body,
+      exitCode: null,
+      kill() {
+        exitResolve?.(0);
+      },
+      exited: new Promise<number>((resolve) => {
+        exitResolve = resolve;
+      }),
+    } as unknown as ReturnType<typeof Bun.spawn>;
+  });
+  try {
+    const call = createPersistentSubstrateControl({
+      bridge: "/owned/persistent-bridge",
+      endpoint: "127.0.0.1:1",
+      serverName: "api.ate-system.svc",
+      caFile: "/owned/ca",
+      tokenFile: "/owned/token",
+    });
+    const [a, b] = await Promise.all([call("GetActor", { a: 1 }), call("GetAtespace", { b: 2 })]);
+    expect(a).toEqual({ method: "GetActor" });
+    expect(b).toEqual({ method: "GetAtespace" });
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(written).toHaveLength(2);
+    await expect(call("FailMe", {})).rejects.toBeInstanceOf(SubstrateRPCError);
+  } finally {
+    closePersistentSubstrateBridges();
     spawn.mockRestore();
   }
 });

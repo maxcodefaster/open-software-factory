@@ -110,6 +110,7 @@
   --space-1: 4px;
   --space-1-5: 6px;
   --space-2: 8px;
+  --space-2-5: 10px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 20px;
@@ -117,6 +118,8 @@
   --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
+  --document-tail-space: max(var(--space-8), 28vh);
+  --palette-top-offset: min(13vh, 108px);
 
   --board-heading-height: var(--control-height);
   --board-heading-gap: var(--space-2);

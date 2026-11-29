@@ -90,8 +90,7 @@ export async function wireProduct({
       await forgeAccess.protectChange(changeID, [forgeOwner]);
     },
   );
-  await changeController.recover();
-  await buildBrowserController.recover();
+  await Promise.all([changeController.recover(), buildBrowserController.recover()]);
 
   const changeWriters = createChangeWriterController({
     database,
@@ -149,11 +148,12 @@ export async function wireProduct({
     agentController,
     deliveryController,
   );
-  await ticketTrash.recover();
-  await deliveryController.recover();
-
   const knowledgeController = createKnowledgeController(database);
-  await knowledgeController.recover();
+  await Promise.all([
+    ticketTrash.recover(),
+    deliveryController.recover(),
+    knowledgeController.recover(),
+  ]);
 
   const projectAgentController = createProjectAgentController(
     database,
@@ -182,8 +182,7 @@ export async function wireProduct({
     void monitoringWorker.project(projectID).catch(reportFailure("Monitoring project run"));
   });
   const monitoringRoutes = createMonitoringRoutes(monitoringController);
-  await monitoringWorker.recover();
-  await accessRevocation.start();
+  await Promise.all([monitoringWorker.recover(), accessRevocation.start()]);
 
   const preparationForge = createForgejoClient({
     apiURL: forgeAPIURL,
@@ -356,14 +355,12 @@ export async function wireProduct({
     forgeOwner: forgeOwner,
   });
 
-  await setupInspection
-    .recover()
-    .catch(reportFailure("Project inspection recovery is unavailable"));
-  await projectSetup.recover().catch(reportFailure("Project setup recovery is unavailable"));
-  await setupReadiness
-    .recover()
-    .catch(reportFailure("Project preparation recovery is unavailable"));
-  await projectService.recover().catch(reportFailure("Registered Project recovery is unavailable"));
+  await Promise.all([
+    setupInspection.recover().catch(reportFailure("Project inspection recovery is unavailable")),
+    projectSetup.recover().catch(reportFailure("Project setup recovery is unavailable")),
+    setupReadiness.recover().catch(reportFailure("Project preparation recovery is unavailable")),
+    projectService.recover().catch(reportFailure("Registered Project recovery is unavailable")),
+  ]);
 
   return {
     ticketDocuments,

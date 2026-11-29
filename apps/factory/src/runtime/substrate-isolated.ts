@@ -3,7 +3,10 @@ import { and, eq, inArray, isNull, sql as query } from "drizzle-orm";
 import { type createDatabase, drizzleTransaction } from "#db/client";
 import { runtimeAttempt, substrateProvision } from "#db/schema";
 import { runtimeIdentity } from "#runtime-domain/identity";
-import { createSubstrateControl, type SubstrateCall } from "#runtime-kubernetes/substrate-control";
+import {
+  createPersistentSubstrateControl,
+  type SubstrateCall,
+} from "#runtime-kubernetes/substrate-control";
 import type { SystemContract } from "#system-contract/system-contract";
 import { createCodingRuntimeShutdown } from "../agent/runtime-api";
 import type { RuntimeHub } from "./hub";
@@ -53,8 +56,8 @@ export function createSubstrateIsolated(
   readConfiguration?: ProjectConfigurationReader,
 ) {
   const config = substrateWorkspaceConfiguration(input);
-  const editor = editorCall ?? createSubstrateControl(config.connection);
-  const owner = provisionerCall ?? createSubstrateControl(config.provisioner);
+  const editor = editorCall ?? createPersistentSubstrateControl(config.connection);
+  const owner = provisionerCall ?? createPersistentSubstrateControl(config.provisioner);
 
   async function saved(attemptID: string, sql = database.client): Promise<IsolatedProvision> {
     const [selected] = await drizzleTransaction(sql)

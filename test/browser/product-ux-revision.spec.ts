@@ -83,20 +83,15 @@ test("Agent opener stays square even with a long Project label on narrow screens
 test("Models and Skills are visible entry points in Settings", async ({ page }) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsScope(page, "personal");
-  const personal = page
+  await chooseSettingsScope(page, "ai-tools");
+  const aiTools = page
     .getByRole("navigation", { name: "Settings navigation" })
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Personal", exact: true }) });
-  await expect(personal.getByRole("button", { name: "Model overrides", exact: true })).toBeVisible({
+    .filter({ has: page.getByRole("heading", { name: "AI & Tools", exact: true }) });
+  await expect(aiTools.getByRole("button", { name: "Models", exact: true })).toBeVisible({
     timeout: 3_000,
   });
-  await chooseSettingsScope(page, "libraries");
-  await expect(
-    page
-      .getByRole("navigation", { name: "Settings navigation" })
-      .getByRole("button", { name: "Skills", exact: true }),
-  ).toBeVisible({
+  await expect(aiTools.getByRole("button", { name: "Skills", exact: true })).toBeVisible({
     timeout: 3_000,
   });
 });

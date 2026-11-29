@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -10,6 +12,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net"
 	"os"
@@ -349,5 +352,128 @@ func TestPublicGRPCTrustTokenRotationAndSafety(t *testing.T) {
 	c.Method = "CreateGlobalAccessPolicy"
 	if _, err := call(ctx, c); err == nil {
 		t.Fatal("global policy administration exposed")
+	}
+}
+
+func TestServeModeMultiplexingAndRotation(t *testing.T) {
+	pair, ca := testCertificate(t, "api.ate-system.svc")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{
+		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair},
+	})))
+	ate.RegisterControlServer(server, &testControl{})
+	go func() { _ = server.Serve(listener) }()
+	defer server.Stop()
+
+	dir := t.TempDir()
+	caFile := filepath.Join(dir, "ca")
+	tokenFile := filepath.Join(dir, "token")
+	if err := os.WriteFile(caFile, ca, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tokenFile, []byte("rotated-api-audience-token"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(ctx, inR, outW)
+		_ = outW.Close()
+	}()
+
+	send := func(req command) {
+		t.Helper()
+		b, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := inW.Write(append(b, '\n')); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := bufio.NewScanner(outR)
+	recv := func() serveResponse {
+		t.Helper()
+		if !reader.Scan() {
+			t.Fatalf("unexpected EOF reading serve response: %v", reader.Err())
+		}
+		var resp serveResponse
+		if err := json.Unmarshal(reader.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	base := command{
+		Endpoint:   listener.Addr().String(),
+		ServerName: "api.ate-system.svc",
+		CAFile:     caFile,
+		TokenFile:  tokenFile,
+		Method:     "GetActor",
+		Request:    json.RawMessage(`{"actor":{"atespace":"owned","name":"original"}}`),
+	}
+
+	// Send two concurrent requests to verify multiplexing over the pooled channel.
+	r1 := base
+	r1.ID = "req-1"
+	r2 := base
+	r2.ID = "req-2"
+	send(r1)
+	send(r2)
+	seen := map[string]bool{}
+	for range 2 {
+		resp := recv()
+		if resp.Error != nil {
+			t.Fatalf("unexpected RPC error for %s: %+v", resp.ID, resp.Error)
+		}
+		if !bytes.Contains(resp.Result, []byte(`"original-uid"`)) {
+			t.Fatalf("missing actor uid in %s", string(resp.Result))
+		}
+		seen[resp.ID] = true
+	}
+	if !seen["req-1"] || !seen["req-2"] {
+		t.Fatalf("missing multiplexed responses: %+v", seen)
+	}
+
+	// Rotate token to an invalid value and verify the pooled bridge picks it up immediately.
+	if err := os.WriteFile(tokenFile, []byte("wrong-token"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r3 := base
+	r3.ID = "req-3"
+	send(r3)
+	if resp := recv(); resp.Error == nil || resp.Error.Code != codes.Unauthenticated.String() {
+		t.Fatalf("expected Unauthenticated after token rotation, got %+v", resp)
+	}
+
+	// Restore token and rotate CA to an untrusted cert, then restore CA.
+	if err := os.WriteFile(tokenFile, []byte("rotated-api-audience-token"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, wrongCA := testCertificate(t, "wrong.invalid")
+	if err := os.WriteFile(caFile, wrongCA, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Restore valid CA and confirm the pool re-dials cleanly.
+	if err := os.WriteFile(caFile, ca, 0600); err != nil {
+		t.Fatal(err)
+	}
+	r4 := base
+	r4.ID = "req-4"
+	send(r4)
+	if resp := recv(); resp.Error != nil {
+		t.Fatalf("expected success after CA restore, got %+v", resp.Error)
+	}
+
+	_ = inW.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("serve exited with error: %v", err)
 	}
 }

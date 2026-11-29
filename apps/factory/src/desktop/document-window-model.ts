@@ -26,7 +26,18 @@ import type { AppPreview, RuntimeAttempt, RuntimeDockTarget } from "../runtime/c
 import type { createWindowPresence } from "../window-presence";
 import type { WorkspaceTab, WorkspaceView } from "../workspace-tabs";
 import type { createBoardProjection } from "./board-projection";
-import type { DesktopMutation, FactoryDesktopProps, TicketDetail } from "./contracts";
+import type {
+  DesktopMutation,
+  DesktopProject,
+  FactoryDesktopProps,
+  TicketDetail,
+} from "./contracts";
+import type {
+  DesktopSpaceKind,
+  RuntimeSplitMode,
+  SplitPaneSlot,
+  TicketArtifactMode,
+} from "./desktop-space-state";
 import type { ImplementationPreparation } from "./factory-agent-state";
 
 type KnowledgePagesResult = NonNullable<
@@ -43,6 +54,35 @@ export interface TicketSaveResult {
 export interface DocumentWindowModel {
   workspaceElement: HTMLElement | undefined;
   workspaceView: () => WorkspaceView | undefined;
+  desktopSpace: Accessor<DesktopSpaceKind>;
+  narrowViewport: Accessor<boolean>;
+  railCollapsed: Accessor<boolean>;
+  selectedProject: Accessor<DesktopProject | undefined>;
+  runtimeSplit: SourceAccessor<RuntimeSplitMode>;
+  setRuntimeSplit: Setter<RuntimeSplitMode>;
+  ticketArtifactMode: SourceAccessor<TicketArtifactMode>;
+  setTicketArtifactMode: Setter<TicketArtifactMode>;
+  ticketChatOpen: SourceAccessor<boolean>;
+  setTicketChatOpen: Setter<boolean>;
+  secondaryPane: SourceAccessor<SplitPaneSlot | null>;
+  setSecondaryPane: Setter<SplitPaneSlot | null>;
+  panesSwapped: SourceAccessor<boolean>;
+  setPanesSwapped: Setter<boolean>;
+  swapPanes: () => void;
+  narrowSplitPane: SourceAccessor<"primary" | "secondary">;
+  setNarrowSplitPane: Setter<"primary" | "secondary">;
+  openBoard: () => void;
+  openOrchestrator: (beside?: boolean, options?: { toggle?: boolean; full?: boolean }) => void;
+  openWikiSpace: (beside?: boolean) => void;
+  openIDESpace: (beside?: boolean) => void;
+  openPreviewSpace: (beside?: boolean) => void;
+  openTicketBeside: (ticketID: string) => void;
+  closeTicketArtifact: () => void;
+  openTicketPreview: (beside?: boolean) => Promise<void>;
+  openTicketIDE: (beside?: boolean) => Promise<void>;
+  openTicketSplit: () => Promise<void>;
+  toggleRuntimeSplit: () => Promise<void>;
+  previewTargets: () => RuntimeDockTarget[];
   workspaceWindow: ReturnType<typeof createWindowPresence>;
   workspaceVisible: SourceAccessor<boolean>;
   workspaceTabs: () => WorkspaceTab[];
@@ -117,10 +157,10 @@ export interface DocumentWindowModel {
   resumeCoding: () => Promise<void>;
   stopAgent: () => Promise<void>;
   ideTargets: () => RuntimeDockTarget[];
-  openIDETarget: (target: RuntimeDockTarget) => Promise<void>;
+  openIDETarget: (target: RuntimeDockTarget, options?: { activate?: boolean }) => Promise<void>;
   startPersonalIDE: () => Promise<void>;
   ticketPreviewTarget: (changeID: string | undefined) => RuntimeDockTarget | undefined;
-  openPreviewTarget: (target: RuntimeDockTarget) => Promise<void>;
+  openPreviewTarget: (target: RuntimeDockTarget, options?: { activate?: boolean }) => Promise<void>;
   retryMainPreview: (tab: WorkspaceTab) => Promise<void>;
   approveDelivery: (changeID: string) => Promise<void>;
   retryReview: (changeID: string) => Promise<void>;

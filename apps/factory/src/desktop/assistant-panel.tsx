@@ -1,149 +1,150 @@
 import { Show, untrack } from "solid-js";
-import { ConversationSwitcher } from "../conversation-switcher";
 import { Icon } from "../icon";
-import { InboxSourceNavigation } from "../inbox/source-navigation";
-import { ProjectSetupPanel } from "../setup/panel";
+import { ticketReference } from "../projects/ticket-content";
 import { ChangeWriterStatus } from "../writer-status";
 import { AssistantComposer } from "./assistant-composer";
 import type { AssistantPanelModel } from "./assistant-panel-model";
 import { AssistantStatusNotices } from "./assistant-status-notices";
 import { AssistantThread } from "./assistant-thread";
+import { OrchestratorPulseBar } from "./orchestrator-objects";
+import { TicketInlineCard } from "./ticket-inline-cards";
+import { WindowHeader } from "./window-header";
 
 export type { AssistantPanelModel } from "./assistant-panel-model";
 
-export function AssistantPanel(props: { model: AssistantPanelModel }) {
+export function AssistantPanel(props: {
+  model: AssistantPanelModel;
+  surface: "full" | "ticket";
+  split?: boolean | undefined;
+  onToggleExpand?: (() => void) | undefined;
+  onSwap?: (() => void) | undefined;
+  onCloseWindow?: () => void;
+  onHeaderContextMenu?: (event: MouseEvent) => void;
+}) {
   // The model identity is stable; its accessors retain live state.
   const model = untrack(() => props.model);
   const ticketImplementationSelected = () =>
     Boolean(
       model.assistantTicketID() && model.assistantTicketID() === model.selectedChange()?.ticketId,
     );
+  const currentTicket = () => {
+    const detailed = model.detail()?.ticket;
+    if (detailed) return detailed;
+    const id = model.assistantTicketID();
+    return id ? model.ticketList().find((candidate) => candidate.id === id) : undefined;
+  };
+  const artifactClosed = () => props.surface === "ticket" && model.ticketArtifactMode() === "none";
+
+  const ticketRef = () => {
+    const id = currentTicket()?.id ?? model.assistantTicketID();
+    return id ? ticketReference(id) : "Ticket";
+  };
+
   return (
-    <Show when={model.agentPresence.present()}>
-      <section
-        class="agent-panel"
-        data-closing={model.agentPresence.closing() ? "true" : "false"}
-        onAnimationEnd={(event) => {
-          if (event.target === event.currentTarget && event.animationName === "panel-out")
-            model.agentPresence.finishExit();
+    <section
+      class={`agent-panel chat-surface chat-surface-${props.surface}`}
+      role={props.surface === "ticket" ? "complementary" : "region"}
+      aria-label={props.surface === "ticket" ? "Ticket chat" : "Project chat"}
+      ref={model.agentPanelElement}
+    >
+      <WindowHeader
+        slot="chat"
+        icon="agent"
+        title={props.surface === "ticket" ? `${ticketRef()} · Chat` : "Factory Assistant"}
+        subtitle={
+          props.surface === "ticket"
+            ? artifactClosed()
+              ? currentTicket()?.title
+              : undefined
+            : model.selectedProject()?.name
+        }
+        actions={
+          <>
+            <Show when={artifactClosed()}>
+              <button
+                type="button"
+                class="workspace-action"
+                onClick={model.openTicketDocument}
+                title="Open full Ticket spec"
+              >
+                <Icon name="ticket" />
+                <span>Spec</span>
+              </button>
+            </Show>
+            <Show when={props.onToggleExpand}>
+              {(onToggleExpand) => (
+                <button
+                  type="button"
+                  class="bare-icon window-utility-button"
+                  aria-label={props.split ? "Expand chat to full width" : "Dock chat as side panel"}
+                  title={props.split ? "Expand to full width" : "Dock as side panel"}
+                  onClick={() => onToggleExpand()()}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <Show
+                      when={!props.split}
+                      fallback={<path d="M15 4h5v5m0-5-6 6M9 20H4v-5m0 5 6-6" />}
+                    >
+                      <path d="M14 10h5V5m-5 5 6-6M10 14H5v5m5-5-6 6" />
+                    </Show>
+                  </svg>
+                </button>
+              )}
+            </Show>
+          </>
+        }
+        split={props.split}
+        draggable={false}
+        onSwap={undefined}
+        onClose={() => {
+          if (props.onCloseWindow) props.onCloseWindow();
+          else model.collapseTicketChat();
         }}
-        aria-hidden={model.agentOpen() ? "false" : "true"}
-        {...(model.agentOverlay()
-          ? { role: "dialog" as const, "aria-modal": "false" as const }
-          : { role: "complementary" as const })}
-        aria-label="Agent panel"
-        inert={!model.agentOpen()}
-        ref={model.agentPanelElement}
-      >
-        <Show when={model.inboxSourceActive() && model.agentOverlay()}>
-          <InboxSourceNavigation
-            next={model.nextInboxItem()}
-            busy={model.inboxSourceOpening() || model.inboxBusy()}
-            onBack={model.returnToInbox}
-            onNext={() => {
-              const item = model.nextInboxItem();
-              if (item) void model.startInboxItem(item);
+        closeLabel={
+          props.surface === "ticket" && !artifactClosed()
+            ? "Hide Ticket chat"
+            : props.surface === "ticket"
+              ? "Close Ticket"
+              : "Close Assistant"
+        }
+        onContextMenu={props.onHeaderContextMenu}
+      />
+
+      <div class="chat-reading-frame">
+        <Show
+          when={
+            props.surface === "full" &&
+            !model.assistantTicketID() &&
+            model.visibleConversation().length > 0 &&
+            model.ticketList().length > 0
+          }
+        >
+          <OrchestratorPulseBar model={model} />
+        </Show>
+
+        <Show when={artifactClosed()}>
+          <TicketInlineCard model={model} />
+        </Show>
+
+        <AssistantStatusNotices model={model} />
+
+        <Show when={model.canDevelopProject() && ticketImplementationSelected()}>
+          <ChangeWriterStatus
+            changeID={model.selectedChange()?.id}
+            active={model.agentOpen()}
+            onStatus={(changeID, view) => {
+              model.setCodingWriter({ changeID, view });
             }}
           />
         </Show>
-        <Show when={model.setupVisible() || model.preparingImplementation()}>
-          <header>
-            <Show
-              when={model.preparingImplementation()}
-              fallback={<span class="sr-only">Assistant</span>}
-            >
-              <span class="agent-implementation-title" title={model.detail()?.ticket.title}>
-                {model.detail()?.ticket.title}
-              </span>
-            </Show>
-            <button
-              type="button"
-              class="bare-icon window-minimize-control"
-              aria-label="Minimize Agent panel"
-              title="Minimize Agent panel"
-              onClick={model.dismissAgent}
-            >
-              <Icon name="minimize" />
-            </button>
-          </header>
-        </Show>
-        <Show when={model.setupVisible() && model.projectSetup}>
-          {(setup) => (
-            <ProjectSetupPanel
-              setup={setup()}
-              onSettings={model.openSettings}
-              onProject={model.selectProject}
-            />
-          )}
-        </Show>
-        <Show when={!model.setupVisible()}>
-          <ConversationSwitcher
-            scopeKey={model.conversationScope()}
-            title={
-              model.assistantTicketID()
-                ? (model.ticketList().find((ticket) => ticket.id === model.assistantTicketID())
-                    ?.title ?? "Ticket chat")
-                : (model.selectedProject()?.name ?? "Project chat")
-            }
-            onMinimize={model.preparingImplementation() ? undefined : model.dismissAgent}
-            conversation={model.conversation()}
-            ticket={Boolean(model.assistantTicketID())}
-            coding={Boolean(
-              model.assistantTicketID() &&
-                model.canDevelopProject() &&
-                model.conversationMode() === "build",
-            )}
-            busy={model.assistantPending() || model.assistantContextLoading()}
-            restartReason={
-              model.codingWriterBlocked()
-                ? "Editing is held or being transferred. Request editing or wait for release."
-                : !model.agentViewLoaded()
-                  ? "Loading the shared implementation status. Wait for confirmation."
-                  : !model.agentCanRun()
-                    ? "This implementation is not active. Create a follow-up Ticket or ask about the Project."
-                    : undefined
-            }
-            canRestart={
-              model.agentCanRun() &&
-              !model.codingWriterBlocked() &&
-              !model.agentTurnBusy() &&
-              !model.agent().stopPending &&
-              !model.agentNeedsResolution() &&
-              ["committed", "stopped"].includes(model.agent().state)
-            }
-            onSelect={(id) =>
-              model.setConversationSelections((previous) => ({
-                ...previous,
-                [model.conversationScope()]: id,
-              }))
-            }
-            onResearch={() => void model.newConversation(false)}
-            onCoding={() => void model.newConversation(true)}
-          />
-          <AssistantStatusNotices model={model} />
-          <AssistantThread model={model} />
-          <Show when={model.canDevelopProject() && ticketImplementationSelected()}>
-            <section aria-label="Ticket Workspace editing">
-              <Show when={model.conversationMode() !== "build"}>
-                <p class="agent-activity-notice">
-                  Ticket Workspace editing. Shared across this Ticket's conversations.
-                </p>
-              </Show>
-              <ChangeWriterStatus
-                changeID={model.selectedChange()?.id}
-                active={model.agentOpen()}
-                onStatus={(changeID, view) => {
-                  model.setCodingWriter({ changeID, view });
-                }}
-              />
-            </section>
-          </Show>
-          <AssistantComposer
-            model={model}
-            ticketImplementationSelected={ticketImplementationSelected()}
-          />
-        </Show>
-      </section>
-    </Show>
+
+        <AssistantThread model={model} />
+
+        <AssistantComposer
+          model={model}
+          ticketImplementationSelected={ticketImplementationSelected()}
+        />
+      </div>
+    </section>
   );
 }

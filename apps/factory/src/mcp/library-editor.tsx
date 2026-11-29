@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import type { MCPDefinition } from "#conversation-domain/mcp-library";
 import { Icon } from "../icon";
 import { type MCPDraft, type MCPScope, roleLabel } from "./library-shared";
@@ -20,6 +20,19 @@ export function MCPLibraryEditor(props: {
   onSubmit: (event: SubmitEvent) => void;
   onDiscard: () => void;
 }) {
+  const [showConnectionSettings, setShowConnectionSettings] = createSignal(false);
+  let wasOpen = false;
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open && !wasOpen) {
+        setShowConnectionSettings(
+          untrack(() => !props.monitoringSetup || props.draft?.content.provider === "custom"),
+        );
+      }
+      wasOpen = open;
+    },
+  );
   return (
     <div class="skill-editor-screen" hidden={!props.open}>
       <Show when={props.draft}>
@@ -62,11 +75,17 @@ export function MCPLibraryEditor(props: {
                 onInput={(event) => props.onUpdateContent({ name: event.currentTarget.value })}
               />
             </label>
-            <details
-              class="mcp-definition-settings"
-              open={!props.monitoringSetup || current().content.provider === "custom"}
-            >
-              <summary hidden={!props.monitoringSetup}>Connection settings</summary>
+            <Show when={props.monitoringSetup && current().content.provider !== "custom"}>
+              <button
+                type="button"
+                class="quiet-button"
+                aria-expanded={showConnectionSettings() ? "true" : "false"}
+                onClick={() => setShowConnectionSettings((value) => !value)}
+              >
+                {showConnectionSettings() ? "Hide connection settings" : "Connection settings"}
+              </button>
+            </Show>
+            <div class="mcp-definition-settings" hidden={!showConnectionSettings()}>
               <label>
                 When to use
                 <textarea
@@ -108,7 +127,7 @@ export function MCPLibraryEditor(props: {
                   <option value="none">No authentication</option>
                 </select>
               </label>
-            </details>
+            </div>
             <Show when={!props.monitoringSetup || current().entry}>
               <fieldset>
                 <legend>Available for</legend>

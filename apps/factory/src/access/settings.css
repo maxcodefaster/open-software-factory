@@ -1,11 +1,25 @@
 .access-settings-body {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-5);
+  max-width: var(--settings-canvas-max, 50rem);
+}
+.access-directory-fields {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md);
+  background: var(--material-card);
+  box-shadow: var(--shadow-card);
 }
 .access-list {
   list-style: none;
   padding: 0;
-  margin: var(--space-2) 0;
+  margin: 0;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md);
+  background: var(--material-card);
+  box-shadow: var(--shadow-card);
 }
 .access-person {
   flex: 1;
@@ -54,9 +68,11 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  padding-block: var(--space-2);
-  border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.access-list li + li {
+  border-top: 1px solid var(--line-subtle);
 }
 .access-person strong,
 .access-person span {

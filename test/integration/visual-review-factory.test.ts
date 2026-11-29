@@ -357,17 +357,14 @@ test("review fits the actual Factory Ticket and retains human work in its existi
       return result;
     });
     expect(buttonStyle.actual).toEqual(buttonStyle.standard);
-    expect(buttonStyle.actual[0]).toBe("rgba(0, 0, 0, 0)");
-    await visible(toolbar.locator(":scope > :last-child > button")).toHaveAttribute(
-      "aria-label",
-      "Ticket actions",
-    );
-    await visible(toolbar.locator(":scope > .ticket-header-action").last()).toHaveAttribute(
+    await visible(
+      page.locator(".ticket-eyebrow-bar").getByRole("button", { name: "Ticket actions" }),
+    ).toBeVisible();
+    await visible(toolbar.locator(":scope > .ticket-header-action").first()).toHaveAttribute(
       "data-primary",
       "true",
     );
     await visible(toolbar.locator(".ticket-header-action svg")).toHaveCount(0);
-    await visible(toolbar.getByRole("button", { name: "People, add person" })).toBeVisible();
     const headerBounds = await toolbar.boundingBox();
     const primaryBounds = await primary.boundingBox();
     expect(
@@ -385,7 +382,7 @@ test("review fits the actual Factory Ticket and retains human work in its existi
       await page
         .locator(".ticket-document")
         .evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingTop)),
-    ).toBeLessThanOrEqual(16);
+    ).toBeLessThanOrEqual(24);
     expect(
       await panel
         .locator(".review-layout")
@@ -398,9 +395,6 @@ test("review fits the actual Factory Ticket and retains human work in its existi
     await visible(panel.locator(".ticket-header-actions")).toHaveCount(0);
     await visible(toolbar.getByRole("button", { name: "Add feedback", exact: true })).toBeVisible();
     await visible(toolbar.getByRole("button", { name: "Open Live Preview" })).toBeVisible();
-    await visible(page.getByRole("status", { name: "Ticket progress" })).toContainText(
-      "Implementation passed its checks. Independent review",
-    );
     const requirements = page.getByRole("region", { name: "Ticket requirements", exact: true });
     await visible(requirements.getByRole("heading", { name: "Product", exact: true })).toHaveCount(
       1,

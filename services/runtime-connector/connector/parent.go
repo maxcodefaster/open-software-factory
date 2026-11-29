@@ -2,15 +2,8 @@ package connector
 
 import (
 	"context"
-	"path/filepath"
-	"strings"
 
 	"github.com/open-software-factory/open-software-factory/services/runtime-connector/internal/gitops"
-)
-
-const (
-	attemptLabel    = "factory.dev/runtime-attempt"
-	generationLabel = "factory.dev/runtime-generation"
 )
 
 // parentOperations runs Parent operations one at a time, in order,
@@ -110,21 +103,4 @@ func handleParentOperation(ctx context.Context, assignment Assignment, message M
 		response.Error = "unsupported parent operation"
 	}
 	return response
-}
-
-type composeFileResource struct {
-	File string `json:"file"`
-}
-
-func pathWithin(root string, candidate string) bool {
-	resolvedRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return false
-	}
-	resolvedCandidate, err := filepath.EvalSymlinks(candidate)
-	if err != nil {
-		return false
-	}
-	relative, err := filepath.Rel(resolvedRoot, resolvedCandidate)
-	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }

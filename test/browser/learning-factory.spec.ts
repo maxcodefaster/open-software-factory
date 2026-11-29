@@ -199,11 +199,12 @@ test("real Settings show monitoring, save learning policy and isolate private ev
     await expect(nav).toBeVisible();
     await nav
       .locator("section")
-      .filter({ hasText: "Project · Monitoring proof" })
-      .getByRole("button", { name: "Monitoring", exact: true })
+      .filter({ hasText: "AI & Tools" })
+      .getByRole("button", { name: "Insights", exact: true })
       .click();
     const monitor = page.getByRole("region", { name: "Factory monitoring" });
     await expect(monitor.getByRole("heading", { name: "Work, quality & cost" })).toBeVisible();
+    await expect(monitor.locator("details")).toHaveCount(0);
     // This fixture has retained reviews but no settled operation observations.
     // Keep its proposals visible without drawing an empty chart.
     await expect(monitor.locator(".work-chart")).toHaveCount(0);
@@ -211,8 +212,8 @@ test("real Settings show monitoring, save learning policy and isolate private ev
     await expect(
       monitor.locator(".work-proposal-heading").getByText(proposal.title, { exact: true }),
     ).toBeVisible();
+    await monitor.getByRole("button", { name: /^History & evidence/ }).click();
     const stream = monitor.getByRole("region", { name: "Learning history overview" });
-    await monitor.locator(".work-history > summary").click();
     await expect(stream.locator(".learning-flow-node")).toHaveCount(2);
     await expect(stream).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect

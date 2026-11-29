@@ -2,6 +2,7 @@ import { createEffect, Show } from "solid-js";
 import { attachmentText, readAttachmentContent } from "../attachments/composer";
 import { TextareaAttachments } from "../attachments/ui";
 import { Icon } from "../icon";
+import { insertDictatedText, VoiceInputButton } from "../ui/voice-input";
 
 export function ReviewComposer(props: {
   attachmentScopeKey: string;
@@ -112,13 +113,25 @@ export function ReviewComposer(props: {
             <option value="thread">Thread</option>
           </select>
         </label>
-        <button
-          type="submit"
-          class="primary-button"
-          disabled={props.busy || props.locked || !props.body.trim()}
-        >
-          {props.busy ? "Saving…" : "Save feedback"}
-        </button>
+        <div class="review-composer-submit-group">
+          <VoiceInputButton
+            compact
+            disabled={props.busy || props.locked}
+            onTranscript={(transcript) => {
+              if (input) {
+                insertDictatedText(input, transcript);
+                props.onBody(readAttachmentContent(input));
+              }
+            }}
+          />
+          <button
+            type="submit"
+            class="primary-button"
+            disabled={props.busy || props.locked || !props.body.trim()}
+          >
+            {props.busy ? "Saving…" : "Save feedback"}
+          </button>
+        </div>
       </div>
       <p class="review-composer-note">
         {props.kind === "thread"

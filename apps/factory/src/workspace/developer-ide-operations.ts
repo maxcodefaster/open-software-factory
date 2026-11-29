@@ -75,7 +75,7 @@ export function observeDeveloperIDE(options: {
       const observedState = current.state;
       setEditorPhase((prev) => applyEditorObservedState(prev, observedState));
       if (TERMINAL_STATES.has(observedState))
-        throw new Error(current.failure ?? "Editor is stopped. Retry to prepare it.");
+        throw new Error(current.failure ?? "Editor stopped. Reconnecting automatically…");
       await timers.pause(signal);
       current = await tolerant(signal, () => read(signal), onReconnecting, timers.outagePause);
     }

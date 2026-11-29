@@ -135,7 +135,10 @@ func allowedLanguageMethod(method string) bool {
 	case "initialize", "initialized", "shutdown", "exit", "$/cancelRequest",
 		"textDocument/didOpen", "textDocument/didChange", "textDocument/didSave", "textDocument/didClose",
 		"textDocument/completion", "completionItem/resolve", "textDocument/hover",
-		"textDocument/definition", "textDocument/references", "textDocument/signatureHelp":
+		"textDocument/definition", "textDocument/typeDefinition", "textDocument/implementation",
+		"textDocument/references", "textDocument/signatureHelp",
+		"textDocument/documentSymbol", "textDocument/documentHighlight",
+		"textDocument/foldingRange", "textDocument/inlayHint":
 		return true
 	}
 	return false

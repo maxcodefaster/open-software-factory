@@ -25,7 +25,7 @@ import {
 } from "./conversation-view";
 import { createEpicConfirmation } from "./epic-confirmation";
 import { searchResearch } from "./research";
-import { admitProjectTurn } from "./turn-admission";
+import { admitProjectTurn, hasCurrentTechnicalDesign } from "./turn-admission";
 import { executeProjectTurn } from "./turn-execution";
 import { createTurnRecovery } from "./turn-recovery";
 import type {
@@ -218,6 +218,19 @@ export function createProjectAgentController(
         if (!sourceCommit) {
           if (!knowledge)
             throw new CommandError("unavailable", "Project code research is unavailable.");
+          sourceCommit = (await knowledge.codePaths(projectID, "", userID)).commitSha;
+        }
+      } else if (
+        intent === undefined &&
+        ticketID &&
+        !contextID &&
+        knowledge &&
+        (await access.canDevelop(userID, projectID))
+      ) {
+        const previous = await turns.getByCommand(commandID);
+        if (previous?.command.kind === "project-message") {
+          sourceCommit = previous.command.sourceCommit;
+        } else if (await hasCurrentTechnicalDesign(database, ticketID)) {
           sourceCommit = (await knowledge.codePaths(projectID, "", userID)).commitSha;
         }
       }

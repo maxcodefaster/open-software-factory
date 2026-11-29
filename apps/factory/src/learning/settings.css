@@ -1,16 +1,17 @@
 .work-settings {
   min-width: 0;
+  max-width: var(--settings-canvas-max, 50rem);
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
-
-.work-history,
-.work-method {
-  margin-block: var(--space-2);
-}
-.work-method[open] {
-  display: grid;
+.work-learning-inline {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
+}
+.work-evidence-drawer {
+  display: grid;
+  gap: var(--space-5);
 }
 .learning-dashboard {
   min-width: 0;
@@ -43,6 +44,13 @@
   gap: var(--space-3);
   margin: var(--space-4) 0;
   font-variant-numeric: tabular-nums;
+}
+.work-summary > div {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md);
+  background: var(--material-card);
+  box-shadow: var(--shadow-card);
 }
 .work-chart {
   border-block: 1px solid var(--line-subtle);
@@ -262,12 +270,17 @@
   min-height: var(--control-height);
 }
 .work-summary dt {
+  font-family: var(--font-interface);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: normal;
+  text-transform: none;
   color: var(--color-ink-muted);
   margin-bottom: var(--space-1);
 }
 .work-summary dd {
   font-size: var(--text-lg);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   margin: 0;
 }
 .work-chart svg {

@@ -103,7 +103,7 @@ export function RuntimeWorkspaceTabs(props: {
             }).headline;
           if (current) return workspacePresence({ runtimeState: current.state });
           if (props.pending) return "Opening the Workspace…";
-          return "The Preview is not running. Open Preview to retry.";
+          return "Starting Preview…";
         };
         return (
           <div class="runtime-workspace-tab" hidden={!active()} inert={!active()}>
@@ -170,6 +170,8 @@ export function RuntimeWorkspace(props: {
 }) {
   const [retrying, setRetrying] = createSignal(false);
   const [retryError, setRetryError] = createSignal("");
+  let autoRetries = 0;
+  let lastAttemptKey: string | undefined;
   async function retry() {
     if (retrying() || !props.onRetry) return;
     setRetrying(true);
@@ -186,25 +188,33 @@ export function RuntimeWorkspace(props: {
       setRetrying(false);
     }
   }
+  createEffect(
+    () => [props.url, props.attemptID, Boolean(props.onRetry), retrying()] as const,
+    ([url, attemptID, hasRetry, isRetrying]) => {
+      if (url) {
+        autoRetries = 0;
+        return;
+      }
+      if (attemptID !== lastAttemptKey) {
+        lastAttemptKey = attemptID;
+        autoRetries = 0;
+      }
+      if (!hasRetry || isRetrying || autoRetries >= 3) return;
+      const delay = [1_500, 4_000, 10_000][autoRetries] ?? 10_000;
+      autoRetries++;
+      const timer = setTimeout(() => void retry(), delay);
+      return () => clearTimeout(timer);
+    },
+  );
   return (
     <div class="runtime-workspace">
       <Show
         when={props.url}
         fallback={
           <div class="empty-workspace runtime-start-state" role="status">
-            <p>{props.loadingLabel}</p>
+            <p>{retrying() ? "Starting Main Preview…" : props.loadingLabel}</p>
             <Show when={props.loadingDetail}>{(detail) => <p aria-live="off">{detail()}</p>}</Show>
             <Show when={props.failure}>{(failure) => <p role="note">{failure()}</p>}</Show>
-            <Show when={props.onRetry}>
-              <button
-                type="button"
-                class="primary-button"
-                disabled={retrying()}
-                onClick={() => void retry()}
-              >
-                {retrying() ? "Starting Main Preview…" : "Retry Main Preview"}
-              </button>
-            </Show>
             <Show when={retryError()}>{(error) => <p role="alert">{error()}</p>}</Show>
           </div>
         }

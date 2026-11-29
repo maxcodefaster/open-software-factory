@@ -869,246 +869,42 @@ immutable images, not a private Docker engine. Normal installation checks that
 packages and explicitly reports no native lifecycle proof. Its successful result
 does not qualify gVisor, Source handoff or the full Ticket journey.
 
-### Historical private-container storage and Source qualification
+## Multi-node topology and performance tuning
 
-This entire subsection records an older private-Docker and Source-handoff design
-and its scoped receipts. It is not the current retained-Workspace contract or an
-entrypoint supported by current native templates; do not implement its Pause/Stop
-ownership transfer as a compatibility path. The current contract is
-[retained Workspace lifecycle](#retained-workspace-lifecycle).
+Official Substrate v1.0.0 is designed for **shared, multi-replica WorkerPools** across Projects and
+Atespaces rather than one WorkerPool per Project. Actors from different Projects safely share
+physical nodes behind gVisor or Cloud Hypervisor microVM boundaries, giving 10x–30x oversubscription
+and high bin-packing density.
 
-The removed dependency-layer builder, Dev Container Features, Docker build proxy and
-deferred CLI hooks are not native image-preparation options. Current Projects supply
-immutable OCI images and explicit Work commands as described
-[above](#project-images-and-native-preparation); the storage receipt below does not qualify them.
-
-An owned arm64 storage proof loaded the exact shipped Node and PostgreSQL images
-into an empty Overlay graph within the existing ten-minute acquisition window,
-then ran both images. After synchronous durable ROOTFS Suspend and independent
-snapshot verification, Resume started new processes with the same image IDs,
-container IDs, Node writable-layer and volume markers, PostgreSQL volume contents
-and nanosecond rootfs marker. Initialization was not replayed, and development UID
-1000 could not open the private graph. Original-UID/version Delete was independently
-confirmed. This proves storage on that pinned same-node ARM profile, not the
-complete Starter, Source/IDE, prebuild, Verification or approved Delivery journey.
-
-The pinned gVisor virtual kernel has **no nested cgroup-namespace feature**.
-The inner daemon therefore uses its Actor-private virtual cgroups (`host` in
-Docker's inner terminology), never the node's cgroup hierarchy. The Connector
-accepts that one resolved field only with an unexported assignment fact set by
-`native-parent` after the exact private RootlessKit UID/GID checks, matching
-projected Actor UID and actual absence of `/proc/self/ns/cgroup`. Browser and App-proxy
-containers use the same authenticated exception; their network, mounts and capability checks
-remain unchanged. The Parent has
-authenticated that Actor-bound capability before container inspection. A Project
-JSON field or environment variable alone cannot enable it. Every other container,
-mount and capability fence remains unchanged. Compose admission checks resolved
-top-level volume definitions before image preparation or `devcontainer up`.
-Named volumes may use only the default or explicit `local` driver, with no
-nonempty `driver_opts` and no external volumes. Ordinary Compose-managed local
-data volumes, including PostgreSQL data, remain supported; a service mount's
-`type: volume` alone does not establish confinement.
-There is **no qualified per-inner-container cgroup/resource
-enforcement** in this profile; Actor-level native limits remain the boundary.
-
-Factory persists provisioning intent and external dispatch/outcomes before each
-Create in the native baseline, using the existing Workspace lock. There is no
-second runtime state machine. Lost replies observe only those names; preexisting,
-rejected, recreated or changed resources are never adopted or recreated. Native
-Start retains the existing admission, personal Owner, Developer and immutable
-Actor/UID/runtime/ROOTFS guards. Environment selection and the actual Project
-System Contract remain pinned; native RUNNING alone is never App/Connector ready.
-
-The owned native Factory lane proves initial checkout, Parent/Child, App and
-Terminal readiness, synchronous durable ROOTFS suspend and renewed workflow
-readiness with fresh authenticated Connector connections and dirty-Source readback.
-This historical same-node cold-restart proof does not qualify different-node recovery,
-the current toolchain or retained cutover.
-
-Initial Source uses the existing atomic checkout initializer inside the Actor's
-durable directory, assigning development UID 1000 inside the existing private
-RootlessKit namespace rather than applying the Sysbox host mapping. Its root maps
-only to the unprivileged Actor UID 1000; host/Actor root is refused by the initializer.
-The real Parent starts the declared Dev Container and injects the real Child;
-both use the restricted proxy and copied trust bundle. The initializer never
-resets an existing checkout, including dirty Source. For an active initialized native
-Workspace, the normal Source/editor protocol routes CRUD, search and watch over
-its authenticated **Parent** connection to that exact checkout. No shared Project
-tree, second active writer or App port is involved. Parent explicitly advertises this protocol; older images remain
-unavailable rather than reporting false Source readiness. The reused Go Source
-service runs as development UID/GID 1000 in the verified private namespace, with
-no-new-privileges and a separate random service-only capability. Its inherited
-listener is in the Parent's owned 0700 directory, not on a network port. It never
-receives Parent/Child/native credentials or Project environment secrets. Editor
-atomic saves therefore remain writable by the Dev Container's development user.
-
-Each forwarded request rechecks current personal Owner/Developer authority under
-the existing Workspace lifecycle lock, the current Attempt/generation and live
-Source owner and Parent protocol. Personal writes use the current monotonic writer epoch plus the existing file CAS;
-path/symlink/hardlink protections stay in the existing Source service. The Hub
-accepts responses only from the exact selected socket, and disconnect/revocation
-cancels its watches. A new Parent reconnect must advertise Source again. Source
-access never creates or wakes compute and never creates legacy Source/worker
-rows for this Project. First initialization still requires the explicit normal
-Workspace Start.
-
-Ticket Source keeps Change human/Agent epochs separate from the storage-owner
-checkpoint epoch. The current Change role is restored before Docker, and both
-Actor-hosted and sleeping Source receive the existing handoff fence. A delayed
-writable role grant cannot reopen a checkpoint-frozen owner. Editor access does
-not create legacy Source or start Ticket compute. These role changes follow the
-recorded personal-Workspace native proof and require a rebuilt runtime/native
-qualification before extending that proof's scope.
-An Agent role leaves human Source mutations observation-only. These checks do not
-replace turn admission or authorize inference on reads or saves.
-The runtime API reports `confirmed-same-node` only for the service-owned Source
-and an independently observed durable ROOTFS matching the recorded UUID and
-generation. A pending or different snapshot does not inherit that confirmation;
-this is not evidence that queued OpenCode inputs have been settled.
-
-Pause freezes Source writes under that same Workspace lock, drains Parent Git and
-browser operations and stops the Actor's private Docker containers without deleting
-their filesystems or volumes. Complete Source archives, including Git metadata and
-ignored/private files, are written as immutable checksummed chunks and a manifest in
-Factory's existing private object bucket. Unsupported ownership, privileged modes,
-external links or metadata fail closed; retained files are not normalized or discarded.
-The normal native checkout refresh runs Git as the development user so it does not
-replace that user's metadata with root-owned files.
-An idle claim blocks interactive work, not the Source drain and internal
-checkpoint/chunk traffic needed to finish that already-fenced pause. A saved frozen
-personal pause can recover its original Parent connection without admitting a Child
-or replaying lifecycle work.
-
-For resumable Pause, only an independently observed completed durable ROOTFS snapshot permits Source
-ownership to move to the independent service on Factory's retained state claim. Final Stop instead
-requires its persisted cleanup-only intent and the same completely confirmed frozen Source export.
-The Source tree and its confirmation marker publish together. Sleeping CRUD,
-search and watch use that tree without calling ResumeActor. Concurrent startup,
-file writes and ownership transfer use the existing Workspace lock and writer epochs.
-Malformed confirmation or an unknown preexisting tree is refused without overwriting it.
-
-Resume freezes and confirms the latest service-owned generation, stops that writer
-and transfers ownership back. The cold entrypoint imports the authenticated latest
-generation **before Docker starts**, so retained containers, watchers and agents cannot
-start against the older tree. Private Docker data remains in native ROOTFS, outside
-the Source archive. Neither file access nor restoration replays a model command.
-Transient checkpoint-read failures retry only the same authenticated read under native
-wakeup supervision and caller cancellation. Invalid serving identity, grants, epochs,
-checksums and archive bounds still fail closed. Image package checks alone do not
-qualify this Source restoration.
-Archive file reads use bounded read-only mappings. The pinned native runtime
-accepts `O_NOATIME` but still changes access time on ordinary reads; mappings avoid
-that mutation without changing the runtime or repairing Source timestamps. A
-foreign truncate fails the archive instead of crashing the Source service.
-Directory enumeration also ignores that flag. Native Parent therefore supplies
-the Source service an archive-only descriptor for the same checkout inode through
-a private read-only, noatime, nosuid, nodev and noexec bind alias in the existing
-RootlessKit namespace. It changes neither canonical Source's mount nor normal
-development-UID CRUD. The service receives no mount capability; archive traversal
-stays beneath that pinned descriptor and needs no timestamp repair.
-Factory records immutable Resume/Suspend intent and dispatch facts for the original
-Actor and its preceding confirmed ROOTFS UUID. A lost reply while Get still shows the
-preceding native state does not authorize another dispatch. A recorded `SUSPENDING`
-Actor may continue the [pinned official Suspend workflow](https://github.com/agent-substrate/substrate/blob/b34fbee742906494b5eb4f1f36987176bf8770a4/cmd/ateapi/internal/controlapi/workflow_suspend.go),
-which reuses its persisted snapshot rather than taking a new one. Factory requires
-the original dispatched Actor, matching template/runtime, exact next snapshot generation
-and storage identity, and its retained Source fence. The first dispatch facts remain
-immutable; a `PENDING` capture permits only that native continuation, never Source handoff
-or Resume. Normal Factory startup recovery uses the same guarded continuation for a
-recorded pausing Attempt, without starting inference or resuming compute.
-A recorded `RESUMING` allocation can re-enter the pinned official Resume workflow
-under its native lease. Factory requires the original unresolved Resume dispatch,
-Actor/template/runtime, current execution authority and unchanged preceding ROOTFS
-checkpoint, or no snapshot for an initial start. Stop, superseded generations and
-revoked or expired execution authority refuse continuation. The existing dispatch
-facts stay immutable; Source is not transferred again and no Create, hook or prompt
-is dispatched by this continuation. The independent final `RUNNING` observation
-must preserve that same checkpoint identity before Factory records completion.
-Startup recovery uses those guards and skips expected authority fences without
-preventing recovery of other Workspaces. This has controlled controller coverage;
-an interrupted native product start still needs its separate live proof.
-A positive `SUSPENDED` observation of the exact completed durable snapshot
-can finish Source handoff. Only that confirmed checkpoint permits the next deliberate
-Resume. Reading an already RUNNING allocation does not dispatch Resume or reset READY;
-an unresolved Pause does not reopen Connector authority. Pending/local-only snapshots
-never authorize Source release. These dispatch guards have controlled PostgreSQL and
-controller coverage, not a complete native product proof.
-
-This is a **same-node personal Workspace** proof, not different-node recovery, complete
-toolchain qualification, Coding/Delivery, retained migration or zero-RPO evidence.
-Its native receipt records `sourceHandoff: confirmed-same-node`, `coldRestart: true`,
-`portable: false` and `fullFactoryE2E: false`. That earlier receipt did not qualify
-a replacement Attempt. The current Workspace controller requires independent Source
-before UID-bound Delete and supports an explicit next generation after confirmed cleanup.
-Stop is not reported as successful until the original Actor's absence is confirmed. Live ARM coverage
-is listed above. Pause preserves private Docker data in the Actor's ROOTFS; an explicit Stop removes
-that Actor and its compute state only after Source has an independent owner. Final Stop does not
-create another native snapshot. Its intent cannot be cleared or converted back into execution.
-An initial personal bootstrap without its current Source checkpoint service cannot
-dispatch a new native pause: an unavailable Parent does not prove that the workload
-is still checkpointable. An original already-completed durable pause can still be
-reconciled without another Suspend. Source then stays with that Actor; sleeping
-editing is unavailable and handoff remains `pending`. Start/Resume stay blocked
-until the bootstrap outcome is reconciled, so uncertain Features or hooks are not
-replayed. This reconciliation does not settle Ticket or Coding inputs.
-An exited workload is not proof that ROOTFS can still be checkpointed: a native
-checkpoint failure can leave CRASHED with a PENDING snapshot. Factory records that
-as failure, never as retained durability, and does not revert or recreate it.
-New retained native bootstraps keep their existing Parent/Source service alive
-after a startup failure, accepting Source checkpoint operations only. No hooks,
-Git mutations, browser operations or inference are restarted. The recorded startup
-failure survives Pause and still blocks implicit continuation after Source handoff.
-The Hub keeps that advertised Source/checkpoint protocol available after failure
-without marking App/Child readiness or allowing other Parent operations. Native CLI
-calls use the saved private `COMPOSE_PROJECT_NAME`, rather than the checkout path's
-derived name or a Project environment override.
-Before a native CLI call, Factory checks retained Feature lockfile ownership. It reads
-the resolved configuration through the pinned CLI and reserves a missing lockfile as
-development UID/GID 1000 only when Features need one. The final `up` call checks its
-current effective configuration too. Featureless recipes do not acquire an empty
-lockfile. The CLI keeps its normal generation and verification behavior.
-Reservation never truncates, replaces or chowns an existing
-lockfile; unsupported retained ownership fails closed before CLI dispatch. This prevents a
-fresh Parent from creating root-owned Source metadata. Source export and
-materialization accept only the development UID/GID 1000, including CLI lockfiles.
-Unsupported metadata fails without changing its owner or weakening the checkpoint
-contract. There is no operator rescue endpoint, version-2 recovery archive or
-disposable-fixture adoption path. Existing Source and its original Actor remain
-retained until normal complete Source handoff can be confirmed.
-Failed retained bootstrap cleanup does not remove inner containers or their private
-writable layers; the normal Source drain stops them before native checkpointing.
-The normal Factory image packages the Source executable alongside the gRPC bridge;
-an installed-image upgrade still needs its own backup, rehearsal and product proof.
-
-Ticket writer transfer accepts this retained pause as a compute fence only when
-the existing runtime observation independently confirms the matching durable
-ROOTFS and service-owned Source (`confirmed-same-node`). A generic `paused` row,
-pending Source checkpoint or running Actor cannot grant editing. Recovery can
-continue only the already saved takeover or admitted Agent turn; it does not
-commission new work. Agent Stop remains a separate prerequisite: pausing compute
-does not cancel queued OpenCode inputs or clear `stop_pending`. A paused Ticket
-with an unsettled assigned input remains blocked until its native input outcome
-can be positively confirmed. The cold queue/archive lane uses the actual pinned
-OpenCode server with a controlled provider; it is not the live template journey
-or authenticated manual Continue acceptance.
-
-The explicit owned native lane is:
-
-```sh
-mise exec -- bun run test:native substrate-workspaces.native
-```
-
-It requires `FACTORY_SUBSTRATE_WORKSPACES_NATIVE_FIXTURE`, not a retained default
-cluster. Its installation infrastructure, confirmed Project repository and users
-are owned fixtures; Workspace/Atespace/grant/template/checkout/Dev Container and
-Connector activation are product commands, not fixture-created runtime objects.
-It also checks real Source API/editor saves against PTY reads/writes, watch of an
-atomic save, live App readback, development ownership, unauthorized/path negatives
-and Source reconnection after cold restart. It also checks sleeping edits/search/watch
-without waking the Actor, latest-edit restoration, private-file isolation between two
-Workspaces, retained private Docker/volume state and a non-repeated Create hook.
-It remains an owned Source fixture, not the shipped-template user journey,
-different-node recovery or full Factory Delivery proof.
+- **Shared multi-replica WorkerPools (recommended):** Omit `kubernetes.io/hostname` from
+  `spec.template.nodeSelector` and run a multi-replica `WorkerPool` sized above half a node's
+  allocatable RAM (with `requests == limits` so each worker pod maps cleanly to one worker node)
+  backed by Kubernetes Cluster Autoscaler / HPA. When the base pool is unpinned, Factory
+  automatically skips cluster-wide Pod scraping and per-node pool creation, letting Kubernetes and
+  Substrate handle multi-node scaling directly.
+  Split pools only by workload tier or sandbox class (for example interactive Workspaces vs. heavy
+  CI/Verification, or a dedicated compliance-isolated pool selected via `workerSelector`).
+- **Isolate control planes from worker bursts:** Install Substrate with
+  `--cordon-system-infra-components` so `ate-api-server`, `atenet-router`, `atenet-egress`, and
+  `atecontroller` run on `ate.dev/workloadType=ate-system-infra` nodes and Substrate's PostgreSQL
+  runs on `ate.dev/workloadType=ate-postgres`. Keep Factory's control plane and data services
+  (PostgreSQL, Forgejo, Zero, OpenBao, Garage) off the Actor worker nodes as well.
+- **Dedicated local NVMe for snapshots:** Mount a dedicated local SSD/NVMe volume at
+  `/var/lib/ate/snapshots` on every worker node before running Actors so checkpoint/restore I/O
+  never contends with the node boot disk, and set `--sandbox-asset-cache-max-bytes` on `atelet`
+  to prevent asset-cache thrashing.
+- **Sandbox classes (`gvisor` and `microvm`):** Factory's native control plane accepts both
+  `gvisor` and `microvm` (`ateworker-microvm`, Cloud Hypervisor + Kata) runtimes. On KVM-capable
+  worker nodes (`ate.dev/kvm`), `microvm` pools add `userfaultfd` demand-paged memory restore,
+  host-backed `virtio-fs` rootfs (reclaimable page cache), and per-container cgroup limits.
+- **High-density worker node tuning:** Enable `atenet-router` request parking
+  (`--parked-request-budget`) for transient pool saturation, tune `--ateapi-postgres-pool-max-conns`
+  below Substrate Postgres `max_connections`, reserve kubelet CPU/memory (`systemReserved` /
+  `kubeReserved`), and raise `net.ipv4.neigh.default.gc_thresh1/2/3` (`4096/16384/32768`) on
+  high-density worker nodes.
+- **Owned native Workspace lane:** Run `mise exec -- bun run test:native substrate-workspaces.native`
+  with `FACTORY_SUBSTRATE_WORKSPACES_NATIVE_FIXTURE` to exercise native Workspace provisioning,
+  Source handoff, and continuation against an owned cluster fixture.
 
 ## Pins and contract
 

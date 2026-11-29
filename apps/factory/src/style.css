@@ -167,15 +167,46 @@ dt {
   --blue-soft: var(--color-river-soft);
   --red: var(--color-danger);
   --notices-inset: 0px;
-  --window-top: calc(var(--topbar-height) + var(--space-2) + var(--notices-inset));
+  --desktop-gutter: 10px;
+  --desktop-rail-width: clamp(248px, 19.5vw, 276px);
+  --window-top: calc(var(--desktop-gutter) + var(--notices-inset));
   position: relative;
-  width: 100%;
-  height: 100dvh;
-  min-height: 0;
-  overflow: clip;
+  overflow-x: clip;
   color: var(--ink);
   background: var(--color-paper-cool);
   isolation: isolate;
+}
+
+.factory-desktop[data-space] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--desktop-gutter);
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  padding: calc(var(--desktop-gutter) + env(safe-area-inset-top, 0))
+    calc(var(--desktop-gutter) + env(safe-area-inset-right, 0))
+    calc(var(--desktop-gutter) + env(safe-area-inset-bottom, 0))
+    calc(var(--desktop-gutter) + env(safe-area-inset-left, 0));
+  overflow: clip;
+}
+
+.desktop-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding-top: var(--notices-inset);
+}
+
+@media (max-width: 760px) {
+  .factory-desktop[data-space] {
+    flex-direction: column;
+  }
 }
 
 .factory-topbar {
@@ -192,6 +223,25 @@ dt {
     max(var(--space-4), env(safe-area-inset-right, var(--space-0))) 0
     max(var(--space-4), env(safe-area-inset-left, var(--space-0)));
   border: 0;
+}
+
+.factory-desktop:not([data-space]):has(> .workspace-window) {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: clip;
+}
+
+.factory-desktop:not([data-space]):has(> .workspace-window) > .factory-topbar {
+  position: relative;
+  flex: none;
+}
+
+.factory-desktop:not([data-space]):has(> .workspace-window) > .workspace-window {
+  flex: 1;
+  min-height: 0;
 }
 
 .topbar-start,
@@ -265,14 +315,6 @@ dt {
   max-width: min(18rem, 21vw);
 }
 
-/* The script removes the selector at this width after hydration; hiding it from the first paint
-   keeps a phone from showing it for a moment. */
-@media (max-width: 900px) {
-  .project-selector {
-    display: none;
-  }
-}
-
 .topbar-new-ticket {
   padding-inline: var(--space-3);
   white-space: nowrap;
@@ -315,7 +357,7 @@ dt {
 
 .popover-backdrop {
   position: absolute;
-  z-index: calc(var(--layer-topbar) - 1);
+  z-index: var(--layer-topbar);
   inset: 0;
   width: 100%;
   height: 100%;
@@ -580,44 +622,20 @@ dt {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .factory-desktop {
-    --topbar-height: calc(4.5rem + env(safe-area-inset-top, 0px));
+    --desktop-gutter: 10px;
     --window-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0px));
   }
 
-  .factory-topbar {
-    padding: env(safe-area-inset-top, var(--space-0))
-      max(var(--space-3), env(safe-area-inset-right, var(--space-0))) 0
-      max(var(--space-3), env(safe-area-inset-left, var(--space-0)));
-  }
-
-  .factory-topbar .icon-button {
-    width: 44px;
-    height: 44px;
-  }
-
-  .topbar-end {
-    grid-column: 3;
-  }
-
-  .workspace-dock {
-    min-width: 0;
-    max-width: calc(100vw - 8rem);
-  }
-
-  .context-button {
-    max-width: calc(100vw - 6rem);
-  }
-
-  .project-menu,
+  .project-menu:not(.rail-project-menu),
   .settings-menu {
     position: fixed;
-    top: calc(var(--topbar-height) + var(--space-2));
-    right: 0.75rem;
-    left: 0.75rem;
+    top: calc(var(--desktop-gutter) + 48px + env(safe-area-inset-top, 0px));
+    right: 0.5rem;
+    left: 0.5rem;
     width: auto;
-    max-height: calc(100dvh - var(--topbar-height) - var(--space-6));
+    max-height: calc(100dvh - 5.5rem);
   }
 }
 

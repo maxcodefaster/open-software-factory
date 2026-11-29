@@ -40,6 +40,7 @@ Object.assign(process.env, {
   FACTORY_POSTGRES_IMAGE: imagePins.postgres,
   FACTORY_FORGEJO_IMAGE: imagePins.forgejo,
   FACTORY_ZERO_IMAGE: imagePins.zero,
+  FACTORY_VOICE_IMAGE: imagePins.voice,
 });
 process.env["FACTORY_FORGEJO_IMPORT_DOMAINS"] =
   projectImportOrigins(process.env["FACTORY_GIT_IMPORT_ORIGINS"])
@@ -135,6 +136,12 @@ async function startDataServices() {
   await ctx.command([...ctx.composeArguments, "up", "-d", "--wait", "postgres", "forgejo"], {
     quiet: Boolean(installation),
   });
+  // Start voice STT in the background without blocking core server readiness on first-time weight download.
+  if (!installation) {
+    void ctx
+      .command([...ctx.composeArguments, "up", "-d", "voice"], { quiet: true })
+      .catch(() => {});
+  }
 }
 
 async function restart() {

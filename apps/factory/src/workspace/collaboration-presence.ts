@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, sql as query } from "drizzle-orm";
+import { and, eq, gt, inArray, sql as query } from "drizzle-orm";
 import * as Y from "yjs";
 import type { createDatabase } from "#db/client";
 import { authSession, authUser, oauthClient } from "#db/schema";
@@ -24,12 +24,14 @@ type Presence = {
   participantID: string;
   clientID: number;
   name: string;
+  nameFetchedAt: number;
   color: string;
   cursor: { anchor: string; head: string } | null;
   seen: number;
 };
 
 const PRESENCE_TTL_MS = 30_000;
+const NAME_CACHE_TTL_MS = 60_000;
 const MAX_WORKSPACE_PARTICIPANTS = 256;
 const PARTICIPANT_COLORS = ["#375dc5", "#a23c69", "#137363", "#8f5a12", "#7b46b3", "#a44032"];
 
@@ -54,38 +56,52 @@ export class CollaborationPresenceRoom {
   }
 
   async participants(workspaceID: string, userID: string, path?: string) {
-    await this.#database.client.begin((sql) => workspaceAuthorityIn(sql, workspaceID, userID));
     this.#pruneExpired();
     const peers = [...this.#presence.values()].filter(
       (peer) => peer.workspaceID === workspaceID && (!path || peer.path === path),
     );
-    const allowed = new Map<string, boolean>();
-    for (const peer of peers) {
-      const key = `${peer.userID}:${peer.sessionID}`;
-      if (!allowed.has(key)) {
-        const [session] = await this.#database.db
-          .select({ id: authSession.id })
-          .from(authSession)
-          .where(
-            and(
-              eq(authSession.id, peer.sessionID),
-              eq(authSession.userId, peer.userID),
-              gt(authSession.expiresAt, query`now()`),
-            ),
-          );
+    const sessionIDs = [...new Set(peers.map((peer) => peer.sessionID))];
+    const activeSessions = sessionIDs.length
+      ? new Set(
+          (
+            await this.#database.db
+              .select({ id: authSession.id, userId: authSession.userId })
+              .from(authSession)
+              .where(
+                and(inArray(authSession.id, sessionIDs), gt(authSession.expiresAt, query`now()`)),
+              )
+          ).map((row) => `${row.userId}:${row.id}`),
+        )
+      : new Set<string>();
+    const allowedUsers = new Map<string, boolean>();
+    await this.#database.client.begin(async (sql) => {
+      await workspaceAuthorityIn(sql, workspaceID, userID);
+      allowedUsers.set(userID, true);
+      for (const peer of peers) {
+        if (!activeSessions.has(`${peer.userID}:${peer.sessionID}`)) continue;
+        if (allowedUsers.has(peer.userID)) continue;
         try {
-          await this.#database.client.begin((sql) =>
-            workspaceAuthorityIn(sql, workspaceID, peer.userID),
-          );
-          allowed.set(key, Boolean(session));
+          await workspaceAuthorityIn(sql, workspaceID, peer.userID);
+          allowedUsers.set(peer.userID, true);
         } catch {
-          allowed.set(key, false);
+          allowedUsers.set(peer.userID, false);
         }
       }
-    }
+    });
     return peers
-      .filter((peer) => allowed.get(`${peer.userID}:${peer.sessionID}`))
-      .map(({ sessionID: _session, seen: _seen, workspaceID: _workspace, ...peer }) => peer);
+      .filter(
+        (peer) =>
+          activeSessions.has(`${peer.userID}:${peer.sessionID}`) && allowedUsers.get(peer.userID),
+      )
+      .map(
+        ({
+          sessionID: _session,
+          seen: _seen,
+          workspaceID: _workspace,
+          nameFetchedAt: _nameFetchedAt,
+          ...peer
+        }) => peer,
+      );
   }
 
   async touch(
@@ -120,26 +136,34 @@ export class CollaborationPresenceRoom {
       )
     )
       throw new CommandError("conflict", "Document client identity is already connected");
-    const [person] = await this.#database.db
-      .select({ name: query<string>`left(${authUser.name},160)` })
-      .from(authUser)
-      .where(eq(authUser.id, actor.userID));
-    const [client] = actor.oauthClientID
-      ? await this.#database.db
-          .select({ name: query<string | null>`left(${oauthClient.name},80)` })
-          .from(oauthClient)
-          .where(eq(oauthClient.clientId, actor.oauthClientID))
-      : [];
+    const now = Date.now();
+    let name = previous?.name;
+    let nameFetchedAt = previous?.nameFetchedAt ?? 0;
+    if (!name || now - nameFetchedAt > NAME_CACHE_TTL_MS) {
+      const [person] = await this.#database.db
+        .select({ name: query<string>`left(${authUser.name},160)` })
+        .from(authUser)
+        .where(eq(authUser.id, actor.userID));
+      const [client] = actor.oauthClientID
+        ? await this.#database.db
+            .select({ name: query<string | null>`left(${oauthClient.name},80)` })
+            .from(oauthClient)
+            .where(eq(oauthClient.clientId, actor.oauthClientID))
+        : [];
+      name = `${person?.name ?? "Developer"}${actor.kind === "agent" ? ` · ${client?.name ?? "local agent"}` : ""}`;
+      nameFetchedAt = now;
+    }
     this.#presence.set(input.participantID, {
       workspaceID,
       path,
       ...actor,
       participantID: input.participantID,
       clientID: input.clientID,
-      name: `${person?.name ?? "Developer"}${actor.kind === "agent" ? ` · ${client?.name ?? "local agent"}` : ""}`,
+      name,
+      nameFetchedAt,
       color: participantColor(actor.userID),
       cursor: input.cursor ?? null,
-      seen: Date.now(),
+      seen: now,
     });
   }
 

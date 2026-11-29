@@ -424,6 +424,28 @@
   padding: 10px 12px;
   line-height: 1.5;
 }
+.factory-git-diff .factory-diff-line {
+  display: inline-block;
+  min-width: 100%;
+  padding-inline: 4px;
+  border-radius: 2px;
+}
+.factory-git-diff .factory-diff-line.is-add {
+  background: var(--theia-diffEditor-insertedTextBackground, rgba(71, 115, 93, 0.14));
+  color: #2f5c45;
+}
+.factory-git-diff .factory-diff-line.is-del {
+  background: var(--theia-diffEditor-removedTextBackground, rgba(154, 79, 69, 0.14));
+  color: #843d34;
+}
+.factory-git-diff .factory-diff-line.is-hunk {
+  color: #315d64;
+  font-weight: 500;
+}
+.factory-git-diff .factory-diff-line.is-meta {
+  color: var(--theia-descriptionForeground);
+  font-weight: 500;
+}
 @media (max-width: 600px) {
   .factory-git-body {
     grid-template-columns: minmax(0, 1fr);

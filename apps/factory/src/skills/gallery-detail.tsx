@@ -7,6 +7,7 @@ import type {
 } from "#conversation-domain/skill-library";
 import type { SkillRole } from "#conversation-domain/skills";
 import { LibraryCoverPicker } from "../library-covers/picker";
+import { SettingsDialog } from "../ui/settings-dialog";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import { type ChooseSkill, SkillChoiceControls } from "./choice-controls";
 import { skillCover } from "./cover";
@@ -36,6 +37,8 @@ export function SkillGalleryDetail(props: {
   const [target, setTarget] = createSignal<"project" | "system">(
     untrack(() => (props.projectId ? "project" : "system")),
   );
+  const [shareOpen, setShareOpen] = createSignal(false);
+  const [historyOpen, setHistoryOpen] = createSignal(false);
   const roles = () =>
     (["planning", "build"] as const).filter(
       (role) => skillAvailability(props.entry, props.view.choices, props.scope, role).compatible,
@@ -207,52 +210,115 @@ export function SkillGalleryDetail(props: {
         </p>
       </Show>
       <Show when={props.entry.scope === "personal" && props.scope === "personal"}>
-        <details class="skill-sharing">
-          <summary>Share this skill</summary>
-          <p>
-            Propose v{state().latest?.revision} for manager review. Acceptance creates a separate
-            shared copy, without sharing your other private versions or enabling the copy.
-          </p>
-          <label>
-            Share with
-            <select
-              aria-label={`${state().latest?.content.name} sharing scope`}
-              value={target()}
-              disabled={props.busy}
-              onChange={(event) => setTarget(event.currentTarget.value as "project" | "system")}
-            >
-              <Show when={props.projectId}>
-                <option value="project">{props.projectName ?? "This Project"}</option>
-              </Show>
-              <option value="system">Factory</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            class="quiet-button"
-            disabled={props.busy || pending()}
-            onClick={() => props.onShare(props.entry, target())}
+        <section class="settings-section skill-sharing">
+          <div class="settings-rows">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <strong>Share this skill</strong>
+                <small>
+                  {pending()
+                    ? "Awaiting manager review of this exact version."
+                    : `Propose v${state().latest?.revision} for manager review as a separate shared copy.`}
+                </small>
+              </div>
+              <div class="settings-row-control">
+                <button
+                  type="button"
+                  class="quiet-button"
+                  disabled={props.busy}
+                  onClick={() => setShareOpen(true)}
+                >
+                  {pending() ? "Sharing proposed" : "Share skill"}
+                </button>
+              </div>
+            </div>
+          </div>
+          <SettingsDialog
+            open={shareOpen()}
+            title="Share this skill"
+            subtitle={`Propose v${state().latest?.revision} for manager review.`}
+            onClose={() => setShareOpen(false)}
           >
-            {pending() ? "Sharing proposed" : "Propose sharing"}
-          </button>
-          <Show when={pending()}>
-            <p>Awaiting manager review of this exact version.</p>
-          </Show>
-        </details>
+            <p>
+              Propose v{state().latest?.revision} for manager review. Acceptance creates a separate
+              shared copy, without sharing your other private versions or enabling the copy.
+            </p>
+            <label class="control-field">
+              Share with
+              <select
+                aria-label={`${state().latest?.content.name} sharing scope`}
+                value={target()}
+                disabled={props.busy}
+                onChange={(event) => setTarget(event.currentTarget.value as "project" | "system")}
+              >
+                <Show when={props.projectId}>
+                  <option value="project">{props.projectName ?? "This Project"}</option>
+                </Show>
+                <option value="system">Factory</option>
+              </select>
+            </label>
+            <Show when={pending()}>
+              <p>Awaiting manager review of this exact version.</p>
+            </Show>
+            <div class="control-actions">
+              <button type="button" class="quiet-button" onClick={() => setShareOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="primary-button"
+                disabled={props.busy || pending()}
+                onClick={() => {
+                  props.onShare(props.entry, target());
+                  setShareOpen(false);
+                }}
+              >
+                {pending() ? "Sharing proposed" : "Propose sharing"}
+              </button>
+            </div>
+          </SettingsDialog>
+        </section>
       </Show>
       <Show when={props.entry.revisions.length > 1}>
-        <details class="skill-version-history">
-          <summary>Version history · {props.entry.revisions.length} versions</summary>
-          <p>Published versions are immutable. Viewing history never adopts a version.</p>
-          <For each={props.entry.revisions}>
-            {(revision) => (
-              <section>
-                <h4>Version {revision.revision}</h4>
-                <SkillRevisionDetails revision={revision} />
-              </section>
-            )}
-          </For>
-        </details>
+        <section class="settings-section skill-version-history">
+          <div class="settings-rows">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <strong>Version history</strong>
+                <small>
+                  {props.entry.revisions.length} immutable versions. Viewing history never adopts a
+                  version.
+                </small>
+              </div>
+              <div class="settings-row-control">
+                <button type="button" class="quiet-button" onClick={() => setHistoryOpen(true)}>
+                  View history
+                </button>
+              </div>
+            </div>
+          </div>
+          <SettingsDialog
+            open={historyOpen()}
+            title={`Version history · ${props.entry.revisions.length} versions`}
+            subtitle="Published versions are immutable. Viewing history never adopts a version."
+            wide
+            onClose={() => setHistoryOpen(false)}
+            footer={
+              <button type="button" class="primary-button" onClick={() => setHistoryOpen(false)}>
+                Done
+              </button>
+            }
+          >
+            <For each={props.entry.revisions}>
+              {(revision) => (
+                <section>
+                  <h4>Version {revision.revision}</h4>
+                  <SkillRevisionDetails revision={revision} />
+                </section>
+              )}
+            </For>
+          </SettingsDialog>
+        </section>
       </Show>
     </section>
   );

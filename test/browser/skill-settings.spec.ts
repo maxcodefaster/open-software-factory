@@ -93,17 +93,14 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
   }
   const detail = (current: Page) =>
     current.getByRole("region", { name: "Skill details", exact: true });
-  const libraryActions = (current: Page) =>
-    current.locator("details").filter({
-      has: current.locator('summary[aria-label="Library actions"]'),
-    });
+  const libraryActions = (current: Page) => current.locator(".skill-action-menu");
+  const libraryActionsTrigger = (current: Page) =>
+    libraryActions(current).getByRole("button", { name: "Library actions", exact: true });
   async function libraryAction(current: Page, name: "Import" | "Manage") {
-    const actions = libraryActions(current);
-    const summary = actions.locator('summary[aria-label="Library actions"]');
-    await expect(summary).toBeVisible();
-    if (!(await actions.evaluate((element: HTMLDetailsElement) => element.open)))
-      await summary.click();
-    await actions.getByRole("button", { name, exact: true }).click();
+    const trigger = libraryActionsTrigger(current);
+    await expect(trigger).toBeVisible();
+    if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+    await libraryActions(current).getByRole("menuitem", { name, exact: true }).click();
   }
   async function filtersClosed(current: Page) {
     await expect(current.getByRole("button", { name: /^Filter( ·|$)/ })).toBeVisible();
@@ -218,22 +215,16 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
     await login(author, authorEmail, password);
     await selectProject(author);
     const library = await open(author);
-    await expect(libraryActions(author)).toHaveJSProperty("open", false);
+    await expect(libraryActionsTrigger(author)).toHaveAttribute("aria-expanded", "false");
     await expect(
-      libraryActions(author).getByRole("button", {
-        name: "Import",
-        exact: true,
-        includeHidden: true,
-      }),
-    ).toBeHidden();
-    await libraryActions(author).locator('summary[aria-label="Library actions"]').click();
-    await expect(
-      libraryActions(author).getByRole("button", { name: "Import", exact: true }),
-    ).toBeVisible();
-    await expect(
-      library.getByRole("button", { name: "Manage", exact: true, includeHidden: true }),
+      libraryActions(author).getByRole("menuitem", { name: "Import", exact: true }),
     ).toHaveCount(0);
-    await libraryActions(author).locator('summary[aria-label="Library actions"]').click();
+    await libraryActionsTrigger(author).click();
+    await expect(
+      libraryActions(author).getByRole("menuitem", { name: "Import", exact: true }),
+    ).toBeVisible();
+    await expect(library.getByRole("menuitem", { name: "Manage", exact: true })).toHaveCount(0);
+    await libraryActionsTrigger(author).click();
     for (const viewport of [
       options.viewport,
       { width: 760, height: 860 },
@@ -333,8 +324,8 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
     const origin = starter?.revisions[0]?.content.origin;
     if (!origin) throw new Error("Starter source missing");
     const sourceLink = detail(author).locator(`a[href=${JSON.stringify(origin.repository)}]`);
-    await expect(sourceLink).toBeHidden();
-    expect(await sourceLink.evaluate((element) => element.closest("details")?.open)).toBe(false);
+    await expect(sourceLink).toHaveCount(0);
+    await expect(detail(author).locator("details")).toHaveCount(0);
     const starterCover = detail(author).locator("img").first();
     await coverLoaded(starterCover);
     await detail(author).evaluate((element) => {
@@ -382,7 +373,7 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
       .fill("Use our blue #1646a0 and generous spacing.");
     await editor.getByRole("button", { name: "Back to library", exact: true }).click();
     await library.getByRole("button", { name: "Resume draft", exact: true }).click();
-    await chooseSettingsPage(author, "Login & security", "Personal");
+    await chooseSettingsPage(author, "Login & security", "Account");
     await chooseSettingsPage(author, "Skills");
     await expect(editor.getByLabel("Name", { exact: true })).toHaveValue("Corporate design");
     await expect(editor.getByLabel("Instructions", { exact: true })).toHaveValue(
@@ -395,7 +386,6 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
       element.closest(".skill-editor-screen")?.scrollTo(0, 0);
     });
     await author.screenshot({ path: `${evidence}/editor-desktop.png`, fullPage: true });
-    await editor.locator("summary").filter({ hasText: "Files, source & options" }).click();
     await editor.getByRole("button", { name: "Add reference", exact: true }).click();
     const reference = editor.getByLabel("references/note-1.md", { exact: true });
     await reference.fill("Our brand guidance. ");
@@ -442,19 +432,15 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
         projectId,
       ]),
     ).toMatchObject({ ok: false, status: 404 });
-    await detail(author).locator("summary").filter({ hasText: "Share this skill" }).click();
+    await detail(author).getByRole("button", { name: "Share skill", exact: true }).click();
     await detail(author).getByRole("button", { name: "Propose sharing", exact: true }).click();
     await expect(library.locator(".skill-library-status")).toHaveText(
       "Exact version proposed for sharing",
     );
-    await expect(libraryActions(manager)).toHaveJSProperty("open", false);
+    await expect(libraryActionsTrigger(manager)).toHaveAttribute("aria-expanded", "false");
     await expect(
-      libraryActions(manager).getByRole("button", {
-        name: "Manage",
-        exact: true,
-        includeHidden: true,
-      }),
-    ).toBeHidden();
+      libraryActions(manager).getByRole("menuitem", { name: "Manage", exact: true }),
+    ).toHaveCount(0);
     await libraryAction(manager, "Manage");
     await expect(managed.getByRole("button", { name: "Browse skills", exact: true })).toBeVisible();
     const managementScope = managed.getByRole("combobox", {
@@ -506,7 +492,9 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
     await expect(detail(author).getByRole("article", { name: "Skill instructions" })).toContainText(
       "#1646a0",
     );
-    await detail(author).locator("summary").filter({ hasText: "Update available" }).click();
+    await detail(author)
+      .getByRole("button", { name: /^Update available/ })
+      .click();
     await detail(author)
       .getByRole("button", { name: "Use v2 for Investigate & Plan", exact: true })
       .click();
@@ -657,17 +645,11 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
     await importer.getByLabel("Exact commit").fill("main");
     await importer.getByLabel("Skill path").fill("skills/review/SKILL.md");
     await importer.getByRole("button", { name: "Back to library", exact: true }).click();
+    await expect(libraryActionsTrigger(author)).toBeFocused();
+    await expect(libraryActionsTrigger(author)).toHaveAttribute("aria-expanded", "false");
     await expect(
-      libraryActions(author).locator('summary[aria-label="Library actions"]'),
-    ).toBeFocused();
-    await expect(libraryActions(author)).toHaveJSProperty("open", false);
-    await expect(
-      libraryActions(author).getByRole("button", {
-        name: "Import",
-        exact: true,
-        includeHidden: true,
-      }),
-    ).toBeHidden();
+      libraryActions(author).getByRole("menuitem", { name: "Import", exact: true }),
+    ).toHaveCount(0);
     await libraryAction(author, "Import");
     await expect(importer.getByRole("combobox", { name: "Import source" })).toHaveValue(
       "repository",

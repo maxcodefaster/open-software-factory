@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type EnvironmentBundle, environmentBundle } from "#project-domain/environment";
-import { createOpenBaoKV, type OpenBaoOptions } from "../secrets/openbao";
+import { createTypedOpenBaoStore, type OpenBaoOptions } from "../secrets/openbao";
 
 const storedEnvironment = z
   .object({
@@ -18,18 +18,15 @@ export type EnvironmentSecrets = {
 };
 
 export function createOpenBaoEnvironmentSecrets(input?: OpenBaoOptions): EnvironmentSecrets {
-  const store = createOpenBaoKV(input);
-  function validate(key: string) {
-    if (!/^projects\/[0-9a-f-]{36}\/(development|main-preview)\/[0-9a-f-]{36}$/.test(key))
-      throw new Error("Invalid environment secret identity");
-    return key;
-  }
-  return {
-    configured: store.configured,
-    read: (key) => store.read(validate(key), storedEnvironment),
-    create: (key, value) => store.create(validate(key), value, storedEnvironment),
-    renew: store.renew,
-  };
+  return createTypedOpenBaoStore(
+    storedEnvironment,
+    (key) => {
+      if (!/^projects\/[0-9a-f-]{36}\/(development|main-preview)\/[0-9a-f-]{36}$/.test(key))
+        throw new Error("Invalid environment secret identity");
+      return key;
+    },
+    input,
+  );
 }
 
 export const emptyEnvironment: EnvironmentBundle = { variables: [] };
