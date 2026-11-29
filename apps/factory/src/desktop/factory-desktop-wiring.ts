@@ -46,6 +46,7 @@ export interface FactoryDesktopWiringDependencies {
   selectedTicketID: SourceAccessor<string | undefined>;
   setSelectedTicketID: Setter<string | undefined>;
   assistantTicketID: () => string | undefined;
+  setChatThreadTicketID: Setter<string | undefined>;
   assistantContextLoading: () => boolean;
   assistantPending: () => boolean;
   canDevelopProject: () => boolean;
@@ -122,6 +123,8 @@ export function createFactoryDesktopWiring(dependencies: FactoryDesktopWiringDep
     setSelectedProjectID: dependencies.setSelectedProjectID,
     selectedTicketID: dependencies.selectedTicketID,
     setSelectedTicketID: dependencies.setSelectedTicketID,
+    assistantTicketID: dependencies.assistantTicketID,
+    setChatThreadTicketID: dependencies.setChatThreadTicketID,
     setDetail: dependencies.setDetail,
     setDelivery: dependencies.setDelivery,
     setConversation: conversationState.replace,
@@ -195,6 +198,8 @@ export function createFactoryDesktopWiring(dependencies: FactoryDesktopWiringDep
     activeWorkspaceTab: windowState.activeWorkspaceTab,
     narrowViewport: windowState.narrowViewport,
     setAgentOpen: windowState.setAgentOpen,
+    setSecondaryPane: windowState.setSecondaryPane,
+    setChatThreadTicketID: dependencies.setChatThreadTicketID,
     setConversationSelections: conversationSelection.setSelections,
     pauseClarification: conversationSelection.pause,
     setWorkspaceFocusTarget: windowState.setWorkspaceFocusTarget,
@@ -259,6 +264,7 @@ export function createFactoryDesktopWiring(dependencies: FactoryDesktopWiringDep
     selectedTicketID: dependencies.selectedTicketID,
     setSelectedTicketID: dependencies.setSelectedTicketID,
     assistantTicketID: dependencies.assistantTicketID,
+    setChatThreadTicketID: dependencies.setChatThreadTicketID,
     assistantContextLoading: dependencies.assistantContextLoading,
     assistantPending: dependencies.assistantPending,
     canDevelopProject: dependencies.canDevelopProject,

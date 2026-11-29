@@ -27,6 +27,7 @@ export function TicketBoardContents(props: {
   blockers: (ticketID: string) => readonly PrerequisiteView[];
   reference: (ticketID: string) => string;
   onSelect(ticketID: string): void;
+  onCreateTicket?(): void;
   needsYouItems?: readonly InboxItem[];
   onOpenInboxItem?(item: InboxItem, beside?: boolean): void;
   onCardContextMenu?(event: MouseEvent, ticket: Ticket): void;
@@ -137,13 +138,8 @@ export function TicketBoardContents(props: {
   );
   const Card = (input: { ticket: Ticket; showStatus?: boolean }) => {
     const attentionItem = () => needsYouByTicketID().get(input.ticket.id);
-    const openCard = (event: MouseEvent) => {
+    const openCard = () => {
       close();
-      const attention = attentionItem();
-      if (attention && props.onOpenInboxItem) {
-        props.onOpenInboxItem(attention, event.altKey);
-        return;
-      }
       props.onSelect(input.ticket.id);
     };
     return (
@@ -291,6 +287,18 @@ export function TicketBoardContents(props: {
                       <span class="lane-count" aria-hidden="true">
                         {tickets().length}
                       </span>
+                    </Show>
+                    <Show when={stage.id === "ideas" && props.onCreateTicket}>
+                      <button
+                        type="button"
+                        class="lane-add-ticket"
+                        aria-label="New ticket"
+                        title="New ticket (N)"
+                        disabled={props.pending}
+                        onClick={() => props.onCreateTicket?.()}
+                      >
+                        <Icon name="plus" />
+                      </button>
                     </Show>
                   </header>
                   <span class="sr-only" id={`lane-count-${stage.id}`}>

@@ -139,6 +139,52 @@
   opacity: 0.45;
 }
 
+.dock-orchestrator-button.has-attention {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 36px;
+  padding: 0 var(--space-2-5);
+  gap: var(--space-1-5);
+}
+
+.dock-orchestrator-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-warning);
+  color: var(--color-ink-inverse);
+  font: var(--weight-semibold) 11px / 1 var(--font-technical);
+  letter-spacing: 0;
+}
+
+.dock-orchestrator-button[data-active="true"] .dock-orchestrator-badge {
+  background: var(--color-ink-inverse);
+  color: var(--color-river-deep);
+}
+
+.dock-orchestrator-live {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-river);
+  box-shadow: 0 0 0 2px var(--material-window);
+}
+
+.dock-orchestrator-button[data-active="true"] .dock-orchestrator-live {
+  background: var(--color-ink-inverse);
+  box-shadow: 0 0 0 2px var(--color-river-deep);
+}
+
 .dock-orchestrator-button svg,
 .dock-project-trigger svg {
   width: 15px;

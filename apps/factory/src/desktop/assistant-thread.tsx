@@ -12,13 +12,15 @@ import { markdownHTML } from "../editor/client";
 import { Icon } from "../icon";
 import { repositoryLink } from "../knowledge/source-link";
 import type { ConversationView } from "../project-agent/contracts";
-import type { AssistantPanelModel } from "./assistant-panel-model";
+import type { AssistantPanelModel, InterviewReplyTarget } from "./assistant-panel-model";
 import { resolveTimelineItemChapter, type TicketNarrativeStage } from "./desktop-space-state";
+import { OrchestratorActionCards } from "./orchestrator-chrome";
 import {
   extractReferencedTickets,
   OrchestratorPulseWelcome,
   OrchestratorTicketCardRow,
 } from "./orchestrator-objects";
+import { ticketReference } from "../projects/ticket-content";
 
 const ticketProposalSchema = z.object({
   title: z.string().max(200),
@@ -126,7 +128,10 @@ function replyProgressLabel(model: AssistantPanelModel) {
   return `${label}${progress.completedLookups ? ` · ${progress.completedLookups} research steps completed` : ""}`;
 }
 
-export function AssistantThread(props: { model: AssistantPanelModel }) {
+export function AssistantThread(props: {
+  model: AssistantPanelModel;
+  onRequestCustomReply?: (target: InterviewReplyTarget) => void;
+}) {
   const reviewTicketID = () => {
     const next = props.model.nextInboxItem?.();
     return next && next.target === "review" && next.ticketId ? next.ticketId : undefined;
@@ -162,6 +167,7 @@ export function AssistantThread(props: { model: AssistantPanelModel }) {
         props.model.conversationScroll = followConversation(element);
       }}
     >
+      <OrchestratorActionCards model={props.model} />
       <For each={chapteredItems()} keyed={(entry) => entry.item.id}>
         {(entryItem) => {
           const item = () => entryItem().item;
@@ -276,6 +282,24 @@ export function AssistantThread(props: { model: AssistantPanelModel }) {
                         onAnswer={(event, question) =>
                           void props.model.answerInterview(event, entry().id, question)
                         }
+                        onQuickAnswer={(question, answer) =>
+                          void props.model.submitInterviewAnswer(entry().id, question, answer)
+                        }
+                        onRequestCustomReply={
+                          props.onRequestCustomReply
+                            ? (question, selectedOptionIds) => {
+                                const ticketID = props.model.assistantTicketID();
+                                props.onRequestCustomReply?.({
+                                  entryID: entry().id,
+                                  question,
+                                  selectedOptionIds,
+                                  label: ticketID
+                                    ? `Replying to ${ticketReference(ticketID)} question`
+                                    : "Replying to question",
+                                });
+                              }
+                            : undefined
+                        }
                         onReviewRequirements={() => reviewRequirements(props.model, entry())}
                         onCitation={(citation) => openCitation(props.model, citation)}
                       />
@@ -285,6 +309,7 @@ export function AssistantThread(props: { model: AssistantPanelModel }) {
                           reviewTicketID={reviewTicketID()}
                           selectedTicketID={props.model.selectedTicketID()}
                           onOpen={(ticketID) => props.model.selectTicket(ticketID)}
+                          onOpenThread={(ticketID) => props.model.openTicketThread(ticketID)}
                         />
                       </Show>
                     </Show>

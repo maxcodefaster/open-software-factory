@@ -1,14 +1,16 @@
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { AgentBlockers } from "../agent/configuration";
 import { buildAgentHint, buildAgentStatus } from "../agent-view-state";
 import { composerKeyDown, resizeComposer } from "../assistant-interaction";
+import { readAttachmentContent } from "../attachments/composer";
 import { TextareaAttachments } from "../attachments/ui";
+import { conversationQuestion } from "../conversation-components";
 import { Icon } from "../icon";
+import { ticketReference } from "../projects/ticket-content";
 import { ChatSkillPicker } from "../skills/chat-picker";
 import { CopyButton } from "../ui/feedback";
 import { insertDictatedText, VoiceInputButton } from "../ui/voice-input";
-import { WorkspaceActionBar } from "../ui/workspace-actions";
-import type { AssistantPanelModel } from "./assistant-panel-model";
+import type { AssistantPanelModel, InterviewReplyTarget } from "./assistant-panel-model";
 import { ChatObjectPicker, insertTicketIntoComposer } from "./orchestrator-objects";
 import { DOCK_DRAG_MIME, readDockDragPayload } from "./top-dock";
 
@@ -314,13 +316,38 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
   );
 }
 
-function ConversationComposerForm(props: { model: AssistantPanelModel }) {
+function ConversationComposerForm(props: {
+  model: AssistantPanelModel;
+  replyTarget?: InterviewReplyTarget | undefined;
+  onClearReplyTarget?: (() => void) | undefined;
+}) {
   const drop = createComposerTicketDrop(props.model);
   let chatTextarea: HTMLTextAreaElement | undefined;
   const reviewTicketID = () => {
     const next = props.model.nextInboxItem?.();
     return next && next.target === "review" && next.ticketId ? next.ticketId : undefined;
   };
+
+  async function handleSubmit(event: SubmitEvent) {
+    const target = props.replyTarget;
+    if (!target) {
+      await props.model.sendConversationMessage(event);
+      return;
+    }
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const input = form.querySelector<HTMLTextAreaElement>('textarea[name="message"]');
+    const customText = input ? readAttachmentContent(input).trim() : "";
+    if (!customText && target.selectedOptionIds.length === 0) return;
+    props.onClearReplyTarget?.();
+    form.reset();
+    await props.model.submitInterviewAnswer(target.entryID, target.question, {
+      selectedOptionIds:
+        target.question.type === "single-select" && customText ? [] : target.selectedOptionIds,
+      customText,
+    });
+  }
+
   return (
     <form
       class="agent-composer conversation-composer"
@@ -329,7 +356,7 @@ function ConversationComposerForm(props: { model: AssistantPanelModel }) {
       onDragOver={drop.onDragOver}
       onDragLeave={drop.onDragLeave}
       onDrop={drop.onDrop}
-      onSubmit={props.model.sendConversationMessage}
+      onSubmit={(event) => void handleSubmit(event)}
       onReset={(event) => {
         const input = event.currentTarget.querySelector("textarea");
         queueMicrotask(() => {
@@ -362,8 +389,14 @@ function ConversationComposerForm(props: { model: AssistantPanelModel }) {
             );
           }}
           name="message"
-          aria-label="Message conversation"
-          placeholder={props.model.conversationPlaceholder()}
+          aria-label={props.replyTarget ? "Custom interview answer" : "Message conversation"}
+          placeholder={
+            props.replyTarget
+              ? props.replyTarget.question.type === "free-text"
+                ? props.replyTarget.question.placeholder || "Write your answer…"
+                : "Write your custom answer…"
+              : props.model.conversationPlaceholder()
+          }
           disabled={
             props.model.assistantPending() ||
             props.model.assistantContextLoading() ||
@@ -424,29 +457,115 @@ function ConversationComposerForm(props: { model: AssistantPanelModel }) {
 export function AssistantComposer(props: {
   model: AssistantPanelModel;
   ticketImplementationSelected: boolean;
+  replyTarget?: InterviewReplyTarget | undefined;
+  onClearReplyTarget?: () => void;
 }) {
-  const detachedImplementation = () => {
-    const change = props.model.selectedChange();
-    return change &&
-      change.projectId === props.model.selectedProjectID() &&
-      change.ticketId === props.model.selectedTicketID() &&
-      !props.model.assistantTicketID() &&
-      props.model.conversationMode() !== "build" &&
-      props.model.canDevelopProject() &&
-      props.model.agentViewLoaded() &&
-      props.model.agentCanRun() &&
-      (props.model.agentTurnBusy() ||
-        props.model.agentNeedsResolution() ||
-        props.model.agent().stopPending)
-      ? change
-      : undefined;
-  };
+  // Automatically bind free-text interview questions to the ONE bottom composer.
+  const activeReplyTarget = createMemo<InterviewReplyTarget | undefined>(() => {
+    if (props.replyTarget) return props.replyTarget;
+    if (!props.model.pendingInterview()) return undefined;
+    const entry = props.model.currentInterviewQuestion();
+    if (!entry) return undefined;
+    const question = conversationQuestion(entry);
+    if (question?.type !== "free-text") return undefined;
+    const ticketID = props.model.assistantTicketID();
+    return {
+      entryID: entry.id,
+      question,
+      selectedOptionIds: [],
+      label: ticketID
+        ? `Replying to ${ticketReference(ticketID)} question`
+        : "Replying to question",
+    };
+  });
+
+  // Decoupled Ticket context pill: shown ONLY when viewing a Ticket that differs from the current Chat thread.
+  const viewingOtherTicket = createMemo(() => {
+    if (activeReplyTarget()) return undefined;
+    if (props.model.workspaceView() !== "ticket") return undefined;
+    const selectedID = props.model.selectedTicketID();
+    if (!selectedID || selectedID === props.model.assistantTicketID()) return undefined;
+    const ticket = props.model.ticketList().find((candidate) => candidate.id === selectedID);
+    return {
+      id: selectedID,
+      ref: ticketReference(selectedID),
+      title: ticket?.title,
+    };
+  });
+
+  const buildStatusLine = createMemo(() => {
+    if (props.model.conversationMode() !== "build" || !props.model.selectedChange())
+      return undefined;
+    if (props.model.agent().stopPending) return "Stop saved · waiting for OpenCode confirmation";
+    if (!props.model.agentViewLoaded()) return "Loading implementation…";
+    if (props.model.agent().state === "idle" && !props.model.agentCanRun())
+      return "Build unavailable";
+    return buildAgentStatus(props.model.agent());
+  });
+
   return (
-    <div class={`agent-input-shell${props.model.pendingInterview() ? " interview-active" : ""}`}>
+    <div class={`agent-input-shell${activeReplyTarget() ? " interview-active" : ""}`}>
       <Show when={props.model.historicalCoding()}>
         <HistoricalCodingNotice model={props.model} />
       </Show>
       <Show when={!props.model.historicalCoding()}>
+        {/* Single calm contextual row above the unified composer (never stacks multiple bars) */}
+        <Show when={activeReplyTarget()}>
+          {(target) => (
+            <div class="chat-composer-context-strip is-reply" role="status">
+              <span class="chat-composer-context-label">{target().label}</span>
+              <Show when={props.replyTarget && props.onClearReplyTarget}>
+                <button
+                  type="button"
+                  class="chat-composer-context-action"
+                  aria-label="Cancel custom answer"
+                  onClick={() => props.onClearReplyTarget?.()}
+                >
+                  <Icon name="close" />
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
+
+        <Show when={!activeReplyTarget() && viewingOtherTicket()}>
+          {(ticket) => (
+            <div class="chat-composer-context-strip is-viewing" role="status">
+              <span class="chat-composer-context-label">
+                Viewing <strong>{ticket().ref}</strong>
+                <Show when={ticket().title}>
+                  {(title) => <span class="chat-composer-context-title"> · {title()}</span>}
+                </Show>
+              </span>
+              <button
+                type="button"
+                class="chat-composer-context-switch"
+                onClick={() => props.model.openTicketThread(ticket().id)}
+              >
+                Switch to thread →
+              </button>
+            </div>
+          )}
+        </Show>
+
+        <Show when={!activeReplyTarget() && !viewingOtherTicket() && buildStatusLine()}>
+          {(status) => (
+            <div class="chat-composer-context-strip is-build" role="status">
+              <span class="chat-composer-context-label">{status()}</span>
+              <Show when={props.model.agent().stopPending}>
+                <button
+                  type="button"
+                  class="chat-composer-context-switch"
+                  disabled={props.model.pending()}
+                  onClick={() => void props.model.checkStopStatus()}
+                >
+                  Check status
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
+
         <div class="assistant-context-row">
           <AgentBlockers
             projectID={props.model.selectedProjectID()}
@@ -462,61 +581,7 @@ export function AssistantComposer(props: {
             }
           />
         </div>
-        <Show when={detachedImplementation()}>
-          {(change) => (
-            <WorkspaceActionBar
-              label="Retained Ticket implementation"
-              status={
-                <span>
-                  {props.model.ticketList().find((ticket) => ticket.id === change().ticketId)
-                    ?.title ?? "Selected Ticket"}{" "}
-                  · {buildAgentStatus(props.model.agent())}
-                </span>
-              }
-            >
-              <button
-                type="button"
-                class="workspace-action"
-                aria-label={
-                  props.model.agentNeedsResolution() ? "Stop unresolved turn" : "Stop OpenCode"
-                }
-                disabled={props.model.pending() || props.model.agent().stopPending}
-                onClick={() => void props.model.stopAgent()}
-              >
-                Stop implementation
-              </button>
-            </WorkspaceActionBar>
-          )}
-        </Show>
-        <Show
-          when={
-            props.model.conversationMode() !== "build" &&
-            props.ticketImplementationSelected &&
-            props.model.conversation()
-          }
-        >
-          <div class="agent-activity-notice" role="status" aria-label="Ticket implementation">
-            <span>
-              Implementation in another conversation ·{" "}
-              {props.model.agentViewLoaded()
-                ? buildAgentStatus(props.model.agent())
-                : "Loading status…"}
-            </span>
-            <button
-              type="button"
-              class="quiet-button"
-              onClick={() =>
-                props.model.setConversationSelections((previous) => ({
-                  ...previous,
-                  [props.model.conversationScope()]:
-                    props.model.conversation()?.activeCodingContextId ?? "original",
-                }))
-              }
-            >
-              Open active Coding
-            </button>
-          </div>
-        </Show>
+
         <Show
           when={
             props.model.restoredMessageScope() ===
@@ -532,13 +597,16 @@ export function AssistantComposer(props: {
             Previous send unconfirmed. Re-send unchanged text to check it.
           </p>
         </Show>
+
         <Show when={props.model.conversationMode() === "build"}>
           <BuildComposerSection model={props.model} />
         </Show>
-        <Show
-          when={props.model.conversationMode() !== "build" && !props.model.interviewOwnsComposer()}
-        >
-          <ConversationComposerForm model={props.model} />
+        <Show when={props.model.conversationMode() !== "build"}>
+          <ConversationComposerForm
+            model={props.model}
+            replyTarget={activeReplyTarget()}
+            onClearReplyTarget={props.onClearReplyTarget}
+          />
         </Show>
       </Show>
     </div>

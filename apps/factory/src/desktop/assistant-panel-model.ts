@@ -17,6 +17,13 @@ import type { WorkspaceTab, WorkspaceView } from "../workspace-tabs";
 import type { DesktopProject, FactoryDesktopProps, TicketDetail } from "./contracts";
 import type { TicketArtifactMode } from "./desktop-space-state";
 
+export interface InterviewReplyTarget {
+  readonly entryID: string;
+  readonly question: InterviewQuestion;
+  readonly selectedOptionIds: string[];
+  readonly label: string;
+}
+
 export interface AssistantImplementationPreparation {
   projectID: string;
   ticketID: string;
@@ -95,6 +102,13 @@ export interface AssistantPanelModel {
   delivery: Accessor<DeliveryView | undefined>;
   dismissAgent: () => void;
   collapseTicketChat: () => void;
+  openTicketThread: (ticketID: string) => void;
+  returnToOrchestrator: () => void;
+  needsYouItems: Accessor<InboxItem[]>;
+  runningBuildCount: Accessor<number>;
+  changes: Accessor<Change[]>;
+  openInboxItem: (item: InboxItem, beside?: boolean) => Promise<void>;
+  archiveInboxItem: (item: InboxItem) => Promise<void>;
   ticketArtifactMode: SourceAccessor<TicketArtifactMode>;
   latestRequirement: () => RequirementContent | undefined;
   openTicketDocument: () => void;
@@ -152,6 +166,11 @@ export interface AssistantPanelModel {
     event: SubmitEvent,
     questionEntryID: string,
     question: InterviewQuestion,
+  ) => Promise<void>;
+  submitInterviewAnswer: (
+    questionEntryID: string,
+    question: InterviewQuestion,
+    answer: { selectedOptionIds: string[]; customText: string },
   ) => Promise<void>;
   epicProposals: SourceAccessor<Record<string, AssistantEpicProposal>>;
   openWorkspaceTab: (tab: WorkspaceTab, publish?: boolean) => void;

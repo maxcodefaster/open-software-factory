@@ -1,134 +1,202 @@
-import { Show, untrack } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { Icon } from "../icon";
 import { ticketReference } from "../projects/ticket-content";
 import { ChangeWriterStatus } from "../writer-status";
 import { AssistantComposer } from "./assistant-composer";
-import type { AssistantPanelModel } from "./assistant-panel-model";
-import { AssistantStatusNotices } from "./assistant-status-notices";
+import type { AssistantPanelModel, InterviewReplyTarget } from "./assistant-panel-model";
 import { AssistantThread } from "./assistant-thread";
-import { OrchestratorPulseBar } from "./orchestrator-objects";
-import { TicketInlineCard } from "./ticket-inline-cards";
-import { WindowHeader } from "./window-header";
+import { OrchestratorThreadSwitcher } from "./orchestrator-chrome";
 
-export type { AssistantPanelModel } from "./assistant-panel-model";
+export type { AssistantPanelModel, InterviewReplyTarget } from "./assistant-panel-model";
 
+/**
+ * Radical 3-Zone DeepSeek Super-agent Chat Panel:
+ * 1. Minimal single-line header (Orchestrator ▾ + conditional Waiting/Running pill, or ← TCK-14)
+ * 2. Clean stream (projected 1:1 compact action cards + messages + 1-click interviews)
+ * 3. ONE pure bottom composer (zero duplicate inputs, single contextual strip above)
+ */
 export function AssistantPanel(props: {
   model: AssistantPanelModel;
-  surface: "full" | "ticket";
+  surface?: "full" | "ticket" | undefined;
   split?: boolean | undefined;
   onToggleExpand?: (() => void) | undefined;
   onSwap?: (() => void) | undefined;
   onCloseWindow?: () => void;
   onHeaderContextMenu?: (event: MouseEvent) => void;
 }) {
-  // The model identity is stable; its accessors retain live state.
   const model = untrack(() => props.model);
-  const ticketImplementationSelected = () =>
-    Boolean(
-      model.assistantTicketID() && model.assistantTicketID() === model.selectedChange()?.ticketId,
-    );
-  const currentTicket = () => {
-    const detailed = model.detail()?.ticket;
-    if (detailed) return detailed;
-    const id = model.assistantTicketID();
-    return id ? model.ticketList().find((candidate) => candidate.id === id) : undefined;
-  };
-  const artifactClosed = () => props.surface === "ticket" && model.ticketArtifactMode() === "none";
+  const [switcherOpen, setSwitcherOpen] = createSignal(false);
+  const [replyTarget, setReplyTarget] = createSignal<InterviewReplyTarget | undefined>(undefined);
 
-  const ticketRef = () => {
-    const id = currentTicket()?.id ?? model.assistantTicketID();
-    return id ? ticketReference(id) : "Ticket";
+  const threadTicketID = () => model.assistantTicketID();
+  const threadTicket = () => {
+    const id = threadTicketID();
+    if (!id) return undefined;
+    if (model.detail()?.ticket.id === id) return model.detail()?.ticket;
+    return model.ticketList().find((candidate) => candidate.id === id);
   };
+  const threadTicketRef = () => {
+    const id = threadTicketID();
+    return id ? ticketReference(id) : undefined;
+  };
+  const ticketImplementationSelected = () =>
+    Boolean(threadTicketID() && threadTicketID() === model.selectedChange()?.ticketId);
+
+  createEffect(
+    () => [model.assistantKey(), model.pendingInterview()] as const,
+    ([, pending]) => {
+      if (!pending) setReplyTarget(undefined);
+    },
+  );
+
+  function focusComposer() {
+    queueMicrotask(() => {
+      const textarea = model.agentPanelElement?.querySelector<HTMLTextAreaElement>(
+        'textarea[name="message"]:not(:disabled)',
+      );
+      textarea?.focus({ preventScroll: true });
+    });
+  }
+
+  function handleRequestCustomReply(target: InterviewReplyTarget) {
+    setReplyTarget(target);
+    focusComposer();
+  }
 
   return (
     <section
-      class={`agent-panel chat-surface chat-surface-${props.surface}`}
-      role={props.surface === "ticket" ? "complementary" : "region"}
-      aria-label={props.surface === "ticket" ? "Ticket chat" : "Project chat"}
+      class={`agent-panel chat-surface${threadTicketID() ? " chat-surface-ticket" : " chat-surface-full"}`}
+      aria-label={threadTicketID() ? `${threadTicketRef()} thread` : "Orchestrator chat"}
       ref={model.agentPanelElement}
     >
-      <WindowHeader
-        slot="chat"
-        icon="agent"
-        title={props.surface === "ticket" ? `${ticketRef()} · Chat` : "Factory Assistant"}
-        subtitle={
-          props.surface === "ticket"
-            ? artifactClosed()
-              ? currentTicket()?.title
-              : undefined
-            : model.selectedProject()?.name
-        }
-        actions={
-          <>
-            <Show when={artifactClosed()}>
-              <button
-                type="button"
-                class="workspace-action"
-                onClick={model.openTicketDocument}
-                title="Open full Ticket spec"
-              >
-                <Icon name="ticket" />
-                <span>Spec</span>
-              </button>
-            </Show>
-            <Show when={props.onToggleExpand}>
-              {(onToggleExpand) => (
+      {/* Zone 1: Ultra-Minimal Single-Line Header */}
+      <div
+        class="desktop-pane-header chat-unified-header"
+        role="toolbar"
+        aria-label="Chat controls"
+        draggable="false"
+        onContextMenu={props.onHeaderContextMenu}
+      >
+        <div class="chat-header-left chat-header-switcher-anchor">
+          <Show
+            when={threadTicketID()}
+            fallback={
+              <>
                 <button
                   type="button"
-                  class="bare-icon window-utility-button"
-                  aria-label={props.split ? "Expand chat to full width" : "Dock chat as side panel"}
-                  title={props.split ? "Expand to full width" : "Dock as side panel"}
-                  onClick={() => onToggleExpand()()}
+                  class="chat-header-switcher-trigger"
+                  aria-expanded={switcherOpen() ? "true" : "false"}
+                  aria-haspopup="dialog"
+                  onClick={() => setSwitcherOpen((open) => !open)}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <Show
-                      when={!props.split}
-                      fallback={<path d="M15 4h5v5m0-5-6 6M9 20H4v-5m0 5 6-6" />}
-                    >
-                      <path d="M14 10h5V5m-5 5 6-6M10 14H5v5m5-5-6 6" />
-                    </Show>
-                  </svg>
+                  <span class="chat-header-sparkle" aria-hidden="true">
+                    <Icon name="agent" />
+                  </span>
+                  <span class="chat-header-title">Orchestrator</span>
+                  <span class="chat-header-chevron" aria-hidden="true">
+                    <Icon name="chevron" />
+                  </span>
                 </button>
-              )}
-            </Show>
-          </>
-        }
-        split={props.split}
-        draggable={false}
-        onSwap={undefined}
-        onClose={() => {
-          if (props.onCloseWindow) props.onCloseWindow();
-          else model.collapseTicketChat();
-        }}
-        closeLabel={
-          props.surface === "ticket" && !artifactClosed()
-            ? "Hide Ticket chat"
-            : props.surface === "ticket"
-              ? "Close Ticket"
-              : "Close Assistant"
-        }
-        onContextMenu={props.onHeaderContextMenu}
-      />
+                <Show when={model.needsYouItems().length > 0}>
+                  <button
+                    type="button"
+                    class="chat-header-status-pill is-waiting"
+                    aria-label={`${model.needsYouItems().length} waiting on you`}
+                    title="Show items waiting on you"
+                    onClick={() => setSwitcherOpen((open) => !open)}
+                  >
+                    <span class="chat-thread-dot is-amber" aria-hidden="true" />
+                    <span>{model.needsYouItems().length}</span>
+                  </button>
+                </Show>
+                <Show when={model.runningBuildCount() > 0}>
+                  <button
+                    type="button"
+                    class="chat-header-status-pill is-running"
+                    aria-label={`${model.runningBuildCount()} builds running`}
+                    title="Show running builds"
+                    onClick={() => setSwitcherOpen((open) => !open)}
+                  >
+                    <span class="chat-thread-dot is-running" aria-hidden="true" />
+                    <span>{model.runningBuildCount()}</span>
+                  </button>
+                </Show>
+              </>
+            }
+          >
+            {(id) => (
+              <>
+                <button
+                  type="button"
+                  class="chat-header-back"
+                  title="Back to Orchestrator"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    model.returnToOrchestrator();
+                  }}
+                >
+                  <span aria-hidden="true">←</span>
+                  <span class="chat-header-back-ref">{threadTicketRef()}</span>
+                </button>
+                <button
+                  type="button"
+                  class="chat-header-spec-link"
+                  title={threadTicket()?.title ?? "Open Ticket spec"}
+                  onClick={() => model.selectTicket(id())}
+                >
+                  <span>Spec</span>
+                  <span aria-hidden="true">↗</span>
+                </button>
+              </>
+            )}
+          </Show>
+        </div>
 
-      <div class="chat-reading-frame">
-        <Show
-          when={
-            props.surface === "full" &&
-            !model.assistantTicketID() &&
-            model.visibleConversation().length > 0 &&
-            model.ticketList().length > 0
-          }
-        >
-          <OrchestratorPulseBar model={model} />
-        </Show>
+        <div class="chat-header-right">
+          <Show when={props.onToggleExpand}>
+            {(onToggleExpand) => (
+              <button
+                type="button"
+                class="bare-icon window-utility-button"
+                aria-label={props.split ? "Expand chat to full width" : "Dock chat as side panel"}
+                title={props.split ? "Expand to full width" : "Dock as side panel"}
+                onClick={() => onToggleExpand()()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <Show
+                    when={!props.split}
+                    fallback={<path d="M15 4h5v5m0-5-6 6M9 20H4v-5m0 5 6-6" />}
+                  >
+                    <path d="M14 10h5V5m-5 5 6-6M10 14H5v5m5-5-6 6" />
+                  </Show>
+                </svg>
+              </button>
+            )}
+          </Show>
+          <button
+            type="button"
+            class="bare-icon window-utility-button"
+            aria-label="Close Assistant"
+            title="Close Assistant"
+            onClick={() => {
+              if (props.onCloseWindow) props.onCloseWindow();
+              else model.collapseTicketChat();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
 
-        <Show when={artifactClosed()}>
-          <TicketInlineCard model={model} />
-        </Show>
+        <OrchestratorThreadSwitcher
+          model={model}
+          open={switcherOpen()}
+          onClose={() => setSwitcherOpen(false)}
+        />
+      </div>
 
-        <AssistantStatusNotices model={model} />
-
-        <Show when={model.canDevelopProject() && ticketImplementationSelected()}>
+      {/* Background writer status sync without visual banner noise */}
+      <Show when={model.canDevelopProject() && ticketImplementationSelected()}>
+        <div class="sr-only" aria-hidden="true">
           <ChangeWriterStatus
             changeID={model.selectedChange()?.id}
             active={model.agentOpen()}
@@ -136,13 +204,18 @@ export function AssistantPanel(props: {
               model.setCodingWriter({ changeID, view });
             }}
           />
-        </Show>
+        </div>
+      </Show>
 
-        <AssistantThread model={model} />
+      {/* Zone 2 & Zone 3: Clean Stream + ONE Pure Unified Composer */}
+      <div class="chat-reading-frame">
+        <AssistantThread model={model} onRequestCustomReply={handleRequestCustomReply} />
 
         <AssistantComposer
           model={model}
           ticketImplementationSelected={ticketImplementationSelected()}
+          replyTarget={replyTarget()}
+          onClearReplyTarget={() => setReplyTarget(undefined)}
         />
       </div>
     </section>

@@ -66,6 +66,7 @@ export interface FactoryViewModelsDependencies {
   selectedProjectID: SourceAccessor<string | undefined>;
   selectedTicketID: SourceAccessor<string | undefined>;
   assistantTicketID: () => string | undefined;
+  setChatThreadTicketID: Setter<string | undefined>;
   assistantContextLoading: () => boolean;
   assistantPending: () => boolean;
   epicProposals: SourceAccessor<Record<string, EpicProposal>>;
@@ -138,9 +139,12 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     openTicketIDE,
     openTicketSplit,
     openOrchestrator,
+    openTicketThread,
+    returnToOrchestrator,
   } = createDesktopSpaceActions({
     selectedProjectID: dependencies.selectedProjectID,
     assistantTicketID: dependencies.assistantTicketID,
+    setChatThreadTicketID: dependencies.setChatThreadTicketID,
     canDevelopProject: dependencies.canDevelopProject,
     windowState,
     agentState,
@@ -157,6 +161,29 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     const items = inboxState.inbox.view()?.items ?? [];
     return items.filter((item) => item.needsAction && !isSettingsInputAlert(item));
   });
+
+  const runningBuildCount = createMemo(() => {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID) return 0;
+    return dependencies
+      .changes()
+      .filter(
+        (change) =>
+          change.projectId === projectID &&
+          (change.buildTurnState === "running" ||
+            change.buildTurnState === "queued" ||
+            change.state === "working" ||
+            change.state === "verifying" ||
+            change.state === "delivering"),
+      ).length;
+  });
+
+  const chatOpen = createMemo(
+    () =>
+      windowState.desktopSpace() === "chat" ||
+      windowState.secondaryPane() === "chat" ||
+      (windowState.desktopSpace() === "ticket" && windowState.ticketChatOpen()),
+  );
 
   const settingsAlertCount = createMemo(() => {
     const items = inboxState.inbox.view()?.items ?? [];
@@ -226,6 +253,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
   async function askFromHome(message: string) {
     const projectID = dependencies.selectedProjectID();
     if (!projectID || !message.trim()) return;
+    dependencies.setChatThreadTicketID(undefined);
     await openOrchestrator(true);
     await new Promise<void>((resolve) => onSettled(resolve));
     await conversationCommands.sendProjectMessage(message.trim());
@@ -419,7 +447,19 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     dismissAgent: windowState.dismissAgent,
     collapseTicketChat: () => {
       if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
-      else windowState.setTicketChatOpen(false);
+      else {
+        windowState.setTicketChatOpen(false);
+        if (windowState.secondaryPane() === "chat") windowState.setSecondaryPane(null);
+      }
+    },
+    openTicketThread: (ticketID: string) => void openTicketThread(ticketID),
+    returnToOrchestrator: () => void returnToOrchestrator(),
+    needsYouItems,
+    runningBuildCount,
+    changes: dependencies.changes,
+    openInboxItem: openInboxFromHome,
+    archiveInboxItem: async (item) => {
+      await inboxState.inbox.mark(item, "archive");
     },
     ticketArtifactMode: windowState.ticketArtifactMode,
     latestRequirement: presentation.latestRequirement,
@@ -487,6 +527,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     pauseClarification: conversationSelection.pause,
     setAgentOpen: windowState.setAgentOpen,
     answerInterview: conversationCommands.answerInterview,
+    submitInterviewAnswer: conversationCommands.submitInterviewAnswer,
     epicProposals: dependencies.epicProposals,
     openWorkspaceTab: workspaceActions.openWorkspaceTab,
     selectTicket: workspaceActions.selectTicket,
@@ -562,6 +603,8 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
       await inboxState.inbox.mark(item, "archive");
     },
     askFromHome,
+    chatOpen,
+    openOrchestrator: () => void openOrchestrator(true),
     saveDirectTicket,
     pending: dependencies.pending,
     openTicketDraft: projectCommands.openTicketDraft,
@@ -610,11 +653,9 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     bootstrap,
     space: windowState.desktopSpace,
     activeSlots,
-    orchestratorActive: () =>
-      windowState.desktopSpace() === "chat" ||
-      windowState.secondaryPane() === "chat" ||
-      (windowState.desktopSpace() === "ticket" && windowState.ticketChatOpen()),
+    orchestratorActive: chatOpen,
     needsYouCount: () => needsYouItems().length,
+    runningBuildCount,
     needsYouItems,
     openNeedsYouItem: (item, beside) => void openInboxFromHome(item, beside),
     archiveNeedsYouItem: (item) => void inboxState.inbox.mark(item, "archive"),

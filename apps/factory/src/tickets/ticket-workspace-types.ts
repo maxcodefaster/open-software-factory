@@ -145,11 +145,12 @@ export type TicketWorkspaceProps = {
 };
 
 export type EditorField = "title" | "description" | "summary" | "acceptance" | "non-goal";
-export type SlashBlock = "acceptance" | "non-goal" | DocumentBlock;
+export type SlashBlock = "acceptance" | "non-goal" | "voice" | DocumentBlock;
 export const slashBlocks = [
   ...documentBlocks,
   { id: "acceptance", label: "Acceptance criterion" },
   { id: "non-goal", label: "Non-goal" },
+  { id: "voice", label: "Dictate with voice" },
 ] as const;
 
 export type SelectionToolbar = { element: HTMLElement; range: Range };

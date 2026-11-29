@@ -1,9 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 import { Editor } from "@tiptap/core";
+import { undo, undoDepth } from "@tiptap/pm/history";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { DecorationSet } from "@tiptap/pm/view";
 import { codeHighlighter } from "./code-highlighting";
-import { documentExtensions } from "./document-editor";
+import { documentExtensions, insertDocumentText } from "./document-editor";
 import { supportsDocumentMarkdown } from "./document-model";
 
 function codeDecorations(state: EditorState) {
@@ -175,6 +176,94 @@ test("Factory image references round-trip in the rich editor without admitting r
     editor.commands.setContent(saved, { contentType: "markdown" });
     expect(editor.getMarkdown()).toBe(saved);
     expect(supportsDocumentMarkdown("![Remote](https://example.invalid/pixel.png)")).toBe(false);
+  } finally {
+    editor.destroy();
+  }
+});
+
+test("insertDocumentText inserts at the caret with smart spacing, syncs Markdown and preserves undo", () => {
+  const updates: string[] = [];
+  const editor = new Editor({
+    element: null,
+    injectCSS: false,
+    extensions: documentExtensions(),
+    contentType: "markdown",
+    content: "Hello world.",
+    onUpdate: ({ editor: instance }) => {
+      updates.push(instance.getMarkdown());
+    },
+  });
+  let historyState = EditorState.create({
+    doc: editor.state.doc,
+    schema: editor.schema,
+    plugins: editor.extensionManager.plugins,
+  });
+  editor.on("transaction", ({ transaction }) => {
+    historyState = historyState.apply(transaction);
+  });
+  try {
+    // Caret immediately after "Hello" (pos 6, before " world.") -> adds leading space, no extra trailing space.
+    editor.commands.setTextSelection(6);
+    expect(insertDocumentText(editor, "  brave  ")).toBe(true);
+    expect(editor.getMarkdown()).toBe("Hello brave world.");
+    expect(updates.at(-1)).toBe("Hello brave world.");
+    expect(undoDepth(historyState)).toBe(1);
+
+    // Caret at end of paragraph after "." -> adds leading space.
+    const endPos = editor.state.doc.content.size - 1;
+    editor.commands.setTextSelection(endPos);
+    expect(insertDocumentText(editor, "Next sentence.")).toBe(true);
+    expect(editor.getMarkdown()).toBe("Hello brave world. Next sentence.");
+
+    // Blank transcript is a safe no-op.
+    expect(insertDocumentText(editor, "   ")).toBe(false);
+    expect(editor.getMarkdown()).toBe("Hello brave world. Next sentence.");
+
+    // Undo reverts each dictated insertion cleanly through ProseMirror history.
+    expect(undoDepth(historyState)).toBe(2);
+    expect(
+      undo(historyState, (tr) => {
+        historyState = historyState.apply(tr);
+      }),
+    ).toBe(true);
+    expect(historyState.doc.textContent).toBe("Hello brave world.");
+    expect(
+      undo(historyState, (tr) => {
+        historyState = historyState.apply(tr);
+      }),
+    ).toBe(true);
+    expect(historyState.doc.textContent).toBe("Hello world.");
+    expect(undoDepth(historyState)).toBe(0);
+  } finally {
+    editor.destroy();
+  }
+});
+
+test("insertDocumentText replaces a selection range cleanly with smart boundary spacing", () => {
+  const editor = new Editor({
+    element: null,
+    injectCSS: false,
+    extensions: documentExtensions(),
+    contentType: "markdown",
+    content: "Ship old feature.",
+  });
+  try {
+    // Replace "old" (pos 6..9, surrounded by spaces) without adding double spaces.
+    expect(insertDocumentText(editor, "new", { from: 6, to: 9 })).toBe(true);
+    expect(editor.getMarkdown()).toBe("Ship new feature.");
+
+    // Replace "feature" (pos 10..17, before ".") without adding a space before punctuation.
+    expect(insertDocumentText(editor, "dictation", { from: 10, to: 17 })).toBe(true);
+    expect(editor.getMarkdown()).toBe("Ship new dictation.");
+
+    // Insert between two adjacent letters ("Ship" -> between "Sh" and "ip") adds both spaces.
+    expect(insertDocumentText(editor, "it", { from: 3, to: 3 })).toBe(true);
+    expect(editor.getMarkdown()).toBe("Sh it ip new dictation.");
+
+    // Empty paragraph insertion adds no extraneous spaces.
+    editor.commands.setContent("", { contentType: "markdown" });
+    expect(insertDocumentText(editor, "First spoken line")).toBe(true);
+    expect(editor.getMarkdown()).toBe("First spoken line");
   } finally {
     editor.destroy();
   }

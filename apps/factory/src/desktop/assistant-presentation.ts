@@ -111,25 +111,36 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
       : undefined;
   };
 
-  const conversationMode = (): ConversationMode =>
-    dependencies
+  const threadChange = () => {
+    const ticketID = dependencies.assistantTicketID();
+    return ticketID ? dependencies.changeFor(ticketID) : undefined;
+  };
+
+  const conversationMode = (): ConversationMode => {
+    const ticketID = dependencies.assistantTicketID();
+    if (!ticketID) {
+      // Main Orchestrator (Router) stays in conversational planning/research mode
+      // regardless of which Ticket, IDE, or Preview is open on the right.
+      return dependencies.conversation()?.mode === "investigate" ? "investigate" : "plan";
+    }
+    return dependencies
       .conversation()
       ?.contexts.find((context) => context.id === dependencies.conversation()?.contextId)?.kind ===
-    "research"
+      "research"
       ? (dependencies.conversation()?.mode ?? "investigate")
       : dependencies.conversation()?.mode === "build" ||
           (dependencies.correctionTarget() &&
-            dependencies.assistantTicketID() &&
-            dependencies.correctionTarget() === selectedChange()?.id)
+            dependencies.correctionTarget() === (threadChange()?.id ?? selectedChange()?.id))
         ? "build"
         : assistantContext({
-            view: dependencies.workspaceView(),
+            view: "ticket",
             ideChangeId:
               dependencies.activeWorkspaceTab()?.view === "ide"
                 ? dependencies.activeWorkspaceTab()?.changeID
                 : undefined,
-            ticketChangeId: dependencies.assistantTicketID() ? selectedChange()?.id : undefined,
+            ticketChangeId: threadChange()?.id ?? selectedChange()?.id,
           });
+  };
 
   const interviewAnswers = createMemo(() => {
     const answers = new Map<string, string>();

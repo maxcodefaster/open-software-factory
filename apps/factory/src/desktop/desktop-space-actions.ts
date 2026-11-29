@@ -1,4 +1,4 @@
-import type { Accessor, SourceAccessor } from "solid-js";
+import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import { onSettled } from "solid-js";
 import type { createConversationSelection } from "../project-agent/selection";
 import type { createAssistantPresentation } from "./assistant-presentation";
@@ -12,6 +12,7 @@ import type { createRuntimeNavigation } from "./runtime-navigation";
 export function createDesktopSpaceActions(dependencies: {
   selectedProjectID: SourceAccessor<string | undefined>;
   assistantTicketID: () => string | undefined;
+  setChatThreadTicketID: Setter<string | undefined>;
   canDevelopProject: () => boolean;
   windowState: ReturnType<typeof createFactoryWindowState>;
   agentState: ReturnType<typeof createFactoryAgentState>;
@@ -67,7 +68,10 @@ export function createDesktopSpaceActions(dependencies: {
 
   function openHome() {
     windowState.setRuntimeSplit("none");
-    windowState.setSecondaryPane(null);
+    // Preserve the left Chat Side Panel if it was open; clear any non-chat split companion.
+    if (windowState.secondaryPane() !== "chat") {
+      windowState.setSecondaryPane(null);
+    }
     windowState.setPanesSwapped(false);
     workspaceActions.openBoard();
   }
@@ -236,17 +240,68 @@ export function createDesktopSpaceActions(dependencies: {
     ]);
   }
 
+  async function openTicketThread(ticketID: string) {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID || !ticketID) return;
+    dependencies.setChatThreadTicketID(ticketID);
+    conversationSelection.setSelections((previous) => ({
+      ...previous,
+      [`${projectID}:${ticketID}`]: previous[`${projectID}:${ticketID}`] ?? "original",
+    }));
+    const space = windowState.desktopSpace();
+    if (space === "ticket") {
+      if (windowState.ticketArtifactMode() === "split-ide-preview") {
+        windowState.setTicketArtifactMode("document");
+      }
+      windowState.setTicketChatOpen(true);
+    }
+    windowState.setRuntimeSplit("none");
+    windowState.setSecondaryPane("chat");
+    if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
+    await new Promise<void>((resolve) => onSettled(resolve));
+    if (
+      dependencies.selectedProjectID() !== projectID ||
+      dependencies.assistantTicketID() !== ticketID
+    )
+      return;
+    const current = conversationState.current();
+    if (!current || current.projectId !== projectID || current.ticketId !== ticketID) {
+      await reads.refreshConversation(projectID, ticketID);
+    }
+    focusChatComposer();
+  }
+
+  async function returnToOrchestrator() {
+    const projectID = dependencies.selectedProjectID();
+    if (!projectID) return;
+    dependencies.setChatThreadTicketID(undefined);
+    conversationSelection.setSelections((previous) => ({
+      ...previous,
+      [`${projectID}:none`]: "original",
+    }));
+    await new Promise<void>((resolve) => onSettled(resolve));
+    if (dependencies.selectedProjectID() !== projectID || dependencies.assistantTicketID()) return;
+    const current = conversationState.current();
+    if (!current || current.projectId !== projectID || current.ticketId) {
+      await reads.refreshConversation(projectID, undefined);
+    }
+    focusChatComposer();
+  }
+
   /**
    * ONE unified Chat Side Panel: opens/toggles beside whatever window is currently open
-   * (Board, Ticket, Wiki, IDE, Preview, Settings) without closing it.
+   * (Board, Ticket, Wiki, IDE, Preview, Settings) without closing it and without
+   * overriding the user's chosen thread (Main Orchestrator vs drilled-in Ticket Thread).
    * Only expands to full-width chat when `options.full === true` (via the panel's Expand button).
    */
   async function openOrchestrator(beside = true, options?: { toggle?: boolean; full?: boolean }) {
     const projectID = dependencies.selectedProjectID();
     if (!projectID) return;
+    const threadTicketID = dependencies.assistantTicketID();
     conversationSelection.setSelections((previous) => ({
       ...previous,
-      [`${projectID}:none`]: "original",
+      [`${projectID}:${threadTicketID ?? "none"}`]:
+        previous[`${projectID}:${threadTicketID ?? "none"}`] ?? "original",
     }));
 
     const full = Boolean(options?.full);
@@ -255,14 +310,20 @@ export function createDesktopSpaceActions(dependencies: {
 
     if (full) {
       windowState.setSecondaryPane(null);
+      windowState.setTicketChatOpen(false);
       windowState.setRuntimeSplit("none");
       windowState.setPanesSwapped(false);
       workspaceActions.openChat(projectID);
       await new Promise<void>((resolve) => onSettled(resolve));
       if (dependencies.selectedProjectID() !== projectID) return;
       const current = conversationState.current();
-      if (!current || current.projectId !== projectID || current.ticketId) {
-        await reads.refreshConversation(projectID, undefined);
+      const expectedTicket = dependencies.assistantTicketID();
+      if (
+        !current ||
+        current.projectId !== projectID ||
+        (current.ticketId ?? undefined) !== expectedTicket
+      ) {
+        await reads.refreshConversation(projectID, expectedTicket);
       }
       focusChatComposer();
       return;
@@ -272,29 +333,32 @@ export function createDesktopSpaceActions(dependencies: {
     if (space === "chat") {
       windowState.setRuntimeSplit("none");
       windowState.setPanesSwapped(false);
+      windowState.setTicketChatOpen(false);
       workspaceActions.openBoard();
       windowState.setSecondaryPane(toggle ? null : "chat");
       if (!toggle) focusChatComposer();
       return;
     }
 
-    // On a Ticket, toggle/open the unified Side Panel bound to that Ticket's thread
+    // On a Ticket, toggle/open the unified Left Chat Side Panel without changing the active thread
     if (space === "ticket") {
       if (windowState.ticketArtifactMode() === "none") {
-        // Already viewing full-screen ticket chat -> dock back beside the Ticket Spec
         windowState.setTicketArtifactMode("document");
         windowState.setTicketChatOpen(!toggle);
+        windowState.setSecondaryPane(toggle ? null : "chat");
         return;
       }
-      if (toggle && windowState.ticketChatOpen()) {
+      const isOpen = windowState.ticketChatOpen() || windowState.secondaryPane() === "chat";
+      if (toggle && isOpen) {
         windowState.setTicketChatOpen(false);
+        windowState.setSecondaryPane(null);
         return;
       }
       if (windowState.ticketArtifactMode() === "split-ide-preview") {
         windowState.setTicketArtifactMode("document");
       }
       windowState.setRuntimeSplit("none");
-      windowState.setSecondaryPane(null);
+      windowState.setSecondaryPane("chat");
       windowState.setTicketChatOpen(true);
       if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
       focusChatComposer();
@@ -305,16 +369,23 @@ export function createDesktopSpaceActions(dependencies: {
     if (beside !== false) {
       if (toggle && windowState.secondaryPane() === "chat") {
         windowState.setSecondaryPane(null);
+        windowState.setTicketChatOpen(false);
         return;
       }
       windowState.setRuntimeSplit("none");
       windowState.setSecondaryPane("chat");
+      windowState.setTicketChatOpen(true);
       if (windowState.narrowViewport()) windowState.setNarrowSplitPane("primary");
       await new Promise<void>((resolve) => onSettled(resolve));
       if (dependencies.selectedProjectID() !== projectID) return;
       const current = conversationState.current();
-      if (!current || current.projectId !== projectID || current.ticketId) {
-        await reads.refreshConversation(projectID, undefined);
+      const expectedTicket = dependencies.assistantTicketID();
+      if (
+        !current ||
+        current.projectId !== projectID ||
+        (current.ticketId ?? undefined) !== expectedTicket
+      ) {
+        await reads.refreshConversation(projectID, expectedTicket);
       }
       focusChatComposer();
       return;
@@ -325,6 +396,7 @@ export function createDesktopSpaceActions(dependencies: {
     if (dependencies.selectedProjectID() !== projectID) {
       workspaceActions.selectProject(projectID, false, false);
     }
+    dependencies.setChatThreadTicketID(undefined);
     conversationSelection.setSelections((previous) => ({
       ...previous,
       [`${projectID}:none`]: contextID,
@@ -351,6 +423,8 @@ export function createDesktopSpaceActions(dependencies: {
     openTicketIDE,
     openTicketSplit,
     openOrchestrator,
+    openTicketThread,
+    returnToOrchestrator,
     openNewChat: () => openOrchestrator(false),
     openProjectChat,
   };

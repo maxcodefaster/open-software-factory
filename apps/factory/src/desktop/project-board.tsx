@@ -1,5 +1,5 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
-import { Show, untrack } from "solid-js";
+import { createEffect, Show, untrack } from "solid-js";
 import type { DesktopBackgroundKey } from "#interface-domain/background";
 import type { BoardStage } from "#interface-domain/ticket-board";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
@@ -58,6 +58,8 @@ export interface ProjectBoardModel {
   openInboxItem: (item: InboxItem, beside?: boolean) => Promise<void>;
   archiveInboxItem: (item: InboxItem) => Promise<void>;
   askFromHome: (message: string) => Promise<void>;
+  chatOpen: () => boolean;
+  openOrchestrator: () => void;
   saveDirectTicket: (title: string, description: string) => Promise<boolean>;
   pending: () => boolean;
   openTicketDraft: (proposed?: PersonalTicketDraft, stage?: "inbox" | "ready") => void;
@@ -103,6 +105,38 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
   const contextMenu = createContextMenu();
 
   const isVisible = () => (props.visible !== undefined ? props.visible : !model.workspaceVisible());
+
+  // Quiet keyboard shortcut "N" on Home to open the Blank Living Ticket Canvas without AI.
+  createEffect(
+    () => isVisible() && Boolean(model.selectedProject()),
+    (active) => {
+      if (!active || typeof window === "undefined") return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (
+          event.defaultPrevented ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey ||
+          event.key.toLowerCase() !== "n"
+        )
+          return;
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
+        )
+          return;
+        if (model.activeMenu() !== "none") return;
+        event.preventDefault();
+        model.openTicketDraft();
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+    },
+  );
 
   function openCanvasContextMenu(event: MouseEvent) {
     if (!model.selectedProject()) return;
@@ -242,24 +276,6 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
           </Show>
         </div>
 
-        {/* 1. Centered Calm Hero Zone: Morphing Brain-Dump */}
-        <div class="home-hero-zone">
-          <div class="home-brain-dump-wrap">
-            <HomeBrainDump
-              projectID={model.selectedProjectID()}
-              projectName={model.selectedProject()?.name}
-              busy={model.pending()}
-              tickets={model.scopedTickets()}
-              onOpenTicket={(ticketID, beside) => {
-                if (beside) model.openTicketBeside(ticketID);
-                else model.selectTicket(ticketID);
-              }}
-              onAskOrchestrator={model.askFromHome}
-              onSaveDirectTicket={model.saveDirectTicket}
-            />
-          </div>
-        </div>
-
         {/* Whisper-quiet History Pill Bar (only when viewing History) */}
         <Show when={model.boardHistoryOpen()}>
           <div class="home-history-bar-wrap">
@@ -280,7 +296,7 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
           </div>
         </Show>
 
-        {/* 2. 4-Column Floating Translucent Board Overview */}
+        {/* 1. 4-Column Floating Translucent Board Overview — 100% free wallpaper from top */}
         <TicketBoardContents
           tickets={model.scopedTickets()}
           epics={model.epicList()}
@@ -293,6 +309,7 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
           blockers={model.blockersFor}
           reference={ticketReference}
           onSelect={model.selectTicket}
+          onCreateTicket={() => model.openTicketDraft()}
           needsYouItems={model.needsYouItems()}
           onOpenInboxItem={(item, beside) => void model.openInboxItem(item, beside)}
           onCardContextMenu={openCardContextMenu}
@@ -318,6 +335,25 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
             model.setHistoryLimit((limit) => limit + 50);
           }}
         />
+
+        {/* 2. Bottom-Center Floating Composer (NEVER rendered when Chat is open — zero double inputs) */}
+        <Show when={!model.chatOpen()}>
+          <div class="home-bottom-composer-dock">
+            <HomeBrainDump
+              projectID={model.selectedProjectID()}
+              projectName={model.selectedProject()?.name}
+              busy={model.pending()}
+              tickets={model.scopedTickets()}
+              needsYouCount={model.needsYouItems().length}
+              onOpenOrchestrator={model.openOrchestrator}
+              onOpenTicket={(ticketID, beside) => {
+                if (beside) model.openTicketBeside(ticketID);
+                else model.selectTicket(ticketID);
+              }}
+              onAskOrchestrator={model.askFromHome}
+            />
+          </div>
+        </Show>
 
         {/* Subtle Load-More Footer (only when boardHasMore is true) */}
         <Show when={model.boardHasMore()}>

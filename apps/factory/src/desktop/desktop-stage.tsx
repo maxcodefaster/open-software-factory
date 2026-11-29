@@ -156,6 +156,16 @@ export function DesktopStage(props: {
   }
 
   function closePane(slot: SplitPaneSlot) {
+    if (slot === "chat") {
+      doc.setSecondaryPane(null);
+      doc.setTicketChatOpen(false);
+      if (space() === "chat") {
+        doc.openBoard();
+      } else if (space() === "ticket" && doc.ticketArtifactMode() === "none") {
+        doc.setTicketArtifactMode("document");
+      }
+      return;
+    }
     const current = layout();
     if (!current.split) {
       doc.openBoard();
@@ -519,7 +529,6 @@ export function DesktopStage(props: {
           <Show when={paneVisible("chat") || space() === "chat" || space() === "ticket"}>
             <AssistantPanel
               model={assistant}
-              surface={space() === "ticket" ? "ticket" : "full"}
               split={layout().split && !doc.narrowViewport()}
               onToggleExpand={() => {
                 if (layout().split) {
@@ -527,6 +536,7 @@ export function DesktopStage(props: {
                 } else if (space() === "ticket") {
                   doc.setTicketArtifactMode("document");
                   doc.setTicketChatOpen(true);
+                  doc.setSecondaryPane("chat");
                 } else {
                   doc.openOrchestrator(true);
                 }

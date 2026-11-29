@@ -292,6 +292,7 @@ export function OrchestratorTicketCard(props: {
   selected?: boolean | undefined;
   compact?: boolean | undefined;
   onOpen: (ticketID: string, splitHint?: boolean) => void;
+  onOpenThread?: ((ticketID: string) => void) | undefined;
   onAsk?: ((ticket: Ticket) => void) | undefined;
 }) {
   const stageInfo = () => resolveOrchestratorTicketStage(props.ticket, props.reviewTicketID);
@@ -321,6 +322,22 @@ export function OrchestratorTicketCard(props: {
       </button>
 
       <div class="orchestrator-ticket-actions">
+        <Show when={props.onOpenThread}>
+          {(onOpenThread) => (
+            <button
+              type="button"
+              class="orchestrator-ticket-action"
+              aria-label={`Open ${refCode()} thread`}
+              title={`Open ${refCode()} thread`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpenThread()(props.ticket.id);
+              }}
+            >
+              Thread
+            </button>
+          )}
+        </Show>
         <Show when={props.onAsk}>
           {(onAsk) => (
             <button
@@ -359,6 +376,7 @@ export function OrchestratorTicketCardRow(props: {
   reviewTicketID?: string | undefined;
   selectedTicketID?: string | undefined;
   onOpen: (ticketID: string, splitHint?: boolean) => void;
+  onOpenThread?: ((ticketID: string) => void) | undefined;
 }) {
   return (
     <Show when={props.tickets.length > 0}>
@@ -371,6 +389,7 @@ export function OrchestratorTicketCardRow(props: {
               selected={props.selectedTicketID === ticket().id}
               compact
               onOpen={props.onOpen}
+              onOpenThread={props.onOpenThread}
             />
           )}
         </For>

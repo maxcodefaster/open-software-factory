@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { VoiceInputButton } from "../ui/voice-input";
 import { DocumentLinkEditor } from "./document-link-editor";
 import {
   type DocumentEditor,
@@ -6,9 +7,18 @@ import {
   documentBlocks,
   supportsDocumentMarkdown,
 } from "./document-model";
-import { documentSlash, filterDocumentBlocks } from "./document-slash";
+import { documentSlash, filterDocumentBlocks, voiceSlashCommand } from "./document-slash";
 import { editorCommandHeight, editorPopoverPosition } from "./editor-popover-position";
 import { RichDocumentSurface } from "./rich-document-surface";
+
+type MarkdownSlashItem = {
+  id: DocumentFormat | "voice";
+  label: string;
+  command?: string;
+  keywords?: readonly string[];
+};
+
+const markdownSlashItems: readonly MarkdownSlashItem[] = [...documentBlocks, voiceSlashCommand];
 
 export function MarkdownEditor(props: {
   value: string;
@@ -18,13 +28,21 @@ export function MarkdownEditor(props: {
 }) {
   let editor: DocumentEditor | undefined;
   let root: HTMLDivElement | undefined;
+  let editorVoiceHost: HTMLDivElement | undefined;
   const [menu, setMenu] = createSignal<{ range: Range; slash: boolean; query: string }>();
   const [control, setControl] = createSignal<HTMLDivElement>();
   const [index, setIndex] = createSignal(0);
   const [linkEditing, setLinkEditing] = createSignal(false);
-  const blocks = () => filterDocumentBlocks(documentBlocks, menu()?.query ?? "");
+  const [toolbarVoiceActive, setToolbarVoiceActive] = createSignal(false);
+  const [editorVoiceActive, setEditorVoiceActive] = createSignal(false);
+  const blocks = () => filterDocumentBlocks(markdownSlashItems, menu()?.query ?? "");
+
+  function triggerEditorVoice() {
+    editorVoiceHost?.querySelector<HTMLButtonElement>(".voice-trigger-button")?.click();
+  }
 
   function selection(element: HTMLElement) {
+    if (toolbarVoiceActive()) return;
     const value = window.getSelection();
     if (
       !value?.rangeCount ||
@@ -50,11 +68,24 @@ export function MarkdownEditor(props: {
     if (menu()?.slash) editor?.removeSlash();
     setMenu(undefined);
     setLinkEditing(false);
+    setToolbarVoiceActive(false);
     editor?.format(command, selected);
+  }
+  function selectSlash(command: MarkdownSlashItem["id"]) {
+    if (command === "voice") {
+      editor?.removeSlash();
+      setMenu(undefined);
+      setLinkEditing(false);
+      setToolbarVoiceActive(false);
+      triggerEditorVoice();
+      return;
+    }
+    format(command);
   }
   function keyDown(event: KeyboardEvent) {
     const current = menu();
     if (event.key === "Escape") {
+      if (toolbarVoiceActive()) return;
       setMenu(undefined);
       setLinkEditing(false);
       return;
@@ -70,13 +101,14 @@ export function MarkdownEditor(props: {
     } else if (event.key === "Enter") {
       event.preventDefault();
       const block = options[index()];
-      if (block) format(block.id);
+      if (block) selectSlash(block.id);
     }
   }
   function closeFormatting() {
     const range = menu()?.range;
     setMenu(undefined);
     setLinkEditing(false);
+    setToolbarVoiceActive(false);
     const surface = root?.querySelector<HTMLElement>('[contenteditable="true"]');
     surface?.focus({ preventScroll: true });
     if (range) {
@@ -89,9 +121,21 @@ export function MarkdownEditor(props: {
     editor?.link(href, menu()?.range);
     setMenu(undefined);
     setLinkEditing(false);
+    setToolbarVoiceActive(false);
+  }
+  function applyToolbarVoice(transcript: string, range: Range) {
+    setToolbarVoiceActive(false);
+    setMenu(undefined);
+    setLinkEditing(false);
+    editor?.insertText(transcript, range);
   }
   createEffect(
-    () => ({ menu: menu(), element: control(), link: linkEditing() }),
+    () => ({
+      menu: menu(),
+      element: control(),
+      link: linkEditing(),
+      voice: toolbarVoiceActive(),
+    }),
     ({ menu: current, element }) => {
       if (!current || !element || !root) return;
       let disposed = false;
@@ -130,6 +174,7 @@ export function MarkdownEditor(props: {
       };
       const viewport = root.closest(".knowledge-content");
       const dismiss = (event: PointerEvent) => {
+        if (toolbarVoiceActive()) return;
         if (event.target instanceof Node && !element.contains(event.target)) {
           setMenu(undefined);
           setLinkEditing(false);
@@ -152,7 +197,13 @@ export function MarkdownEditor(props: {
     },
   );
   return (
-    <div class="markdown-editor" ref={root} onScroll={() => setMenu(undefined)}>
+    <div
+      class="markdown-editor"
+      ref={root}
+      onScroll={() => {
+        if (!toolbarVoiceActive()) setMenu(undefined);
+      }}
+    >
       <Show
         when={supportsDocumentMarkdown(props.value)}
         fallback={
@@ -167,6 +218,21 @@ export function MarkdownEditor(props: {
           </div>
         }
       >
+        <div
+          class={`editor-voice-anchor${editorVoiceActive() ? " is-active" : ""}`}
+          role="toolbar"
+          aria-label="Voice dictation"
+          ref={editorVoiceHost}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <VoiceInputButton
+            compact
+            onStateChange={setEditorVoiceActive}
+            onTranscript={(transcript) => {
+              editor?.insertText(transcript);
+            }}
+          />
+        </div>
         <RichDocumentSurface
           attachmentScopeKey={props.attachmentScopeKey}
           value={props.value}
@@ -192,7 +258,7 @@ export function MarkdownEditor(props: {
             when={current().slash}
             fallback={
               <div
-                class={`selection-toolbar document-floating-control${linkEditing() ? " is-link-editing" : ""}`}
+                class={`selection-toolbar document-floating-control${linkEditing() ? " is-link-editing" : ""}${toolbarVoiceActive() ? " is-voice-active" : ""}`}
                 role="toolbar"
                 aria-label="Wiki selection formatting"
                 ref={setControl}
@@ -200,7 +266,7 @@ export function MarkdownEditor(props: {
                   if (!linkEditing()) event.preventDefault();
                 }}
                 onKeyDown={(event) => {
-                  if (event.key !== "Escape") return;
+                  if (event.key !== "Escape" || toolbarVoiceActive()) return;
                   event.preventDefault();
                   event.stopPropagation();
                   closeFormatting();
@@ -216,6 +282,31 @@ export function MarkdownEditor(props: {
                     />
                   }
                 >
+                  <button
+                    type="button"
+                    onClick={() => format("heading")}
+                    aria-label="Heading"
+                    title="Heading"
+                  >
+                    H
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => format("bullet-list")}
+                    aria-label="Bullet list"
+                    title="Bullet list"
+                  >
+                    •
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => format("checklist")}
+                    aria-label="Checklist"
+                    title="Checklist"
+                  >
+                    ☐
+                  </button>
+                  <span class="selection-toolbar-divider" aria-hidden="true" />
                   <button type="button" onClick={() => format("bold")} aria-label="Bold">
                     B
                   </button>
@@ -238,6 +329,13 @@ export function MarkdownEditor(props: {
                   >
                     Link
                   </button>
+                  <span class="selection-toolbar-voice">
+                    <VoiceInputButton
+                      compact
+                      onStateChange={setToolbarVoiceActive}
+                      onTranscript={(transcript) => applyToolbarVoice(transcript, current().range)}
+                    />
+                  </span>
                 </Show>
               </div>
             }
@@ -255,9 +353,16 @@ export function MarkdownEditor(props: {
                     type="button"
                     role="menuitem"
                     class={position() === index() ? "active" : ""}
-                    onClick={() => format(block.id)}
+                    onClick={() => selectSlash(block.id)}
                   >
-                    {block.label}
+                    <span class="slash-menu-label">{block.label}</span>
+                    <Show when={block.command}>
+                      {(command) => (
+                        <span class="slash-command-hint" aria-hidden="true">
+                          {command()}
+                        </span>
+                      )}
+                    </Show>
                   </button>
                 )}
               </For>

@@ -37,6 +37,8 @@ export interface FactoryWorkspaceActionsDependencies {
   setSelectedProjectID: Setter<string | undefined>;
   selectedTicketID: SourceAccessor<string | undefined>;
   setSelectedTicketID: Setter<string | undefined>;
+  assistantTicketID: () => string | undefined;
+  setChatThreadTicketID: Setter<string | undefined>;
   setDetail: Setter<TicketDetail | undefined>;
   setDelivery: Setter<DeliveryView | undefined>;
   setConversation: (value: ConversationView | undefined) => void;
@@ -74,9 +76,6 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
     if (tab.view !== "ide" && tab.view !== "preview") {
       dependencies.setRuntimeSplit("none");
     }
-    if (tab.view !== "ticket") {
-      dependencies.setTicketChatOpen(false);
-    }
     if (publish) dependencies.publishWorkspaceLocation(tab);
   }
 
@@ -91,7 +90,6 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
   function openBoard() {
     dependencies.closeMenus();
     dependencies.setRuntimeSplit("none");
-    dependencies.setTicketChatOpen(false);
     dependencies.setWorkspaceVisible(false);
     const projectID = dependencies.selectedProjectID();
     if (projectID) dependencies.publishLocation({ view: "project", projectID });
@@ -148,12 +146,15 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
 
   function loadTicketContext(ticketID: string, read = true) {
     const projectID = dependencies.selectedProjectID();
+    const matchesActiveChatThread = dependencies.assistantTicketID() === ticketID;
     dependencies.bumpTicketReadGeneration();
     dependencies.setSelectedTicketID(ticketID);
     dependencies.setDetail(undefined);
     dependencies.resetAgentView();
     dependencies.setDelivery(undefined);
-    dependencies.setConversation(undefined);
+    if (matchesActiveChatThread) {
+      dependencies.setConversation(undefined);
+    }
     if (!read) return;
     onSettled(() => {
       if (
@@ -168,15 +169,17 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
             cause instanceof Error ? plainErrorMessage(cause.message) : "The Ticket could not load",
           ),
         );
-      void dependencies
-        .refreshConversation(projectID, ticketID)
-        .catch((cause) =>
-          dependencies.setSyncError(
-            cause instanceof Error
-              ? plainErrorMessage(cause.message)
-              : "The conversation could not load",
-          ),
-        );
+      if (dependencies.assistantTicketID() === ticketID) {
+        void dependencies
+          .refreshConversation(projectID, ticketID)
+          .catch((cause) =>
+            dependencies.setSyncError(
+              cause instanceof Error
+                ? plainErrorMessage(cause.message)
+                : "The conversation could not load",
+            ),
+          );
+      }
     });
   }
 
@@ -247,7 +250,6 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
     dependencies.clearInboxNavigation(!fromInbox);
     dependencies.setInboxFeedbackID(undefined);
     dependencies.setTicketArtifactMode(initialArtifactMode);
-    dependencies.setTicketChatOpen(false);
     dependencies.setNarrowSplitPane("primary");
     const ticket = dependencies.ticketList().find((candidate) => candidate.id === ticketID);
     const retained = dependencies
@@ -274,6 +276,7 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
     dependencies.setRuntimeSplit("none");
     dependencies.setTicketArtifactMode("document");
     dependencies.setTicketChatOpen(false);
+    dependencies.setChatThreadTicketID(undefined);
     dependencies.setNarrowSplitPane("primary");
     dependencies.setSelectedProjectID(projectID);
     dependencies.setSelectedTicketID(undefined);

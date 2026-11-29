@@ -116,6 +116,10 @@ function InterviewAnswerForm(props: {
   initialAnswer: InterviewAnswer | undefined;
   storageKey: string;
   onSubmit(event: SubmitEvent): void;
+  onQuickAnswer?:
+    | ((answer: { selectedOptionIds: string[]; customText: string }) => void)
+    | undefined;
+  onRequestCustomReply?: ((selectedOptionIds: string[]) => void) | undefined;
   onPause(): void;
 }) {
   const question = props.question;
@@ -136,7 +140,8 @@ function InterviewAnswerForm(props: {
     restored?.selectedOptionIds.filter((id) => !choices.customOptionIds.includes(id)) ?? [],
   );
   const [customEnabled, setCustomEnabled] = createSignal(
-    question.type === "free-text" || !!restored?.customText || !!restoredCustom,
+    !props.onRequestCustomReply &&
+      (question.type === "free-text" || !!restored?.customText || !!restoredCustom),
   );
   const [customText, setCustomText] = createSignal(restored?.customText ?? "");
   function retain(answer: InterviewAnswer) {
@@ -163,6 +168,137 @@ function InterviewAnswerForm(props: {
       customText: question.type !== "single-select" && customEnabled() ? customText() : "",
     });
   }
+
+  // Unified-composer mode: 1-click option chips for single-select, zero duplicate textarea inside the card!
+  if (props.onRequestCustomReply) {
+    if (question.type === "free-text") {
+      return (
+        <div class="interview-unified-actions">
+          <button
+            type="button"
+            class="agent-control primary"
+            disabled={props.pending}
+            onClick={() => props.onRequestCustomReply?.([])}
+          >
+            Reply below
+          </button>
+          <button type="button" class="quiet-button" onClick={props.onPause}>
+            Pause
+          </button>
+        </div>
+      );
+    }
+    if (question.type === "single-select" && props.onQuickAnswer) {
+      return (
+        <div class="interview-quick-choices">
+          <fieldset class="interview-choice-chips" aria-label="Answer options">
+            <For each={choices.options}>
+              {(option) => (
+                <button
+                  type="button"
+                  class="interview-choice-chip"
+                  disabled={props.pending}
+                  onClick={() =>
+                    props.onQuickAnswer?.({ selectedOptionIds: [option.id], customText: "" })
+                  }
+                >
+                  <strong>
+                    <InlineCodeText text={option.label} />
+                  </strong>
+                  <Show when={option.description}>
+                    {(description) => (
+                      <small>
+                        <InlineCodeText text={description()} />
+                      </small>
+                    )}
+                  </Show>
+                </button>
+              )}
+            </For>
+          </fieldset>
+          <div class="interview-answer-actions">
+            <Show when={choiceQuestion?.allowCustom}>
+              <button
+                type="button"
+                class="quiet-button"
+                disabled={props.pending}
+                onClick={() => props.onRequestCustomReply?.([])}
+              >
+                Write custom answer…
+              </button>
+            </Show>
+            <button type="button" class="quiet-button" onClick={props.onPause}>
+              Pause
+            </button>
+          </div>
+        </div>
+      );
+    }
+    // Multi-select with unified bottom composer for custom note
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (selected().length > 0 && props.onQuickAnswer) {
+            props.onQuickAnswer({ selectedOptionIds: selected(), customText: "" });
+          } else {
+            props.onSubmit(event);
+          }
+        }}
+      >
+        <fieldset class="interview-options" aria-label="Answer options">
+          <For each={choices.options}>
+            {(option) => (
+              <label>
+                <input
+                  type="checkbox"
+                  name="option"
+                  value={option.id}
+                  checked={selected().includes(option.id)}
+                  onChange={(event) => choose(option.id, event.currentTarget.checked)}
+                />
+                <span>
+                  <strong>
+                    <InlineCodeText text={option.label} />
+                  </strong>
+                  <Show when={option.description}>
+                    {(description) => (
+                      <small>
+                        <InlineCodeText text={description()} />
+                      </small>
+                    )}
+                  </Show>
+                </span>
+              </label>
+            )}
+          </For>
+        </fieldset>
+        <div class="interview-answer-actions">
+          <Show when={choiceQuestion?.allowCustom}>
+            <button
+              type="button"
+              class="quiet-button"
+              disabled={props.pending}
+              onClick={() => props.onRequestCustomReply?.(selected())}
+            >
+              Add custom answer…
+            </button>
+          </Show>
+          <button type="button" class="quiet-button" onClick={props.onPause}>
+            Pause
+          </button>
+          <button
+            type="submit"
+            class="agent-control primary"
+            disabled={props.pending || selected().length === 0}
+          >
+            Continue
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   return (
     <form onSubmit={props.onSubmit}>
       <Show when={choiceQuestion}>
@@ -433,6 +569,15 @@ export function ConversationEntryCard(props: {
   initialAnswer: InterviewAnswer | undefined;
   answerStorageKey: string;
   onAnswer(event: SubmitEvent, question: InterviewQuestion): void;
+  onQuickAnswer?:
+    | ((
+        question: InterviewQuestion,
+        answer: { selectedOptionIds: string[]; customText: string },
+      ) => void)
+    | undefined;
+  onRequestCustomReply?:
+    | ((question: InterviewQuestion, selectedOptionIds: string[]) => void)
+    | undefined;
   onPause(): void;
   onResume(): void;
   requirementVisible: boolean;
@@ -490,6 +635,17 @@ export function ConversationEntryCard(props: {
                 initialAnswer={props.initialAnswer}
                 storageKey={props.answerStorageKey}
                 onSubmit={(event) => props.onAnswer(event, question)}
+                onQuickAnswer={
+                  props.onQuickAnswer
+                    ? (answer) => props.onQuickAnswer?.(question, answer)
+                    : undefined
+                }
+                onRequestCustomReply={
+                  props.onRequestCustomReply
+                    ? (selectedOptionIds) =>
+                        props.onRequestCustomReply?.(question, selectedOptionIds)
+                    : undefined
+                }
                 onPause={props.onPause}
               />
             </Show>

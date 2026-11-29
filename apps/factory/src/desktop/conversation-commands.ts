@@ -1,7 +1,9 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
+import { onSettled } from "solid-js";
 import { unansweredClarification } from "#conversation-domain/clarification";
 import type { InterviewQuestion, PlanningIntent } from "#conversation-domain/conversation";
 import { normalizeInterviewAnswer } from "#conversation-domain/conversation";
+import type { SplitPaneSlot } from "./desktop-space-state";
 import type { createAgentCommandIds } from "../agent-command-ids";
 import { readAttachmentContent } from "../attachments/composer";
 import type { Change, Ticket } from "../change/contracts";
@@ -44,6 +46,8 @@ interface ConversationCommandsDependencies {
   promptAgent: (event: SubmitEvent) => Promise<void>;
   selectedProjectID: SourceAccessor<string | undefined>;
   assistantTicketID: () => string | undefined;
+  setChatThreadTicketID?: Setter<string | undefined>;
+  setSecondaryPane?: Setter<SplitPaneSlot | null>;
   detail: Accessor<TicketDetail | undefined>;
   setAgentOpen: (value: boolean | ((previous: boolean) => boolean)) => boolean;
   pauseClarification: (value: boolean) => void;
@@ -102,9 +106,17 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
 
   async function beginRequirementsInterview(intent: PlanningIntent = "requirements-interview") {
     const projectID = dependencies.selectedProjectID();
-    const ticketID = dependencies.assistantTicketID();
+    const ticketID = dependencies.selectedTicketID() ?? dependencies.assistantTicketID();
     if (!projectID || !ticketID || dependencies.detail()?.ticket.id !== ticketID) return;
-    dependencies.setAgentOpen(true);
+    if (dependencies.assistantTicketID() !== ticketID && dependencies.setChatThreadTicketID) {
+      dependencies.setChatThreadTicketID(ticketID);
+      dependencies.setSecondaryPane?.("chat");
+      dependencies.setAgentOpen(true);
+      await new Promise<void>((resolve) => onSettled(resolve));
+    } else {
+      dependencies.setSecondaryPane?.("chat");
+      dependencies.setAgentOpen(true);
+    }
     if (dependencies.assistantPending()) return;
     dependencies.pauseClarification(false);
     if (!dependencies.assistantTicketID() || dependencies.assistantPending()) return;
@@ -272,12 +284,11 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
     }
   }
 
-  async function answerInterview(
-    event: SubmitEvent,
+  async function submitInterviewAnswer(
     questionEntryID: string,
     question: InterviewQuestion,
+    answer: { selectedOptionIds: string[]; customText: string },
   ) {
-    event.preventDefault();
     dependencies.clarificationOrigins.add(dependencies.assistantKey());
     if (dependencies.assistantPending()) return;
     const projectID = dependencies.selectedProjectID();
@@ -289,15 +300,6 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
       dependencies.selectedProjectID() === projectID &&
       dependencies.assistantTicketID() === ticketID &&
       dependencies.assistantKey() === contextKey;
-    const form = event.currentTarget as HTMLFormElement;
-    const data = new FormData(form);
-    const customInput = form.querySelector<HTMLTextAreaElement>('textarea[name="custom"]');
-    const customText = customInput ? readAttachmentContent(customInput).trim() : "";
-    const answer = {
-      selectedOptionIds:
-        question.type === "single-select" && customText ? [] : data.getAll("option").map(String),
-      customText,
-    };
     const scope = dependencies.agentCommandScope("project-answer", questionEntryID);
     const pendingAnswer = {
       key: dependencies.assistantKey(),
@@ -344,10 +346,29 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
     }
   }
 
+  async function answerInterview(
+    event: SubmitEvent,
+    questionEntryID: string,
+    question: InterviewQuestion,
+  ) {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const data = new FormData(form);
+    const customInput = form.querySelector<HTMLTextAreaElement>('textarea[name="custom"]');
+    const customText = customInput ? readAttachmentContent(customInput).trim() : "";
+    const answer = {
+      selectedOptionIds:
+        question.type === "single-select" && customText ? [] : data.getAll("option").map(String),
+      customText,
+    };
+    await submitInterviewAnswer(questionEntryID, question, answer);
+  }
+
   return {
     sendConversationMessage,
     sendProjectMessage,
     beginRequirementsInterview,
     answerInterview,
+    submitInterviewAnswer,
   };
 }

@@ -38,7 +38,6 @@ import { serverCall } from "./server-functions/result";
 import { createProjectSetupInteraction } from "./setup/panel";
 import { isActiveTurnState } from "./tickets/client";
 import { createWorkspaceState } from "./workspace/state";
-import { selectedWorkspaceTab } from "./workspace-tabs";
 import { FactoryReadProvider } from "./zero/reads";
 
 export function AuthenticatedFactory(props: Bootstrap & { session: Session }) {
@@ -79,16 +78,10 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
   const workspaces = createWorkspaceState(selectedProjectID);
 
   const [selectedTicketID, setSelectedTicketID] = createSignal<string>();
+  const [chatThreadTicketID, setChatThreadTicketID] = createSignal<string>();
   const [epicProposals, setEpicProposals] = createSignal<Record<string, EpicProposal>>({});
   const clarificationOrigins = new Set<string>();
-  const assistantTicketID = () => {
-    const tab = selectedWorkspaceTab(workspaces.current());
-    if (!tab) return undefined;
-    if (tab.view === "chat") return undefined;
-    return tab.view === "ticket" || tab.view === "ide" || tab.view === "epic-proposal"
-      ? tab.ticketID
-      : undefined;
-  };
+  const assistantTicketID = () => chatThreadTicketID();
   const conversationSelection = createConversationSelection(
     initialSession.user.id,
     selectedProjectID,
@@ -295,6 +288,7 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
     selectedTicketID,
     setSelectedTicketID,
     assistantTicketID,
+    setChatThreadTicketID,
     assistantContextLoading,
     assistantPending,
     canDevelopProject,
@@ -344,6 +338,7 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
     selectedProjectID,
     selectedTicketID,
     assistantTicketID,
+    setChatThreadTicketID,
     assistantContextLoading,
     assistantPending,
     epicProposals,

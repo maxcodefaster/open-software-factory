@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 import { emptyResponseSchema, protocolRequest } from "../api-client";
 import { plainErrorMessage } from "../command-error";
 import { Icon, type IconName } from "../icon";
@@ -52,6 +52,7 @@ export interface TopDockModel {
   activeSlots: () => readonly SplitPaneSlot[];
   orchestratorActive: () => boolean;
   needsYouCount: () => number;
+  runningBuildCount?: () => number;
   needsYouItems: () => readonly InboxItem[];
   openNeedsYouItem: (item: InboxItem, beside?: boolean) => void;
   archiveNeedsYouItem: (item: InboxItem) => void;
@@ -114,40 +115,8 @@ export function TopDock(props: { model: TopDockModel }) {
   const model = untrack(() => props.model);
   const [signingOut, setSigningOut] = createSignal(false);
   const [avatarFailed, setAvatarFailed] = createSignal(false);
-  const [needsYouOpen, setNeedsYouOpen] = createSignal(false);
-  let needsYouControl: HTMLDivElement | undefined;
   const avatarSrc = () =>
     avatarFailed() ? undefined : userAvatarUrl(model.bootstrap.session.user);
-
-  createEffect(needsYouOpen, (isOpen) => {
-    if (!isOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && needsYouControl?.contains(event.target)) return;
-      setNeedsYouOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setNeedsYouOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  });
-
-  createEffect(
-    () => model.needsYouCount(),
-    (count) => {
-      if (count === 0) setNeedsYouOpen(false);
-    },
-  );
-
-  function needsYouCta(item: InboxItem): string {
-    if (item.target === "review") return "Review →";
-    if (item.target === "coding") return "Check build →";
-    return "Reply →";
-  }
 
   async function signOut() {
     if (signingOut()) return;
@@ -217,16 +186,36 @@ export function TopDock(props: { model: TopDockModel }) {
       <div class="top-dock-left">
         <button
           type="button"
-          class="dock-icon-pill dock-orchestrator-button"
-          aria-label="Factory Assistant"
+          class={`dock-icon-pill dock-orchestrator-button${model.needsYouCount() > 0 ? " has-attention" : ""}`}
+          aria-label={
+            model.needsYouCount() > 0
+              ? `Factory Assistant, ${model.needsYouCount()} ${model.needsYouCount() === 1 ? "item needs" : "items need"} your attention`
+              : "Factory Assistant"
+          }
           aria-pressed={model.orchestratorActive() ? "true" : "false"}
           data-active={model.orchestratorActive() ? "true" : "false"}
-          title="Factory Assistant (⌘J)"
+          title={
+            model.needsYouCount() > 0
+              ? `Factory Assistant (⌘J) · ${model.needsYouCount()} waiting`
+              : "Factory Assistant (⌘J)"
+          }
           disabled={!model.selectedProject()}
           draggable="false"
           onClick={() => model.openOrchestrator(true)}
         >
           <Icon name={model.orchestratorActive() ? "agent-panel" : "agent"} />
+          <Show
+            when={model.needsYouCount() > 0}
+            fallback={
+              <Show when={(model.runningBuildCount?.() ?? 0) > 0}>
+                <span class="dock-orchestrator-live" aria-hidden="true" />
+              </Show>
+            }
+          >
+            <span class="dock-orchestrator-badge" aria-hidden="true">
+              {model.needsYouCount() > 99 ? "99+" : model.needsYouCount()}
+            </span>
+          </Show>
         </button>
 
         <div class="top-dock-project" ref={model.projectControlElement}>
@@ -395,87 +384,8 @@ export function TopDock(props: { model: TopDockModel }) {
         </div>
       </nav>
 
-      {/* Right: Compact Needs-You attention pill + 1-click Settings icon + Avatar menu */}
+      {/* Right: Calm Avatar menu only — Needs You lives in the unified Orchestrator Chat */}
       <div class="top-dock-right">
-        <Show when={model.needsYouCount() > 0}>
-          <div class="dock-needs-you-control" ref={needsYouControl}>
-            <button
-              type="button"
-              class="dock-needs-you-trigger"
-              aria-label={`${model.needsYouCount()} ${model.needsYouCount() === 1 ? "item needs" : "items need"} your attention`}
-              aria-expanded={needsYouOpen() ? "true" : "false"}
-              aria-controls="needs-you-popover"
-              data-active={needsYouOpen() ? "true" : "false"}
-              title="Needs you"
-              onClick={() => {
-                model.closeMenus();
-                setNeedsYouOpen((open) => !open);
-              }}
-            >
-              <span class="dock-needs-you-dot" aria-hidden="true" />
-              <span class="dock-needs-you-count">
-                {model.needsYouCount() > 99 ? "99+" : model.needsYouCount()}
-              </span>
-            </button>
-
-            <Show when={needsYouOpen()}>
-              <section
-                class="floating-menu dock-needs-you-menu"
-                id="needs-you-popover"
-                aria-label="Needs you"
-              >
-                <div class="menu-heading">
-                  <strong>Needs you</strong>
-                  <span class="dock-needs-you-total">{model.needsYouCount()}</span>
-                </div>
-                <ul class="dock-needs-you-list">
-                  <For each={model.needsYouItems().slice(0, 8)} keyed={(item) => item.id}>
-                    {(item) => {
-                      const ref = () => {
-                        const id = item().ticketId;
-                        return id ? ticketReference(id) : undefined;
-                      };
-                      const label = () => item().ticketTitle || item().title;
-                      return (
-                        <li class="dock-needs-you-row">
-                          <button
-                            type="button"
-                            class="dock-needs-you-open"
-                            onClick={(event) => {
-                              setNeedsYouOpen(false);
-                              model.openNeedsYouItem(item(), event.altKey);
-                            }}
-                          >
-                            <span class="dock-needs-you-row-top">
-                              <Show when={ref()}>
-                                {(code) => <span class="dock-needs-you-ref">{code()}</span>}
-                              </Show>
-                              <span class="dock-needs-you-cta">{needsYouCta(item())}</span>
-                            </span>
-                            <span class="dock-needs-you-title">{label()}</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="dock-needs-you-archive"
-                            aria-label={`Archive ${label()}`}
-                            title="Archive"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              model.archiveNeedsYouItem(item());
-                            }}
-                          >
-                            <Icon name="archive" />
-                          </button>
-                        </li>
-                      );
-                    }}
-                  </For>
-                </ul>
-              </section>
-            </Show>
-          </div>
-        </Show>
-
         <div class="dock-profile-control" ref={model.profileControlElement}>
           <button
             type="button"
@@ -494,7 +404,6 @@ export function TopDock(props: { model: TopDockModel }) {
             }
             title={`${model.bootstrap.session.user.name} · Settings (⌘,)`}
             onClick={() => {
-              setNeedsYouOpen(false);
               model.toggleMenu("profile-menu");
             }}
           >

@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import {
   type DocumentEditor,
+  type DocumentFormat,
   documentSlash,
   editorCommandHeight,
   editorPopoverPosition,
@@ -9,6 +10,7 @@ import {
 } from "../editor/client";
 import { DocumentLinkEditor } from "../editor/document-link-editor";
 import { RichDocumentSurface } from "../editor/rich-document-surface";
+import { VoiceInputButton } from "../ui/voice-input";
 import {
   type SelectionToolbar,
   type SlashBlock,
@@ -127,13 +129,24 @@ const factorySlashBlocks: readonly TicketSlashMenuItem[] = [
   },
 ];
 
-const documentSlashItems: readonly TicketSlashMenuItem[] = slashBlocks
-  .filter((block) => block.id !== "acceptance" && block.id !== "non-goal")
-  .map((block) => ({
-    id: block.id,
-    label: block.label,
-    section: "document" as const,
-  }));
+const voiceSlashItem: TicketSlashMenuItem = {
+  id: "voice",
+  label: "Dictate with voice",
+  command: "/voice",
+  keywords: ["voice", "dictate", "mic", "microphone", "speak", "speech"],
+  section: "document",
+};
+
+const documentSlashItems: readonly TicketSlashMenuItem[] = [
+  ...slashBlocks
+    .filter((block) => block.id !== "acceptance" && block.id !== "non-goal" && block.id !== "voice")
+    .map((block) => ({
+      id: block.id,
+      label: block.label,
+      section: "document" as const,
+    })),
+  voiceSlashItem,
+];
 
 export type EditorPopoverState =
   | { kind: "closed" }
@@ -143,6 +156,7 @@ export type EditorPopoverState =
 export function createTicketEditorPopovers(options: {
   documentElement: () => HTMLElement | undefined;
   specificationVisible: () => boolean;
+  canEdit?: () => boolean;
   hasChanges: () => boolean;
   onSaveChanges: () => void;
   onCancelEditing: () => void;
@@ -152,7 +166,15 @@ export function createTicketEditorPopovers(options: {
   const [popover, setPopover] = createSignal<EditorPopoverState>({ kind: "closed" });
   const [formattingElement, setFormattingElement] = createSignal<HTMLDivElement>();
   const [commandElement, setCommandElement] = createSignal<HTMLDivElement>();
+  const [toolbarVoiceActive, setToolbarVoiceActive] = createSignal(false);
+  const [editorVoiceActive, setEditorVoiceActive] = createSignal(false);
   const editors = new WeakMap<HTMLElement, DocumentEditor>();
+  let activeEditorElement: HTMLElement | undefined;
+  let primaryEditorElement: HTMLElement | undefined;
+  let pendingVoiceTarget: HTMLElement | undefined;
+  let editorVoiceHost: HTMLDivElement | undefined;
+
+  const voiceEditable = () => options.canEdit?.() ?? true;
 
   const selectionToolbar = () => {
     const current = popover();
@@ -170,6 +192,36 @@ export function createTicketEditorPopovers(options: {
     const current = popover();
     return current.kind === "toolbar" && current.linkEditing;
   };
+
+  function resolveVoiceEditor(preferred?: HTMLElement): DocumentEditor | undefined {
+    for (const candidate of [preferred, activeEditorElement, primaryEditorElement]) {
+      if (candidate?.isConnected) {
+        const handle = editors.get(candidate);
+        if (handle) return handle;
+      }
+    }
+    const documentRoot = options.documentElement();
+    if (!documentRoot) return undefined;
+    for (const surface of documentRoot.querySelectorAll<HTMLElement>('[contenteditable="true"]')) {
+      const handle = editors.get(surface);
+      if (handle) return handle;
+    }
+    return undefined;
+  }
+
+  function triggerEditorVoice() {
+    editorVoiceHost?.querySelector<HTMLButtonElement>(".voice-trigger-button")?.click();
+  }
+
+  function setEditorVoiceElement(element: HTMLDivElement | undefined) {
+    editorVoiceHost = element;
+  }
+
+  function trackFocusedElement(target: EventTarget | null) {
+    if (!(target instanceof Element)) return;
+    const surface = target.closest<HTMLElement>('[contenteditable="true"]');
+    if (surface && editors.has(surface)) activeEditorElement = surface;
+  }
 
   const filteredSlashBlocks = (): readonly TicketSlashMenuItem[] => {
     const query = (slashMenu()?.query ?? "").trim().toLocaleLowerCase();
@@ -222,6 +274,7 @@ export function createTicketEditorPopovers(options: {
       popover: popover(),
       formatting: formattingElement(),
       command: commandElement(),
+      toolbarVoice: toolbarVoiceActive(),
     }),
     (state) => {
       if (state.popover.kind === "closed") return;
@@ -234,6 +287,7 @@ export function createTicketEditorPopovers(options: {
       };
       const viewport = options.documentElement()?.closest(".ticket-workspace");
       const dismiss = (event: PointerEvent) => {
+        if (toolbarVoiceActive()) return;
         if (
           active.kind === "toolbar" &&
           event.target instanceof Node &&
@@ -261,6 +315,8 @@ export function createTicketEditorPopovers(options: {
   );
 
   function updateSelectionToolbar(element: HTMLElement) {
+    if (editors.has(element)) activeEditorElement = element;
+    if (toolbarVoiceActive()) return;
     if (element.getAttribute("contenteditable") !== "true") {
       setPopover((current) => (current.kind === "toolbar" ? { kind: "closed" } : current));
       return;
@@ -291,11 +347,31 @@ export function createTicketEditorPopovers(options: {
     element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "formatBackColor" }));
   }
 
-  function applyFormat(command: "bold" | "italic") {
+  function applyFormat(command: DocumentFormat) {
     const current = popover();
     if (current.kind !== "toolbar") return;
+    setToolbarVoiceActive(false);
     editors.get(current.toolbar.element)?.format(command, current.toolbar.range);
     setPopover({ kind: "closed" });
+  }
+
+  function applyToolbarVoiceTranscript(transcript: string) {
+    const current = popover();
+    setToolbarVoiceActive(false);
+    setPopover({ kind: "closed" });
+    if (current.kind !== "toolbar") return;
+    editors.get(current.toolbar.element)?.insertText(transcript, current.toolbar.range);
+  }
+
+  function handleEditorVoiceStateChange(active: boolean) {
+    setEditorVoiceActive(active);
+    if (!active) pendingVoiceTarget = undefined;
+  }
+
+  function applyEditorVoiceTranscript(transcript: string) {
+    const target = pendingVoiceTarget ?? activeEditorElement;
+    pendingVoiceTarget = undefined;
+    resolveVoiceEditor(target)?.insertText(transcript);
   }
 
   function startLinkEditing() {
@@ -306,6 +382,7 @@ export function createTicketEditorPopovers(options: {
 
   function closeFormatting() {
     const current = popover();
+    setToolbarVoiceActive(false);
     setPopover({ kind: "closed" });
     if (current.kind === "toolbar") {
       current.toolbar.element.focus({ preventScroll: true });
@@ -316,6 +393,7 @@ export function createTicketEditorPopovers(options: {
   function applyLink(href: string) {
     const current = popover();
     if (current.kind !== "toolbar") return;
+    setToolbarVoiceActive(false);
     editors.get(current.toolbar.element)?.link(href, current.toolbar.range);
     setPopover({ kind: "closed" });
   }
@@ -337,6 +415,7 @@ export function createTicketEditorPopovers(options: {
   }
 
   function updateSlashMenu(element: HTMLElement) {
+    if (editors.has(element)) activeEditorElement = element;
     const command = slashRange(element);
     if (!command) {
       setPopover((current) => (current.kind === "slash" ? { kind: "closed" } : current));
@@ -368,6 +447,12 @@ export function createTicketEditorPopovers(options: {
     if (current.kind !== "slash") return;
     removeSlash(current.menu);
     setPopover({ kind: "closed" });
+    if (block === "voice") {
+      activeEditorElement = current.menu.element;
+      pendingVoiceTarget = current.menu.element;
+      triggerEditorVoice();
+      return;
+    }
     if (block !== "acceptance" && block !== "non-goal") {
       editors.get(current.menu.element)?.format(block);
       return;
@@ -418,21 +503,29 @@ export function createTicketEditorPopovers(options: {
       return;
     }
     if (event.key === "Escape") {
+      if (toolbarVoiceActive() || editorVoiceActive()) return;
       event.preventDefault();
       options.onCancelEditing();
     }
   }
 
   function clearPopovers() {
+    setToolbarVoiceActive(false);
     setPopover({ kind: "closed" });
   }
 
   function resetTicketPopovers() {
+    setToolbarVoiceActive(false);
+    pendingVoiceTarget = undefined;
+    activeEditorElement = undefined;
     setPopover({ kind: "closed" });
   }
 
   function registerEditor(element: HTMLElement, handle: DocumentEditor) {
     editors.set(element, handle);
+    if (element.dataset["field"] === "summary" || !primaryEditorElement?.isConnected) {
+      primaryEditorElement = element;
+    }
   }
 
   return {
@@ -441,10 +534,19 @@ export function createTicketEditorPopovers(options: {
     slashMenu,
     slashIndex,
     linkEditing,
+    toolbarVoiceActive,
+    setToolbarVoiceActive,
+    editorVoiceActive,
+    voiceEditable,
     filteredSlashBlocks,
     setFormattingElement,
     setCommandElement,
+    setEditorVoiceElement,
+    trackFocusedElement,
     applyFormat,
+    applyToolbarVoiceTranscript,
+    handleEditorVoiceStateChange,
+    applyEditorVoiceTranscript,
     startLinkEditing,
     closeFormatting,
     applyLink,
@@ -463,15 +565,34 @@ export type TicketEditorPopoversController = ReturnType<typeof createTicketEdito
 export function TicketEditorPopovers(props: { controller: TicketEditorPopoversController }) {
   return (
     <>
+      <Show when={props.controller.voiceEditable()}>
+        <div
+          ref={props.controller.setEditorVoiceElement}
+          class={`ticket-editor-voice-anchor${props.controller.editorVoiceActive() ? " is-active" : ""}`}
+          role="toolbar"
+          aria-label="Voice dictation"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <VoiceInputButton
+            compact
+            onStateChange={props.controller.handleEditorVoiceStateChange}
+            onTranscript={props.controller.applyEditorVoiceTranscript}
+          />
+        </div>
+      </Show>
+
       <Show when={props.controller.selectionToolbar()}>
         {(_toolbar) => (
           <div
             ref={props.controller.setFormattingElement}
-            class={`selection-toolbar${props.controller.linkEditing() ? " is-link-editing" : ""}`}
+            class={`selection-toolbar${props.controller.linkEditing() ? " is-link-editing" : ""}${props.controller.toolbarVoiceActive() ? " is-voice-active" : ""}`}
             role="toolbar"
             aria-label="Text formatting"
+            onMouseDown={(event) => {
+              if (!props.controller.linkEditing()) event.preventDefault();
+            }}
             onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
+              if (event.key !== "Escape" || props.controller.toolbarVoiceActive()) return;
               event.preventDefault();
               event.stopPropagation();
               props.controller.closeFormatting();
@@ -483,8 +604,32 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
                 <>
                   <button
                     type="button"
+                    aria-label="Heading"
+                    title="Heading"
+                    onClick={() => props.controller.applyFormat("heading")}
+                  >
+                    H
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Bullet list"
+                    title="Bullet list"
+                    onClick={() => props.controller.applyFormat("bullet-list")}
+                  >
+                    •
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Checklist"
+                    title="Checklist"
+                    onClick={() => props.controller.applyFormat("checklist")}
+                  >
+                    ☐
+                  </button>
+                  <span class="selection-toolbar-divider" aria-hidden="true" />
+                  <button
+                    type="button"
                     aria-label="Bold"
-                    onPointerDown={(event) => event.preventDefault()}
                     onClick={() => props.controller.applyFormat("bold")}
                   >
                     B
@@ -493,14 +638,27 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
                     type="button"
                     class="italic"
                     aria-label="Italic"
-                    onPointerDown={(event) => event.preventDefault()}
                     onClick={() => props.controller.applyFormat("italic")}
                   >
                     I
                   </button>
+                  <button
+                    type="button"
+                    aria-label="Code"
+                    onClick={() => props.controller.applyFormat("code")}
+                  >
+                    Code
+                  </button>
                   <button type="button" onClick={props.controller.startLinkEditing}>
                     Link
                   </button>
+                  <span class="selection-toolbar-voice">
+                    <VoiceInputButton
+                      compact
+                      onStateChange={props.controller.setToolbarVoiceActive}
+                      onTranscript={props.controller.applyToolbarVoiceTranscript}
+                    />
+                  </span>
                 </>
               }
             >

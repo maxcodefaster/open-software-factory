@@ -68,6 +68,42 @@ export function documentExtensions() {
   ];
 }
 
+export function insertDocumentText(
+  editor: Editor,
+  text: string,
+  target?: { from: number; to: number },
+): boolean {
+  if (!editor.isEditable) return false;
+  const clean = text.trim();
+  if (!clean) return false;
+  return editor.commands.command(({ state, tr, dispatch }) => {
+    const maxPos = state.doc.content.size;
+    const rawFrom = target?.from ?? state.selection.from;
+    const rawTo = target?.to ?? state.selection.to;
+    const start = Math.max(0, Math.min(Math.min(rawFrom, rawTo), maxPos));
+    const end = Math.max(0, Math.min(Math.max(rawFrom, rawTo), maxPos));
+    const $start = state.doc.resolve(start);
+    const $end = state.doc.resolve(end);
+    const before = $start.parent.isTextblock
+      ? $start.parent.textBetween(Math.max(0, $start.parentOffset - 1), $start.parentOffset)
+      : "";
+    const after = $end.parent.isTextblock
+      ? $end.parent.textBetween(
+          $end.parentOffset,
+          Math.min($end.parent.content.size, $end.parentOffset + 1),
+        )
+      : "";
+    const needsLeadingSpace = before.length > 0 && !/[\s\n]$/.test(before);
+    const needsTrailingSpace = after.length > 0 && !/^[\s\n.,!?;:]/.test(after);
+    const insertion = `${needsLeadingSpace ? " " : ""}${clean}${needsTrailingSpace ? " " : ""}`;
+    if (dispatch) {
+      tr.insertText(insertion, start, end);
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  });
+}
+
 export function createDocumentEditor(input: {
   host: HTMLElement;
   value: string;
@@ -360,6 +396,22 @@ export function createDocumentEditor(input: {
     },
     link: (href, selection) => {
       selectedChain(selection)?.setLink({ href }).run();
+    },
+    insertText: (text, selection) => {
+      if (!editor.isEditable) return;
+      let target: { from: number; to: number } | undefined;
+      if (selection) {
+        if (
+          !editor.view.dom.contains(selection.startContainer) ||
+          !editor.view.dom.contains(selection.endContainer)
+        )
+          return;
+        target = {
+          from: editor.view.posAtDOM(selection.startContainer, selection.startOffset),
+          to: editor.view.posAtDOM(selection.endContainer, selection.endOffset),
+        };
+      }
+      if (insertDocumentText(editor, text, target)) editor.view.focus();
     },
     removeSlash: () => {
       const { from } = editor.state.selection;

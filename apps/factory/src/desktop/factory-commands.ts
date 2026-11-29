@@ -41,6 +41,7 @@ export interface FactoryCommandsDependencies {
   selectedTicketID: SourceAccessor<string | undefined>;
   setSelectedTicketID: Setter<string | undefined>;
   assistantTicketID: () => string | undefined;
+  setChatThreadTicketID: Setter<string | undefined>;
   assistantContextLoading: () => boolean;
   assistantPending: () => boolean;
   canDevelopProject: () => boolean;
@@ -176,6 +177,8 @@ export function createFactoryCommands(dependencies: FactoryCommandsDependencies)
     promptAgent: codingCommands.promptAgent,
     selectedProjectID: dependencies.selectedProjectID,
     assistantTicketID: dependencies.assistantTicketID,
+    setChatThreadTicketID: dependencies.setChatThreadTicketID,
+    setSecondaryPane: windowState.setSecondaryPane,
     detail: dependencies.detail,
     setAgentOpen: windowState.setAgentOpen,
     pauseClarification: conversationSelection.pause,

@@ -30,6 +30,7 @@ export type DocumentEditor = {
   editable(value: boolean): void;
   format(command: DocumentFormat, selection?: Range): void;
   link(url: string, selection?: Range): void;
+  insertText(text: string, selection?: Range): void;
   removeSlash(): void;
   slash(): { query: string; length: number } | undefined;
   prepareAttachment(): (markdown: string) => void;

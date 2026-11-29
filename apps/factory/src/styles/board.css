@@ -231,7 +231,7 @@
   margin: 0 auto;
   grid-template-columns: repeat(var(--board-stage-count), minmax(0, 1fr));
   gap: var(--space-3);
-  padding: var(--space-1-5) var(--space-6) var(--space-5);
+  padding: var(--space-3) var(--space-6) calc(var(--space-12) + var(--space-8));
   border: 0;
   transition: opacity var(--duration-normal) var(--ease-standard);
 }
@@ -367,6 +367,37 @@
   color: var(--color-ink-muted);
   font: var(--weight-medium) 10px / 1 var(--font-technical);
   letter-spacing: 0;
+}
+
+.lane-add-ticket {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  margin-left: var(--space-0-5);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-river-deep) 12%, transparent);
+  color: var(--color-river-deep);
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-pop);
+}
+
+.lane-add-ticket:hover:not(:disabled) {
+  background: var(--color-river-deep);
+  color: var(--color-ink-inverse);
+  transform: scale(1.06);
+}
+
+.lane-add-ticket svg {
+  width: 12px;
+  height: 12px;
 }
 
 @media (prefers-reduced-transparency: reduce) {

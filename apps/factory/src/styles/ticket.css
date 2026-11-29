@@ -594,6 +594,7 @@
   z-index: 8;
   display: flex;
   align-items: center;
+  gap: var(--space-0-5);
   min-height: var(--space-8);
   max-width: calc(100% - var(--space-4));
   padding: var(--space-1);
@@ -602,6 +603,36 @@
   color: var(--color-ink);
   background: var(--material-document-popover);
   box-shadow: var(--shadow-float);
+}
+
+.selection-toolbar-divider {
+  width: 1px;
+  height: var(--space-4);
+  margin: 0 var(--space-1);
+  background: var(--line-subtle);
+  flex: none;
+}
+
+.selection-toolbar-voice {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.ticket-editor-voice-anchor {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--material-document-popover);
+  box-shadow: var(--shadow-control);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 .document-link-editor {
@@ -1320,6 +1351,51 @@
   white-space: nowrap;
 }
 
+.selection-toolbar .voice-trigger-button {
+  width: var(--editor-format-control-height);
+  min-width: var(--editor-format-control-height);
+  height: var(--editor-format-control-height);
+  min-height: var(--editor-format-control-height);
+  padding: 0;
+  border-radius: var(--radius-xs);
+  color: var(--color-ink-muted);
+}
+
+.selection-toolbar .voice-recording-pill,
+.selection-toolbar .voice-transcribing-pill {
+  height: var(--editor-format-control-height);
+}
+
+.selection-toolbar .voice-pill-action {
+  width: var(--space-6);
+  min-width: var(--space-6);
+  height: var(--space-6);
+  min-height: var(--space-6);
+  padding: 0;
+  border-radius: 50%;
+}
+
+.selection-toolbar .voice-pill-cancel {
+  background: transparent;
+  color: var(--color-ink-muted);
+}
+
+.selection-toolbar .voice-pill-done {
+  background: var(--color-river-deep);
+  color: var(--color-ink-inverse);
+}
+
+.ticket-editor-voice-anchor:not(:has(.voice-input-control)) {
+  display: none;
+}
+
+.ticket-editor-voice-anchor.is-active,
+.ticket-editor-frame:hover .ticket-editor-voice-anchor,
+.ticket-editor-frame:focus-within .ticket-editor-voice-anchor {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .version-history-item:hover,
 .version-history-item[aria-pressed="true"] {
   background: var(--material-accent);
@@ -1589,6 +1665,44 @@
 
 .selection-toolbar .document-link-insert:hover:not(:disabled) {
   background: var(--material-chrome-hover);
+}
+
+.selection-toolbar-voice:has(.voice-input-control)::before {
+  content: "";
+  width: 1px;
+  height: var(--space-4);
+  margin: 0 var(--space-1);
+  background: var(--line-subtle);
+  flex: none;
+}
+
+.selection-toolbar.is-voice-active > :not(.selection-toolbar-voice) {
+  display: none;
+}
+
+.selection-toolbar.is-voice-active .selection-toolbar-voice::before {
+  display: none;
+}
+
+.selection-toolbar .voice-trigger-button:hover:not(:disabled) {
+  background: var(--material-chrome-hover);
+  color: var(--color-ink);
+}
+
+.selection-toolbar .voice-pill-cancel:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+  color: var(--color-ink);
+}
+
+.selection-toolbar .voice-pill-done:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-river-deep) 88%, var(--color-ink));
+  color: var(--color-ink-inverse);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-editor-voice-anchor {
+    transition: none;
+  }
 }
 
 /* Responsive and touch adaptations */

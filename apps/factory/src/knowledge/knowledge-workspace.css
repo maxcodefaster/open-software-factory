@@ -985,3 +985,48 @@
   color: var(--ink);
   background: var(--material-accent);
 }
+
+.editor-voice-anchor {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.editor-voice-anchor:not(:has(.voice-input-control)) {
+  display: none;
+}
+
+.editor-voice-anchor .voice-error-toast {
+  top: calc(100% + var(--space-1-5));
+  bottom: auto;
+}
+
+.editor-voice-anchor.is-active {
+  background: var(--material-document-popover);
+  box-shadow: var(--shadow-control);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.markdown-editor:hover .editor-voice-anchor,
+.markdown-editor:focus-within .editor-voice-anchor {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.markdown-editor:has(.editor-voice-anchor .voice-input-control) .visual-editor {
+  padding-inline-end: var(--space-10);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-voice-anchor {
+    transition: none;
+  }
+}

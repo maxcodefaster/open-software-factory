@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { TextareaAttachments } from "../attachments/ui";
 import type { Ticket } from "../change/contracts";
-import { Icon } from "../icon";
 import { ticketReference } from "../projects/ticket-content";
 import { insertDictatedText, VoiceInputButton } from "../ui/voice-input";
 import "./home-overlay.css";
@@ -11,122 +10,57 @@ export interface HomeBrainDumpProps {
   projectName: string | undefined;
   busy: boolean;
   tickets: readonly Ticket[];
+  needsYouCount?: number;
+  onOpenOrchestrator?: () => void;
   onOpenTicket: (ticketID: string, beside?: boolean) => void;
   onAskOrchestrator: (message: string) => Promise<void>;
-  onSaveDirectTicket: (title: string, description: string) => Promise<boolean>;
 }
 
 /**
- * The ONE universal entry bar on Home:
- * Morphing capture pill -> focused writing sheet with self-teaching starter chips,
- * live Spotlight ticket jump, cluster/browser voice dictation, file drops, and instant Save to Ideas.
+ * Spatial-continuity Home Composer (bottom-center):
+ * Rests calmly at the bottom of the Home Board when Chat is closed and hands off
+ * directly into the Left Chat Side Panel's bottom composer on submit — zero double inputs.
  */
 export function HomeBrainDump(props: HomeBrainDumpProps) {
   const [text, setText] = createSignal("");
-  const [explicitTitle, setExplicitTitle] = createSignal("");
-  const [expanded, setExpanded] = createSignal(false);
-  const [submitting, setSubmitting] = createSignal<"ask" | "ticket" | null>(null);
+  const [submitting, setSubmitting] = createSignal(false);
   const [multiline, setMultiline] = createSignal(false);
   const [listening, setListening] = createSignal(false);
   const [interimTranscript, setInterimTranscript] = createSignal("");
-  const [savedNotice, setSavedNotice] = createSignal(false);
   let textareaRef: HTMLTextAreaElement | undefined;
-  let resizeObserver: ResizeObserver | undefined;
-  let savedTimer: ReturnType<typeof setTimeout> | undefined;
+  let textareaResizeObserver: ResizeObserver | undefined;
+
+  function bindTextareaRef(element: HTMLTextAreaElement) {
+    textareaRef = element;
+    textareaResizeObserver?.disconnect();
+    if (typeof ResizeObserver !== "undefined") {
+      textareaResizeObserver = new ResizeObserver(() => {
+        syncHeight(element);
+      });
+      textareaResizeObserver.observe(element);
+    }
+  }
 
   onCleanup(() => {
-    if (savedTimer) clearTimeout(savedTimer);
-    resizeObserver?.disconnect();
-    resizeObserver = undefined;
+    textareaResizeObserver?.disconnect();
   });
 
-  function syncHeight(el?: HTMLTextAreaElement, forceExpanded?: boolean) {
+  function syncHeight(el?: HTMLTextAreaElement) {
     const target = el ?? textareaRef;
     if (!target) return;
-    const isExpanded = forceExpanded ?? expanded();
-    const minHeight = isExpanded ? 180 : 36;
-    const maxHeight = isExpanded
-      ? typeof window !== "undefined"
-        ? Math.max(220, Math.round(window.innerHeight * 0.48))
-        : 360
-      : 300;
-    if (!isExpanded && !target.value) {
-      target.style.height = `${minHeight}px`;
+    if (!target.value) {
+      target.style.height = "36px";
       target.style.overflowY = "hidden";
       setMultiline(false);
       return;
     }
-    target.style.overflowY = "hidden";
+    const maxHeight = 200;
     target.style.height = "auto";
     const measured = target.scrollHeight;
-    const nextHeight = Math.min(maxHeight, Math.max(minHeight, measured));
+    const nextHeight = Math.min(maxHeight, Math.max(36, measured));
     target.style.height = `${nextHeight}px`;
     target.style.overflowY = measured > maxHeight ? "auto" : "hidden";
-    setMultiline(isExpanded || nextHeight > 44 || target.value.includes("\n"));
-  }
-
-  function bindTextareaRef(element: HTMLTextAreaElement) {
-    textareaRef = element;
-    resizeObserver?.disconnect();
-    if (typeof ResizeObserver !== "undefined") {
-      let lastWidth = element.clientWidth;
-      resizeObserver = new ResizeObserver(() => {
-        if (!textareaRef || textareaRef.clientWidth === lastWidth) return;
-        lastWidth = textareaRef.clientWidth;
-        syncHeight(textareaRef);
-      });
-      resizeObserver.observe(element);
-    }
-    syncHeight(element);
-  }
-
-  function applyTextareaValue(nextValue: string, forceExpanded?: boolean) {
-    setText(nextValue);
-    if (textareaRef) {
-      textareaRef.value = nextValue;
-      textareaRef.dispatchEvent(new Event("input", { bubbles: true }));
-      syncHeight(textareaRef, forceExpanded);
-    }
-  }
-
-  function toggleExpanded() {
-    if (!expanded()) {
-      const current = textareaRef?.value ?? text();
-      if (!explicitTitle().trim() && current.includes("\n")) {
-        const lines = current.split(/\r?\n/);
-        const firstLine = (lines[0] ?? "").trim();
-        const rest = lines.slice(1).join("\n").replace(/^\n+/, "");
-        if (firstLine) {
-          setExplicitTitle(firstLine);
-          setExpanded(true);
-          queueMicrotask(() => {
-            applyTextareaValue(rest, true);
-            textareaRef?.focus({ preventScroll: true });
-          });
-          return;
-        }
-      }
-      setExpanded(true);
-      queueMicrotask(() => {
-        syncHeight(textareaRef, true);
-        textareaRef?.focus({ preventScroll: true });
-      });
-      return;
-    }
-
-    const titleDraft = explicitTitle().trim();
-    const bodyDraft = textareaRef?.value ?? text();
-    const merged = titleDraft
-      ? bodyDraft
-        ? `${titleDraft}\n${bodyDraft}`
-        : titleDraft
-      : bodyDraft;
-    setExplicitTitle("");
-    setExpanded(false);
-    queueMicrotask(() => {
-      applyTextareaValue(merged, false);
-      textareaRef?.focus({ preventScroll: true });
-    });
+    setMultiline(nextHeight > 44 || target.value.includes("\n"));
   }
 
   function handleVoiceTranscript(transcript: string) {
@@ -141,15 +75,9 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
     }
   }
 
-  function readBodyValue(): string {
-    return (textareaRef?.value ?? text()).trim();
-  }
-
   function resetInput() {
     setText("");
-    setExplicitTitle("");
     setInterimTranscript("");
-    setExpanded(false);
     setMultiline(false);
     if (textareaRef) {
       textareaRef.value = "";
@@ -160,70 +88,24 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
     }
   }
 
-  function showSavedConfirmation() {
-    setSavedNotice(true);
-    if (savedTimer) clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => {
-      setSavedNotice(false);
-      savedTimer = undefined;
-    }, 2500);
-  }
-
   async function submitToOrchestrator(event?: SubmitEvent) {
     event?.preventDefault();
-    const body = readBodyValue();
-    const titleField = explicitTitle().trim();
-    const message =
-      expanded() && titleField ? (body ? `${titleField}\n\n${body}` : titleField) : body;
+    const message = (textareaRef?.value ?? text()).trim();
     if (!message || submitting() || props.busy || !props.projectID) return;
-    setSubmitting("ask");
+    setSubmitting(true);
     try {
       resetInput();
       await props.onAskOrchestrator(message);
     } finally {
-      setSubmitting(null);
+      setSubmitting(false);
     }
   }
 
-  async function saveAsTicket() {
-    const body = readBodyValue();
-    const titleField = explicitTitle().trim();
-    if ((!body && !titleField) || submitting() || props.busy || !props.projectID) return;
+  const hasContent = () => Boolean(text().trim());
+  const isBusy = () => submitting() || props.busy || !props.projectID;
 
-    let title: string;
-    let description: string;
-    if (expanded() && titleField) {
-      title = titleField.slice(0, 140);
-      description = body;
-    } else {
-      const raw = body || titleField;
-      const lines = raw.split(/\r?\n/);
-      const firstLine = (lines[0] ?? raw).trim();
-      title = firstLine.slice(0, 140);
-      const rest = lines.slice(1).join("\n").trim();
-      description = rest || (firstLine.length > 140 ? raw : "");
-    }
-
-    setSubmitting("ticket");
-    try {
-      const ok = await props.onSaveDirectTicket(title, description);
-      if (ok) {
-        resetInput();
-        showSavedConfirmation();
-      }
-    } finally {
-      setSubmitting(null);
-    }
-  }
-
-  const hasContent = () => Boolean(text().trim() || explicitTitle().trim());
-  const isBusy = () => Boolean(submitting()) || props.busy || !props.projectID;
-  const showExpandButton = () => expanded() || multiline() || text().length > 60;
-  const showMicroFooter = () => expanded() || multiline() || Boolean(interimTranscript());
-
-  // Re-measure after Solid commits layout shifts (e.g., Save/Expand buttons mounting or Voice pill resizing).
   createEffect(
-    () => [text(), expanded(), hasContent(), showExpandButton(), listening()] as const,
+    () => [text(), hasContent(), listening()] as const,
     () => {
       if (typeof requestAnimationFrame === "undefined") {
         syncHeight();
@@ -235,7 +117,6 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
   );
 
   const spotlightMatches = createMemo(() => {
-    if (expanded()) return [];
     const raw = text();
     if (raw.includes("\n")) return [];
     const query = raw.trim();
@@ -245,39 +126,18 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
     for (const ticket of props.tickets) {
       const ref = ticketReference(ticket.id).toLowerCase();
       const title = ticket.title.toLowerCase();
-      if (ref === needle) {
-        ranked.push({ ticket, score: 0 });
-      } else if (ref.includes(needle)) {
-        ranked.push({ ticket, score: 1 });
-      } else if (title.startsWith(needle)) {
-        ranked.push({ ticket, score: 2 });
-      } else if (title.includes(needle)) {
-        ranked.push({ ticket, score: 3 });
-      }
+      if (ref === needle) ranked.push({ ticket, score: 0 });
+      else if (ref.includes(needle)) ranked.push({ ticket, score: 1 });
+      else if (title.startsWith(needle)) ranked.push({ ticket, score: 2 });
+      else if (title.includes(needle)) ranked.push({ ticket, score: 3 });
     }
     ranked.sort((a, b) => a.score - b.score);
     return ranked.slice(0, 4).map((entry) => entry.ticket);
   });
 
-  function handleShortcutKeyDown(event: KeyboardEvent, inTitleInput = false) {
+  function handleKeyDown(event: KeyboardEvent) {
     if (event.key !== "Enter" || event.isComposing) return;
-    const mod = event.metaKey || event.ctrlKey;
-    if (mod && event.shiftKey) {
-      event.preventDefault();
-      void saveAsTicket();
-      return;
-    }
-    if (mod) {
-      event.preventDefault();
-      void submitToOrchestrator();
-      return;
-    }
-    if (inTitleInput) {
-      event.preventDefault();
-      textareaRef?.focus({ preventScroll: true });
-      return;
-    }
-    if (!expanded() && !event.shiftKey) {
+    if (event.metaKey || event.ctrlKey || !event.shiftKey) {
       event.preventDefault();
       void submitToOrchestrator();
     }
@@ -285,31 +145,60 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
 
   return (
     <div class="home-brain-dump-shell">
+      {/* Upward-floating Spotlight Ticket match bar */}
+      <Show when={spotlightMatches().length > 0}>
+        <section class="home-dump-spotlight" aria-label="Matching tickets">
+          <span class="home-dump-spotlight-label">Jump to</span>
+          <div class="home-dump-spotlight-list">
+            <For each={spotlightMatches()} keyed={(ticket) => ticket.id}>
+              {(ticket) => (
+                <button
+                  type="button"
+                  class="home-dump-spotlight-chip"
+                  title={`Open ${ticketReference(ticket().id)} · ${ticket().title}`}
+                  onClick={(event) => {
+                    resetInput();
+                    props.onOpenTicket(ticket().id, event.altKey);
+                  }}
+                >
+                  <span class="home-dump-spotlight-ref">{ticketReference(ticket().id)}</span>
+                  <span class="home-dump-spotlight-title">{ticket().title}</span>
+                </button>
+              )}
+            </For>
+          </div>
+        </section>
+      </Show>
+
+      <Show when={interimTranscript()}>
+        {(live) => (
+          <div class="home-dump-interim-pill" aria-live="polite">
+            <span class="home-dump-interim">{live()}</span>
+          </div>
+        )}
+      </Show>
+
       <form
         class="home-brain-dump"
         data-listening={listening() ? "true" : "false"}
         data-multiline={multiline() ? "true" : "false"}
-        data-expanded={expanded() ? "true" : "false"}
-        aria-label="Ask Factory or create a ticket"
+        aria-label="Ask Factory Orchestrator"
         onSubmit={(event) => void submitToOrchestrator(event)}
       >
-        <Show when={expanded()}>
-          <div class="home-dump-sheet-header">
-            <input
-              type="text"
-              class="home-dump-title-input"
-              name="brain-dump-title"
-              aria-label="Optional ticket title"
-              placeholder="Optional ticket title…"
-              disabled={isBusy()}
-              value={explicitTitle()}
-              onInput={(event) => setExplicitTitle(event.currentTarget.value)}
-              onKeyDown={(event) => handleShortcutKeyDown(event, true)}
-            />
-          </div>
-        </Show>
-
         <div class="home-brain-dump-main">
+          <Show when={(props.needsYouCount ?? 0) > 0 && props.onOpenOrchestrator}>
+            <button
+              type="button"
+              class="home-dump-attention-pill"
+              title={`${props.needsYouCount} waiting in Orchestrator`}
+              aria-label={`Open Orchestrator, ${props.needsYouCount} waiting`}
+              onClick={() => props.onOpenOrchestrator?.()}
+            >
+              <span class="home-dump-attention-dot" aria-hidden="true" />
+              <span>{props.needsYouCount}</span>
+            </button>
+          </Show>
+
           <TextareaAttachments
             disabled={isBusy()}
             scopeKey={`home-dump:${props.projectID ?? "none"}`}
@@ -318,13 +207,9 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
               ref={bindTextareaRef}
               rows={1}
               name="brain-dump"
-              aria-label="Ask Factory, drop files, or describe a ticket"
+              aria-label="Ask Factory Orchestrator"
               placeholder={
-                expanded()
-                  ? "Describe details, acceptance criteria, or context…"
-                  : props.projectName
-                    ? `Ask ${props.projectName}, drop files, or dump a ticket idea…`
-                    : "Ask Factory, drop files, or dump a ticket idea…"
+                props.projectName ? `Ask ${props.projectName}…` : "Ask Factory Orchestrator…"
               }
               disabled={isBusy()}
               value={text()}
@@ -332,33 +217,13 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
                 setText(event.currentTarget.value);
                 syncHeight(event.currentTarget);
               }}
-              onKeyDown={(event) => handleShortcutKeyDown(event, false)}
+              onKeyDown={handleKeyDown}
             />
           </TextareaAttachments>
 
           <div class="home-brain-dump-actions">
-            <Show when={showExpandButton()}>
-              <button
-                type="button"
-                class="home-dump-expand"
-                aria-label={expanded() ? "Collapse editor" : "Expand editor"}
-                aria-expanded={expanded() ? "true" : "false"}
-                title={expanded() ? "Collapse editor" : "Expand editor"}
-                disabled={isBusy()}
-                onClick={toggleExpanded}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <Show
-                    when={expanded()}
-                    fallback={<path d="M15 4h5v5m0-5-6 6M9 20H4v-5m0 5 6-6" />}
-                  >
-                    <path d="M14 10h5V5m-5 5 6-6M10 14H5v5m5-5-6 6" />
-                  </Show>
-                </svg>
-              </button>
-            </Show>
-
             <VoiceInputButton
+              compact
               disabled={isBusy()}
               contextHint={
                 props.projectName
@@ -366,83 +231,28 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
                   : "Software engineering, tickets, code, UI, API, QA"
               }
               onTranscript={handleVoiceTranscript}
-              onInterim={(value) => {
-                setInterimTranscript(value);
+              onInterim={(preview) => {
+                setInterimTranscript(preview);
               }}
               onStateChange={(active) => {
                 setListening(active);
               }}
             />
 
-            <Show when={hasContent()}>
-              <button
-                type="button"
-                class="home-dump-save-ticket"
-                disabled={isBusy()}
-                title="Save directly as a Ticket in Ideas without running AI (⇧⌘↵)"
-                onClick={() => void saveAsTicket()}
-              >
-                {submitting() === "ticket" ? "Saving…" : "Save as ticket"}
-              </button>
-            </Show>
-
             <button
               type="submit"
-              class="primary-button home-dump-submit"
-              disabled={!hasContent() || isBusy()}
+              class="home-dump-send"
+              aria-label="Send to Orchestrator"
+              title="Send (Enter)"
+              disabled={isBusy() || !hasContent()}
             >
-              <Icon name="agent" />
-              <span>{submitting() === "ask" ? "Asking…" : "Ask"}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 19V5m0 0-6 6m6-6 6 6" />
+              </svg>
             </button>
           </div>
         </div>
-
-        <Show when={showMicroFooter()}>
-          <div class="home-dump-footer" aria-live="polite">
-            {interimTranscript()
-              ? `Heard: ${interimTranscript()}`
-              : expanded()
-                ? "↵ New line · ⌘↵ Ask · ⇧⌘↵ Save idea"
-                : "Line 1 = title · ↵ Ask · ⇧⌘↵ Save idea"}
-          </div>
-        </Show>
       </form>
-
-      {/* Live Spotlight Ticket Match Strip */}
-      <Show when={spotlightMatches().length > 0}>
-        <section class="home-spotlight-matches" aria-label="Matching tickets">
-          <span class="home-spotlight-label">Jump to</span>
-          <ul class="home-spotlight-list">
-            <For each={spotlightMatches()} keyed={(ticket) => ticket.id}>
-              {(ticket) => (
-                <li class="home-spotlight-item">
-                  <button
-                    type="button"
-                    class="home-spotlight-button"
-                    title={`${ticketReference(ticket().id)} · ${ticket().title} (⌥-click to open side by side)`}
-                    onClick={(event) => {
-                      const id = ticket().id;
-                      resetInput();
-                      props.onOpenTicket(id, event.altKey);
-                    }}
-                  >
-                    <span class="home-spotlight-ref">{ticketReference(ticket().id)}</span>
-                    <span class="home-spotlight-title">{ticket().title}</span>
-                  </button>
-                </li>
-              )}
-            </For>
-          </ul>
-        </section>
-      </Show>
-
-      {/* Save-to-Ideas Confirmation Feedback */}
-      <Show when={savedNotice()}>
-        <div class="home-saved-toast" role="status" aria-live="polite">
-          <Icon name="check" />
-          <span>Saved to Ideas</span>
-        </div>
-      </Show>
     </div>
   );
 }

@@ -5,12 +5,15 @@ import { createInboxClient, revealInboxSource } from "../inbox/client";
 import type { InboxItem } from "../inbox/contracts";
 import { type InboxQueue, initialInboxPosition, nextInboxQueueItem } from "../inbox/navigation";
 import type { WorkspaceTab } from "../workspace-tabs";
+import type { SplitPaneSlot } from "./desktop-space-state";
 
 export interface FactoryInboxStateDependencies {
   selectedProjectID: SourceAccessor<string | undefined>;
   activeWorkspaceTab: () => WorkspaceTab | undefined;
   narrowViewport: Accessor<boolean>;
   setAgentOpen: (value: boolean | ((previous: boolean) => boolean)) => boolean;
+  setSecondaryPane: Setter<SplitPaneSlot | null>;
+  setChatThreadTicketID: Setter<string | undefined>;
   setConversationSelections: Setter<Record<string, string>>;
   pauseClarification: (value: boolean) => void;
   setWorkspaceFocusTarget: Setter<string | undefined>;
@@ -93,7 +96,7 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
         settingsProject: { id: item.projectId, name: item.projectName },
         settingsSelection: { scope: "project", category: "monitoring" },
       });
-    else if (item.ticketId) dependencies.selectTicket(item.ticketId, true, true, true, "none");
+    else if (item.ticketId) dependencies.selectTicket(item.ticketId, true, true, true, "document");
     else
       dependencies.openWorkspaceTab(
         { id: `chat:${item.projectId}`, view: "chat", label: "Chat" },
@@ -104,10 +107,12 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
     try {
       const conversationTarget = item.target === "conversation" || item.target === "coding";
       if (conversationTarget) {
+        dependencies.setChatThreadTicketID(item.ticketId ?? undefined);
         dependencies.setConversationSelections((previous) => ({
           ...previous,
           [`${item.projectId}:${item.ticketId ?? "none"}`]: item.contextId ?? "original",
         }));
+        dependencies.setSecondaryPane("chat");
         dependencies.setAgentOpen(true);
       }
       await new Promise<void>((resolve) => onSettled(resolve));

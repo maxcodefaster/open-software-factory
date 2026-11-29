@@ -335,9 +335,10 @@ export function resolveSplitLayout(input: {
           ? "ide"
           : "document";
     const primaryLabel = paneLabel(primary, input.space, input.ticketLabel);
-    const companion: SplitPaneSlot | null = input.ticketChatOpen
-      ? "chat"
-      : validSecondaryPane(input.secondaryPane, primary, input.space);
+    const companion: SplitPaneSlot | null =
+      input.ticketChatOpen || input.secondaryPane === "chat"
+        ? "chat"
+        : validSecondaryPane(input.secondaryPane, primary, input.space);
     if (companion === "chat") {
       return {
         split: true,

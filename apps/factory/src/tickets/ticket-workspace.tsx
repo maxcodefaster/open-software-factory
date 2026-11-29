@@ -186,6 +186,7 @@ function TicketDocument(props: TicketWorkspaceProps) {
   const popovers = createTicketEditorPopovers({
     documentElement: () => documentElement,
     specificationVisible,
+    canEdit: () => canEditSpecification() && !historicalRevision(),
     hasChanges: draft.hasChanges,
     onSaveChanges: () => void draft.saveChanges(),
     onCancelEditing: cancelEditing,
@@ -299,7 +300,10 @@ function TicketDocument(props: TicketWorkspaceProps) {
 
   return (
     <div class={`ticket-layout${historyOpen() ? " has-inspector" : ""}`}>
-      <div class="ticket-editor-frame">
+      <div
+        class="ticket-editor-frame"
+        onFocusIn={(event) => popovers.trackFocusedElement(event.target)}
+      >
         <div class="ticket-workspace">
           <TicketHistoricalDocument
             revision={historicalRevision()}
