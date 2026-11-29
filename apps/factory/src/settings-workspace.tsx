@@ -1,4 +1,5 @@
 import { createSignal, For, Loading, lazy, Show, untrack } from "solid-js";
+import type { UserProfileSnapshot } from "./access/profile-settings";
 import { rememberSettingsReturn } from "./access/settings-return";
 import { createWorkspaceNavigation, WorkspaceNavigationToggle } from "./ui/workspace-navigation";
 import "./ui/settings-dialog.css";
@@ -57,6 +58,8 @@ type Category =
 export function SettingsWorkspace(props: {
   active?: boolean;
   userID: string;
+  userProfile?: UserProfileSnapshot | undefined;
+  onProfileSaved?: ((profile: UserProfileSnapshot) => void) | undefined;
   project: { id: string; name: string } | undefined;
   systemManager: boolean;
   projectManager: boolean;
@@ -367,6 +370,8 @@ export function SettingsWorkspace(props: {
                 <SecuritySettings
                   company={selection().scope === "system"}
                   beforeCompanySignIn={beforeCompanySignIn}
+                  profile={props.userProfile}
+                  onProfileSaved={props.onProfileSaved}
                 />
               </div>
             </Show>

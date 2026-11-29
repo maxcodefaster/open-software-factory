@@ -8,6 +8,7 @@ import type { TechnicalDesignContent } from "#requirement-domain/technical-desig
 import type { PrerequisiteView } from "#ticket-domain/dependency";
 import type { FactoryZeroContext, FactoryZeroSchema } from "#zero-schema";
 import type { useZero } from "#zero-solid";
+import type { UserProfileSnapshot } from "../access/profile-settings";
 import type { AgentView } from "../agent/contracts";
 import type {
   Change,
@@ -108,6 +109,8 @@ export interface DocumentWindowModel {
   activeWorkspaceLabelID: () => string | undefined;
   epicProposals: SourceAccessor<Record<string, EpicProposal>>;
   bootstrap: FactoryDesktopProps;
+  userProfile?: Accessor<UserProfileSnapshot> | undefined;
+  onProfileSaved?: ((profile: UserProfileSnapshot) => void) | undefined;
   pending: () => boolean;
   confirmEpicWork: (entryID: string, proposal: EpicProposal) => Promise<boolean>;
   personalDrafts: Map<string, PersonalTicketDraft>;

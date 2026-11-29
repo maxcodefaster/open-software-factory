@@ -3090,6 +3090,17 @@ CREATE TABLE "factory"."usage_operation" (
 	CONSTRAINT "usage_operation_purpose_check" CHECK ("factory"."usage_operation"."purpose" = ANY (ARRAY['coding'::text, 'research'::text, 'requirements'::text, 'wiki'::text, 'setup'::text, 'probe'::text, 'learning'::text]))
 );
 
+CREATE TABLE "factory"."user_desktop_state" (
+	"user_id" uuid NOT NULL,
+	"project_id" uuid NOT NULL,
+	"chat_open" boolean DEFAULT false NOT NULL,
+	"active_thread_ticket_id" uuid,
+	"completed_receipts" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "user_desktop_state_pkey" PRIMARY KEY("user_id","project_id"),
+	CONSTRAINT "user_desktop_state_receipts_check" CHECK ((jsonb_typeof("factory"."user_desktop_state"."completed_receipts") = 'array'::text) AND (jsonb_array_length("factory"."user_desktop_state"."completed_receipts") <= 12))
+);
+
 CREATE TABLE "factory"."verification" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"change_id" uuid NOT NULL,
@@ -3343,6 +3354,9 @@ ALTER TABLE "factory"."ticket_document_revision" ADD CONSTRAINT "ticket_document
 ALTER TABLE "factory"."usage_entry" ADD CONSTRAINT "usage_entry_operation_id_fkey" FOREIGN KEY ("operation_id") REFERENCES "factory"."usage_operation"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "factory"."usage_operation" ADD CONSTRAINT "usage_operation_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "factory"."project"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "factory"."usage_operation" ADD CONSTRAINT "usage_operation_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE no action ON UPDATE no action;
+ALTER TABLE "factory"."user_desktop_state" ADD CONSTRAINT "user_desktop_state_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE cascade ON UPDATE no action;
+ALTER TABLE "factory"."user_desktop_state" ADD CONSTRAINT "user_desktop_state_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "factory"."project"("id") ON DELETE cascade ON UPDATE no action;
+ALTER TABLE "factory"."user_desktop_state" ADD CONSTRAINT "user_desktop_state_active_thread_ticket_id_fkey" FOREIGN KEY ("active_thread_ticket_id") REFERENCES "factory"."ticket"("id") ON DELETE set null ON UPDATE no action;
 ALTER TABLE "factory"."verification" ADD CONSTRAINT "verification_change_id_fkey" FOREIGN KEY ("change_id") REFERENCES "factory"."change"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "factory"."verification" ADD CONSTRAINT "verification_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."user"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "factory"."verification" ADD CONSTRAINT "verification_runtime_fk" FOREIGN KEY ("runtime_attempt_id","id") REFERENCES "factory"."runtime_attempt"("id","verification_id") ON DELETE no action ON UPDATE no action;
@@ -3729,5 +3743,5 @@ INSERT INTO factory.operation(id,kind,scope_type,scope_id,idempotency_key,state,
 VALUES(gen_random_uuid(),'attachment.storage','installation','00000000-0000-0000-0000-000000000000','attachment.storage:singleton','ready','{}'::jsonb);
 
 -- Baseline registration.
-INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'11b6090c2fd96a55537d4bf1ef8d81a27859f6ade214a365ade3255a5ce1efc4');
+INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'b39a54aea49ecfb42f2bfc4b4092aca6df839df208580aa6ec2ecaf1bd46f520');
 COMMIT;

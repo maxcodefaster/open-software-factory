@@ -5,7 +5,12 @@ import type { createDatabase } from "#db/client";
 import { accountAccess, administrator, authAccount, authUser, projectMembership } from "#db/schema";
 import { CommandError } from "../command-error";
 import { createAccountCommands } from "./accounts";
-import type { managedUserInput, memberInput, passwordChangeInput } from "./commands";
+import type {
+  managedUserInput,
+  memberInput,
+  ownProfileInput,
+  passwordChangeInput,
+} from "./commands";
 import { createAccessController } from "./controller";
 import type { createIdentityConfiguration } from "./identity-configuration";
 import { createMembershipCommands } from "./membership";
@@ -83,6 +88,25 @@ export function createAccessService(options: {
         throw cause;
       }
       await options.revokeAccount(userID, false);
+    },
+    async updateOwnProfile(userID: string, input: z.output<typeof ownProfileInput>) {
+      const updates: { name: string; updatedAt: Date; image?: string | null } = {
+        name: input.name,
+        updatedAt: new Date(),
+      };
+      if (input.image !== undefined) updates.image = input.image;
+      const [updated] = await database.db
+        .update(authUser)
+        .set(updates)
+        .where(eq(authUser.id, userID))
+        .returning({
+          id: authUser.id,
+          name: authUser.name,
+          email: authUser.email,
+          image: authUser.image,
+        });
+      if (!updated) throw new CommandError("not-found", "Account not found");
+      return updated;
     },
     async signOutDestination() {
       return {

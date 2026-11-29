@@ -6,6 +6,7 @@ export * from "./schema/auth";
 export * from "./schema/coding";
 export * from "./schema/conversations";
 export * from "./schema/delivery";
+export * from "./schema/desktop";
 export * from "./schema/enums";
 export * from "./schema/environments";
 export * from "./schema/installation";

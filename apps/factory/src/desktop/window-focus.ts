@@ -105,7 +105,7 @@ export function createDesktopFocusController(options: DesktopFocusControllerOpti
 
   function projectMenuOpener(): HTMLButtonElement | undefined {
     const button =
-      refs.projectControlElement?.querySelector<HTMLButtonElement>(".project-selector");
+      refs.projectControlElement?.querySelector<HTMLButtonElement>(".dock-project-trigger");
     return button?.getClientRects().length ? button : refs.railToggleElement;
   }
 

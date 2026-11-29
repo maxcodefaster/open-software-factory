@@ -23,3 +23,18 @@ export const passwordChangeInput = z
     confirmPassword: z.string().max(1024),
   })
   .strict();
+
+const avatarImageSchema = z
+  .string()
+  .max(180_000)
+  .refine(
+    (value) => /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value),
+    "Profile photo must be a PNG, JPEG, or WebP image.",
+  );
+
+export const ownProfileInput = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    image: avatarImageSchema.nullable().optional(),
+  })
+  .strict();

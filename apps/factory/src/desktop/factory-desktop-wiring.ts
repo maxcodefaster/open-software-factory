@@ -161,6 +161,7 @@ export function createFactoryDesktopWiring(dependencies: FactoryDesktopWiringDep
     detail: dependencies.detail,
     selectedTicketID: dependencies.selectedTicketID,
     selectedChange: presentation.selectedChange,
+    threadChange: presentation.threadChange,
     agentOpen: windowState.agentOpen,
     agentReadFence: agentState.agentReadFence,
     publishAgentView: agentState.publishAgentView,

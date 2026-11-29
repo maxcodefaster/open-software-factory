@@ -40,7 +40,7 @@ export function AssistantPanel(props: {
     return id ? ticketReference(id) : undefined;
   };
   const ticketImplementationSelected = () =>
-    Boolean(threadTicketID() && threadTicketID() === model.selectedChange()?.ticketId);
+    Boolean(threadTicketID() && threadTicketID() === model.threadChange()?.ticketId);
 
   createEffect(
     () => [model.assistantKey(), model.pendingInterview()] as const,
@@ -67,7 +67,9 @@ export function AssistantPanel(props: {
     <section
       class={`agent-panel chat-surface${threadTicketID() ? " chat-surface-ticket" : " chat-surface-full"}`}
       aria-label={threadTicketID() ? `${threadTicketRef()} thread` : "Orchestrator chat"}
-      ref={model.agentPanelElement}
+      ref={(element) => {
+        model.agentPanelElement = element;
+      }}
     >
       {/* Zone 1: Ultra-Minimal Single-Line Header */}
       <div
@@ -198,7 +200,7 @@ export function AssistantPanel(props: {
       <Show when={model.canDevelopProject() && ticketImplementationSelected()}>
         <div class="sr-only" aria-hidden="true">
           <ChangeWriterStatus
-            changeID={model.selectedChange()?.id}
+            changeID={model.threadChange()?.id}
             active={model.agentOpen()}
             onStatus={(changeID, view) => {
               model.setCodingWriter({ changeID, view });

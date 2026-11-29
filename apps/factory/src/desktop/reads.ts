@@ -32,6 +32,7 @@ interface DesktopReadsDependencies {
   detail: Accessor<TicketDetail | undefined>;
   selectedTicketID: SourceAccessor<string | undefined>;
   selectedChange: Accessor<Change | undefined>;
+  threadChange?: Accessor<Change | undefined>;
   agentOpen: SourceAccessor<boolean>;
   agentReadFence: {
     beginRead: () => { revision: number; read: number };
@@ -94,22 +95,41 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
     ) {
       await refreshTicketDetail();
     }
-    const changeID = dependencies.selectedChange()?.id;
-    if (changeID) {
-      const observeStatus = !dependencies.agentOpen();
+    const deliveryChangeID = dependencies.selectedChange()?.id;
+    const observedAgentChangeID =
+      (dependencies.agentOpen() && dependencies.assistantTicketID()
+        ? dependencies.threadChange?.()?.id
+        : undefined) ?? deliveryChangeID;
+    if (observedAgentChangeID || deliveryChangeID) {
+      const observeStatus = Boolean(observedAgentChangeID) && !dependencies.agentOpen();
       const read = observeStatus ? dependencies.agentReadFence.beginRead() : undefined;
       const [agentView, deliveryView] = await Promise.all([
-        observeStatus
-          ? serverCall(getAgentView({ ...{ signal }, data: [changeID, false] }))
+        observeStatus && observedAgentChangeID
+          ? serverCall(getAgentView({ ...{ signal }, data: [observedAgentChangeID, false] }))
           : Promise.resolve(undefined),
-        serverCall(getDelivery({ ...{ signal }, data: [changeID] })),
+        deliveryChangeID
+          ? serverCall(getDelivery({ ...{ signal }, data: [deliveryChangeID] }))
+          : Promise.resolve(undefined),
       ]);
-      if (dependencies.selectedChange()?.id !== changeID) return;
-      if (agentView && read && dependencies.agentReadFence.current(read)) {
-        dependencies.publishAgentView(changeID, agentView, read, false);
+      const currentObservedChangeID =
+        (dependencies.agentOpen() && dependencies.assistantTicketID()
+          ? dependencies.threadChange?.()?.id
+          : undefined) ?? dependencies.selectedChange()?.id;
+      if (
+        agentView &&
+        observedAgentChangeID &&
+        currentObservedChangeID === observedAgentChangeID &&
+        read &&
+        dependencies.agentReadFence.current(read)
+      ) {
+        dependencies.publishAgentView(observedAgentChangeID, agentView, read, false);
       }
-      dependencies.setDelivery(deliveryView);
-    } else if (!changeID) {
+      if (deliveryChangeID && dependencies.selectedChange()?.id === deliveryChangeID) {
+        dependencies.setDelivery(deliveryView);
+      } else if (!deliveryChangeID) {
+        dependencies.setDelivery(undefined);
+      }
+    } else {
       dependencies.resetAgentView();
       dependencies.setDelivery(undefined);
     }
@@ -192,11 +212,16 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
       ),
   );
 
-  const agentActivityTarget = createMemo(() =>
-    dependencies.agentOpen() && dependencies.selectedChange()?.id
-      ? `${dependencies.selectedChange()?.id}:${dependencies.agentActivityRevision()}`
-      : "",
-  );
+  const activeAgentChangeID = () =>
+    (dependencies.assistantTicketID() ? dependencies.threadChange?.()?.id : undefined) ??
+    dependencies.selectedChange()?.id;
+
+  const agentActivityTarget = createMemo(() => {
+    const changeID = activeAgentChangeID();
+    return dependencies.agentOpen() && changeID
+      ? `${changeID}:${dependencies.agentActivityRevision()}`
+      : "";
+  });
 
   createEffect(
     () => agentActivityTarget(),
@@ -215,14 +240,11 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
           changeID: observedChangeID,
           signal: controller.signal,
           snapshot: (view) => {
-            if (dependencies.selectedChange()?.id === changeID && dependencies.agentOpen())
+            if (activeAgentChangeID() === changeID && dependencies.agentOpen())
               dependencies.publishAgentView(observedChangeID, view, read);
           },
           disconnected: () => {
-            if (
-              dependencies.selectedChange()?.id === changeID &&
-              dependencies.agentReadFence.current(read)
-            )
+            if (activeAgentChangeID() === changeID && dependencies.agentReadFence.current(read))
               dependencies.setAgent((view) => ({ ...view, messagesAvailable: false }));
           },
         });

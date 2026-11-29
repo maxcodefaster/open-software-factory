@@ -12,8 +12,14 @@ import "./settings.css";
 import { FreshAuthentication } from "./fresh-authentication";
 import { IdentitySettings } from "./identity-settings";
 import { PasswordChange } from "./password-change";
+import { ProfileSettings, type UserProfileSnapshot } from "./profile-settings";
 
-export function SecuritySettings(props: { company: boolean; beforeCompanySignIn?: () => void }) {
+export function SecuritySettings(props: {
+  company: boolean;
+  beforeCompanySignIn?: () => void;
+  profile?: UserProfileSnapshot | undefined;
+  onProfileSaved?: ((profile: UserProfileSnapshot) => void) | undefined;
+}) {
   const [policy, setPolicy] = createSignal<ServerValue<ReturnType<typeof getSecurityPolicy>>>();
   const [error, setError] = createSignal("");
   const [loadError, setLoadError] = createSignal("");
@@ -75,6 +81,9 @@ export function SecuritySettings(props: { company: boolean; beforeCompanySignIn?
       aria-label={props.company ? "Company sign-in" : "Login & security"}
     >
       <FreshAuthentication beforeCompanySignIn={props.beforeCompanySignIn} onFresh={setFresh} />
+      <Show when={!props.company && props.profile}>
+        {(profile) => <ProfileSettings profile={profile()} onProfileSaved={props.onProfileSaved} />}
+      </Show>
       <Show
         when={props.company}
         fallback={

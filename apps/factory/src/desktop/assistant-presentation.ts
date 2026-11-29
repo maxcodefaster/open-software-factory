@@ -92,8 +92,15 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
     return ticketID ? dependencies.changeFor(ticketID) : undefined;
   }
 
-  const agentViewLoaded = () =>
-    Boolean(selectedChange()?.id && dependencies.observedAgentChangeID() === selectedChange()?.id);
+  const threadChange = () => {
+    const ticketID = dependencies.assistantTicketID();
+    return ticketID ? dependencies.changeFor(ticketID) : undefined;
+  };
+
+  const agentViewLoaded = () => {
+    const changeID = threadChange()?.id ?? selectedChange()?.id;
+    return Boolean(changeID && dependencies.observedAgentChangeID() === changeID);
+  };
 
   const preparingImplementation = () => {
     const prepared = dependencies.implementationPreparation();
@@ -111,11 +118,6 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
       : undefined;
   };
 
-  const threadChange = () => {
-    const ticketID = dependencies.assistantTicketID();
-    return ticketID ? dependencies.changeFor(ticketID) : undefined;
-  };
-
   const conversationMode = (): ConversationMode => {
     const ticketID = dependencies.assistantTicketID();
     if (!ticketID) {
@@ -130,7 +132,7 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
       ? (dependencies.conversation()?.mode ?? "investigate")
       : dependencies.conversation()?.mode === "build" ||
           (dependencies.correctionTarget() &&
-            dependencies.correctionTarget() === (threadChange()?.id ?? selectedChange()?.id))
+            dependencies.correctionTarget() === threadChange()?.id)
         ? "build"
         : assistantContext({
             view: "ticket",
@@ -138,7 +140,7 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
               dependencies.activeWorkspaceTab()?.view === "ide"
                 ? dependencies.activeWorkspaceTab()?.changeID
                 : undefined,
-            ticketChangeId: threadChange()?.id ?? selectedChange()?.id,
+            ticketChangeId: threadChange()?.id,
           });
   };
 
@@ -216,12 +218,21 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
         dependencies.agent().state === "working" && !dependencies.agent().runtimeConnected,
     });
 
-  const agentCanRun = () =>
-    !dependencies.detail()?.ticket.trashedAt &&
-    (["active", "starting"].includes(selectedChange()?.state ?? "") ||
-      (selectedChange()?.state === "failed" &&
-        ["failed", "stopped"].includes(selectedChange()?.runtimeState ?? "") &&
-        ["failed", "stopped"].includes(dependencies.agent().state)));
+  const agentCanRun = () => {
+    const change = threadChange();
+    if (!change) return false;
+    if (
+      dependencies.detail()?.ticket.id === dependencies.assistantTicketID() &&
+      dependencies.detail()?.ticket.trashedAt
+    )
+      return false;
+    return (
+      ["active", "starting"].includes(change.state) ||
+      (change.state === "failed" &&
+        ["failed", "stopped"].includes(change.runtimeState ?? "") &&
+        ["failed", "stopped"].includes(dependencies.agent().state))
+    );
+  };
 
   const canPromptBuild = () => {
     const conversation = dependencies.conversation();
@@ -237,7 +248,7 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
       agentCanRun() &&
       !historicalCoding() &&
       (separateCodingContext ||
-        dependencies.correctionTarget() === selectedChange()?.id ||
+        dependencies.correctionTarget() === threadChange()?.id ||
         !buildAgentNeedsStart(dependencies.agent()))
     );
   };
@@ -245,7 +256,7 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
   const codingWriterBlocked = () => {
     const current = dependencies.codingWriter();
     return (
-      current?.changeID === selectedChange()?.id &&
+      current?.changeID === threadChange()?.id &&
       (current?.view?.state === "handoff" ||
         (current?.view?.state === "human" && !current.view.canWrite))
     );
@@ -256,7 +267,7 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
 
   const retainedCodingDraft = () => {
     if (!historicalCoding()) return "";
-    const scope = dependencies.agentCommandScope("change-prompt", selectedChange()?.id);
+    const scope = dependencies.agentCommandScope("change-prompt", threadChange()?.id);
     try {
       return (
         dependencies.messageDrafts.get(scope) ??
@@ -284,7 +295,7 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
     groupConversationActivities(
       conversationTimeline(
         dependencies.conversation()?.entries ?? [],
-        dependencies.assistantTicketID() && selectedChange() && conversationMode() === "build"
+        dependencies.assistantTicketID() && threadChange() && conversationMode() === "build"
           ? historicalCoding()
             ? [
                 ...(dependencies.conversation()?.codingHistory?.messages ?? []),
@@ -298,6 +309,7 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
 
   return {
     selectedChange,
+    threadChange,
     latestRevision,
     preparingImplementation,
     codingWriterBlocked,

@@ -152,6 +152,7 @@ export async function wireServices({
       environments: createEnvironmentService(platform.environmentController),
       access: runtime.accessService,
       bootstrap: bootstrapService,
+      desktopState: platform.desktopStateController,
       setup: createSetupService({
         database,
         drafts: product.projectSetup,

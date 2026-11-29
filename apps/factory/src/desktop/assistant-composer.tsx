@@ -144,9 +144,9 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
       </Show>
       <Show when={props.model.agentViewLoaded() && !props.model.agentCanRun()}>
         <p class="agent-unavailable">
-          {props.model.selectedChange()?.state === "branch-pending"
+          {props.model.threadChange()?.state === "branch-pending"
             ? "Preparing the Change branch. Implementation will be available when it is ready."
-            : `This Change is ${props.model.selectedChange()?.state ?? "unavailable"}. OpenCode is read-only.`}
+            : `This Change is ${props.model.threadChange()?.state ?? "unavailable"}. OpenCode is read-only.`}
         </p>
       </Show>
       <Show when={props.model.agentCanRun() && !props.model.agent().codingPause}>
@@ -180,7 +180,7 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
               disabled={props.model.pending() || props.model.assistantContextLoading()}
               scopeKey={props.model.agentCommandScope(
                 "change-prompt",
-                props.model.selectedChange()?.id,
+                props.model.threadChange()?.id,
               )}
             >
               <textarea
@@ -190,10 +190,7 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
                 ref={(element) => {
                   buildTextarea = element;
                   props.model.restoreMessageDraft(element, () =>
-                    props.model.agentCommandScope(
-                      "change-prompt",
-                      props.model.selectedChange()?.id,
-                    ),
+                    props.model.agentCommandScope("change-prompt", props.model.threadChange()?.id),
                   );
                 }}
                 name="message"
@@ -218,10 +215,10 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
               <ChatSkillPicker
                 projectID={props.model.selectedProjectID()}
                 workType="build"
-                changeID={props.model.selectedChange()?.id}
+                changeID={props.model.threadChange()?.id}
                 scope={props.model.agentCommandScope(
                   "change-prompt",
-                  props.model.selectedChange()?.id,
+                  props.model.threadChange()?.id,
                 )}
                 disabled={props.model.pending() || props.model.assistantContextLoading()}
               />
@@ -266,7 +263,7 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
                       Boolean(props.model.agent().commitOperation) ||
                       props.model.agent().stopPending ||
                       (!props.model.canPromptBuild() && !props.model.modelRelayConfigured()) ||
-                      props.model.blockersFor(props.model.selectedTicketID() ?? "").length > 0
+                      props.model.blockersFor(props.model.assistantTicketID() ?? "").length > 0
                     }
                     title={
                       !props.model.modelRelayConfigured()
@@ -494,8 +491,7 @@ export function AssistantComposer(props: {
   });
 
   const buildStatusLine = createMemo(() => {
-    if (props.model.conversationMode() !== "build" || !props.model.selectedChange())
-      return undefined;
+    if (props.model.conversationMode() !== "build" || !props.model.threadChange()) return undefined;
     if (props.model.agent().stopPending) return "Stop saved · waiting for OpenCode confirmation";
     if (!props.model.agentViewLoaded()) return "Loading implementation…";
     if (props.model.agent().state === "idle" && !props.model.agentCanRun())
@@ -575,7 +571,7 @@ export function AssistantComposer(props: {
             turn={
               props.model.preparingImplementation()
                 ? undefined
-                : props.model.conversationMode() === "build" && props.model.selectedChange()
+                : props.model.conversationMode() === "build" && props.model.threadChange()
                   ? props.model.agent().turn
                   : props.model.conversation()?.turn
             }
@@ -588,7 +584,7 @@ export function AssistantComposer(props: {
             props.model.agentCommandScope(
               props.model.conversationMode() === "build" ? "change-prompt" : "project-message",
               props.model.conversationMode() === "build"
-                ? props.model.selectedChange()?.id
+                ? props.model.threadChange()?.id
                 : props.model.assistantTicketID(),
             )
           }

@@ -3,7 +3,9 @@ import { createMemo, onSettled } from "solid-js";
 import type { EpicProposal } from "#conversation-domain/epic-proposal";
 import type { FactoryZeroContext, FactoryZeroSchema } from "#zero-schema";
 import type { useZero } from "#zero-solid";
+import type { UserProfileSnapshot } from "../access/profile-settings";
 import type { WriterView } from "../agent/contracts";
+import type { PersistedReceipt } from "../preferences/contracts";
 import type { Change, PersonalTicketDraft, TicketDraft } from "../change/contracts";
 import type { DeliveryView } from "../delivery/contracts";
 import type { ActivityNavigationRequest } from "../ide-messages";
@@ -41,6 +43,15 @@ import type { OpenTicketPill, TopDockModel } from "./top-dock";
 
 export interface FactoryViewModelsDependencies {
   bootstrap: FactoryDesktopProps;
+  userProfile?: Accessor<UserProfileSnapshot>;
+  onProfileSaved?: (profile: UserProfileSnapshot) => void;
+  completedReceipts?: Accessor<readonly PersistedReceipt[]>;
+  recordCompletedReceipt?: (receipt: {
+    id: string;
+    ticketId?: string | null | undefined;
+    ref?: string | null | undefined;
+    label: string;
+  }) => void;
   navigation: FactoryNavigation | undefined;
   zero: ReturnType<typeof useZero<FactoryZeroSchema, undefined, FactoryZeroContext>>;
   planning: ReturnType<typeof createProjectPlanning>;
@@ -158,8 +169,14 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
   });
 
   const needsYouItems = createMemo<InboxItem[]>(() => {
+    const projectID = dependencies.selectedProjectID();
     const items = inboxState.inbox.view()?.items ?? [];
-    return items.filter((item) => item.needsAction && !isSettingsInputAlert(item));
+    return items.filter(
+      (item) =>
+        item.needsAction &&
+        !isSettingsInputAlert(item) &&
+        (!projectID || item.projectId === projectID),
+    );
   });
 
   const runningBuildCount = createMemo(() => {
@@ -331,6 +348,8 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     activeWorkspaceLabelID: windowState.activeWorkspaceLabelID,
     epicProposals: dependencies.epicProposals,
     bootstrap,
+    userProfile: dependencies.userProfile,
+    onProfileSaved: dependencies.onProfileSaved,
     pending: dependencies.pending,
     confirmEpicWork: ticketCommands.confirmEpicWork,
     personalDrafts: dependencies.personalDrafts,
@@ -457,6 +476,9 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     needsYouItems,
     runningBuildCount,
     changes: dependencies.changes,
+    threadChange: presentation.threadChange,
+    completedReceipts: dependencies.completedReceipts,
+    recordCompletedReceipt: dependencies.recordCompletedReceipt,
     openInboxItem: openInboxFromHome,
     archiveInboxItem: async (item) => {
       await inboxState.inbox.mark(item, "archive");
@@ -594,6 +616,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     boardStatus: board.boardStatus,
     selectTicket: workspaceActions.selectTicket,
     openTicketBeside,
+    openTicketThread: (ticketID: string) => void openTicketThread(ticketID),
     trashTicket: async (ticket) => {
       await ticketCommands.ticketTrashCommand(ticket.id, "trash");
     },
@@ -649,8 +672,9 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     tickets: planning.tickets,
   };
 
-  const topDockModel: Omit<TopDockModel, "openCommandPalette"> = {
+  const topDockModel: TopDockModel = {
     bootstrap,
+    userProfile: dependencies.userProfile,
     space: windowState.desktopSpace,
     activeSlots,
     orchestratorActive: chatOpen,

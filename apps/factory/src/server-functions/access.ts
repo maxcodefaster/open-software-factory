@@ -2,7 +2,12 @@ import { getRequestEvent } from "@solidjs/web";
 import { createServerFn } from "@tanstack/solid-start";
 import { z } from "zod";
 import { identityConfigurationWrite } from "#identity-domain/configuration";
-import { managedUserInput, memberInput, passwordChangeInput } from "../access/commands";
+import {
+  managedUserInput,
+  memberInput,
+  ownProfileInput,
+  passwordChangeInput,
+} from "../access/commands";
 import { factoryFunction, factoryFunctionContext } from "./context";
 import { registerSharedReads } from "./shared-reads";
 
@@ -49,6 +54,17 @@ export const changeOwnPassword = createServerFn({ method: "POST" })
       const context = factoryFunctionContext();
       await context.beforeWrite(true);
       await context.access.changePassword(context.actorID, context.sessionID, command);
+    });
+  });
+
+export const updateOwnProfile = createServerFn({ method: "POST" })
+  .validator((args: [input: z.input<typeof ownProfileInput>]) => args)
+  .handler(async ({ data: [input] }) => {
+    return factoryFunction(async () => {
+      const command = ownProfileInput.parse(input);
+      const context = factoryFunctionContext();
+      await context.beforeWrite(false);
+      return context.access.updateOwnProfile(context.actorID, command);
     });
   });
 

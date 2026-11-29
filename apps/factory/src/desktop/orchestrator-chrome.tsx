@@ -192,18 +192,20 @@ export function OrchestratorThreadSwitcher(props: {
                         <small>{inboxKindTag(item())}</small>
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      class="chat-thread-archive"
-                      aria-label={`Archive ${title()}`}
-                      title="Dismiss"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void props.model.archiveInboxItem(item());
-                      }}
-                    >
-                      <Icon name="check" />
-                    </button>
+                    <Show when={!item().needsAction}>
+                      <button
+                        type="button"
+                        class="chat-thread-archive"
+                        aria-label={`Archive ${title()}`}
+                        title="Dismiss"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void props.model.archiveInboxItem(item());
+                        }}
+                      >
+                        <Icon name="check" />
+                      </button>
+                    </Show>
                   </div>
                 );
               }}
@@ -280,28 +282,43 @@ export function OrchestratorThreadSwitcher(props: {
  * - Automatically collapses resolved/handled items into calm 1-line receipts so the stream stays uncluttered.
  */
 export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
-  const [receipts, setReceipts] = createSignal<CompletedReceipt[]>([]);
+  const [localReceipts, setLocalReceipts] = createSignal<CompletedReceipt[]>([]);
   const knownActive = new Map<string, { ticketID?: string | undefined; title: string }>();
+  let trackedProjectID = props.model.selectedProjectID();
 
   createEffect(
-    () => props.model.needsYouItems(),
-    (items) => {
+    () => [props.model.selectedProjectID(), props.model.needsYouItems()] as const,
+    ([projectID, items]) => {
+      if (projectID !== trackedProjectID) {
+        knownActive.clear();
+        trackedProjectID = projectID;
+      }
       const currentIDs = new Set(items.map((item) => item.id));
       for (const [id, previous] of knownActive.entries()) {
         if (!currentIDs.has(id)) {
           knownActive.delete(id);
           const ref = previous.ticketID ? ticketReference(previous.ticketID) : undefined;
-          setReceipts((existing) =>
-            [
-              {
-                id,
-                ticketID: previous.ticketID,
-                ref,
-                label: ref ? `${ref} · ${previous.title}` : previous.title,
-              },
-              ...existing.filter((entry) => entry.id !== id),
-            ].slice(0, 3),
-          );
+          const label = ref ? `${ref} · ${previous.title}` : previous.title;
+          if (props.model.recordCompletedReceipt) {
+            props.model.recordCompletedReceipt({
+              id,
+              ticketId: previous.ticketID ?? null,
+              ref: ref ?? null,
+              label,
+            });
+          } else {
+            setLocalReceipts((existing) =>
+              [
+                {
+                  id,
+                  ticketID: previous.ticketID,
+                  ref,
+                  label,
+                },
+                ...existing.filter((entry) => entry.id !== id),
+              ].slice(0, 3),
+            );
+          }
         }
       }
       for (const item of items) {
@@ -312,6 +329,19 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
       }
     },
   );
+
+  const receipts = createMemo<CompletedReceipt[]>(() => {
+    const persisted = props.model.completedReceipts?.();
+    if (persisted) {
+      return persisted.slice(0, 3).map((entry) => ({
+        id: entry.id,
+        ticketID: entry.ticketId ?? undefined,
+        ref: entry.ref ?? undefined,
+        label: entry.label,
+      }));
+    }
+    return localReceipts();
+  });
 
   const runningBuilds = createMemo(() => {
     const projectID = props.model.selectedProjectID();
@@ -388,15 +418,17 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
                       </button>
                     )}
                   </Show>
-                  <button
-                    type="button"
-                    class="orchestrator-action-dismiss"
-                    aria-label={`Dismiss ${title()}`}
-                    title="Mark done"
-                    onClick={() => void props.model.archiveInboxItem(item())}
-                  >
-                    <Icon name="check" />
-                  </button>
+                  <Show when={!item().needsAction}>
+                    <button
+                      type="button"
+                      class="orchestrator-action-dismiss"
+                      aria-label={`Dismiss ${title()}`}
+                      title="Mark done"
+                      onClick={() => void props.model.archiveInboxItem(item())}
+                    >
+                      <Icon name="check" />
+                    </button>
+                  </Show>
                 </div>
               </article>
             );

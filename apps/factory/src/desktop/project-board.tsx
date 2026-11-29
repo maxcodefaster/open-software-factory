@@ -53,6 +53,7 @@ export interface ProjectBoardModel {
     initialArtifactMode?: "none" | "document",
   ) => void;
   openTicketBeside: (ticketID: string) => void;
+  openTicketThread?: (ticketID: string) => void;
   trashTicket: (ticket: Ticket) => Promise<void>;
   needsYouItems: () => readonly InboxItem[];
   openInboxItem: (item: InboxItem, beside?: boolean) => Promise<void>;
@@ -195,7 +196,10 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
         id: "open-chat",
         label: "Open ticket chat",
         icon: "agent",
-        onSelect: () => model.selectTicket(ticket.id, false, true, true, "none"),
+        onSelect: () => {
+          if (model.openTicketThread) model.openTicketThread(ticket.id);
+          else model.selectTicket(ticket.id, false, true, true, "none");
+        },
       },
       { kind: "separator", id: "sep-copy" },
       {

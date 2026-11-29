@@ -172,36 +172,44 @@ test("floating Top Dock, curated backgrounds, pure Orchestrator chat and tiled T
   await selectBackground(page, "river-landscape", "River Landscape");
   await page.locator(".popover-backdrop").click({ position: { x: 20, y: 200 } });
 
-  // Pure Orchestrator Chat via top-left sparkle Assistant icon
-  await page.getByRole("button", { name: /^Factory Assistant/ }).click();
-  await expect(page.getByRole("region", { name: "Project chat" })).toBeVisible();
+  // Left Orchestrator Chat Side Panel via top-left sparkle button
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(page.getByRole("region", { name: "Orchestrator chat" })).toBeVisible();
+  await expect(page.locator(".home-bottom-composer-dock")).toHaveCount(0);
   await page.screenshot({ path: `${evidenceDirectory}/pure-chat.png`, fullPage: true });
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(page.locator(".stage-pane-chat")).toBeHidden();
 
-  // Return to Home, then open Ticket Spec (spacious single pane, no forced right-hand chat)
-  await dock.getByRole("button", { name: /^Home/ }).click();
+  // Open Ticket Spec (decoupled: Chat stays closed when closed)
   await page
     .getByRole("region", { name: "Ticket board" })
     .getByRole("button", { name: /Refine the project atlas/ })
     .click();
   await expect(page.getByRole("article", { name: "Ticket document", exact: true })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Ticket chat" })).toBeHidden();
+  await expect(page.locator(".stage-pane-chat")).toBeHidden();
 
-  // Opt-in Ticket chat opens tiled Ticket | Chat split
-  await page.getByRole("button", { name: "Open Ticket chat", exact: true }).click();
-  await expect(page.getByRole("complementary", { name: "Ticket chat" })).toBeVisible();
+  // Open Chat while on Ticket -> shows Viewing strip, then Switch to thread -> tiled Chat | Ticket split
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(page.locator(".chat-composer-context-strip.is-viewing")).toBeVisible();
+  await page.locator(".chat-composer-context-switch").click();
+  await expect(page.locator(".chat-header-back")).toBeVisible();
   await expect(page.getByRole("separator", { name: /Resize/i })).toBeVisible();
   await page.screenshot({ path: `${evidenceDirectory}/ticket-tiled-split.png`, fullPage: true });
 
-  // 1-click Hide Ticket chat restores full-width Spec
-  await page.getByRole("button", { name: "Hide Ticket chat", exact: true }).click();
-  await expect(page.getByRole("complementary", { name: "Ticket chat" })).toBeHidden();
+  // Close Chat restores full-width Spec
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(page.locator(".stage-pane-chat")).toBeHidden();
 
   // Close Ticket returns cleanly to Home Board
   await page.getByRole("button", { name: "Close Ticket", exact: true }).click();
   await expect(page.getByRole("region", { name: "Ticket board" })).toBeVisible();
 
-  // Settings floating glass OS window
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  // Settings floating glass OS window via Avatar menu
+  await page.locator(".dock-avatar-trigger").click();
+  await page
+    .locator("#profile-popover")
+    .getByRole("button", { name: /Settings/ })
+    .click();
   await expect(page.getByRole("region", { name: "Settings", exact: true })).toBeVisible();
 });
 
@@ -232,8 +240,8 @@ test("keeps the Top Dock and Ticket window usable at a narrow viewport", async (
     .getByRole("region", { name: "Ticket board" })
     .getByRole("button", { name: /Refine the project atlas/ })
     .click();
-  await page.getByRole("button", { name: "Open Ticket chat", exact: true }).click();
-  await expect(page.getByRole("complementary", { name: "Ticket chat" })).toBeVisible();
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(page.locator(".stage-pane-chat")).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1);

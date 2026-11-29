@@ -373,7 +373,7 @@ export function AssistantThread(props: {
                       ? "Choose reasoning for this Ticket's first Build."
                       : !props.model.agentViewLoaded()
                         ? "Loading implementation…"
-                        : props.model.selectedChange()
+                        : props.model.threadChange()
                           ? buildAgentEmptyMessage(props.model.agent())
                           : "Approve the latest Requirement Revision to start Build."
                     : props.model.assistantTicketID()

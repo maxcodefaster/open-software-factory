@@ -1,4 +1,5 @@
-import { createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import type { UserProfileSnapshot } from "../access/profile-settings";
 import { emptyResponseSchema, protocolRequest } from "../api-client";
 import { plainErrorMessage } from "../command-error";
 import { Icon, type IconName } from "../icon";
@@ -48,6 +49,7 @@ export interface OpenTicketPill {
 
 export interface TopDockModel {
   bootstrap: FactoryDesktopProps;
+  userProfile?: (() => UserProfileSnapshot) | undefined;
   space: () => DesktopSpaceKind;
   activeSlots: () => readonly SplitPaneSlot[];
   orchestratorActive: () => boolean;
@@ -88,7 +90,6 @@ export interface TopDockModel {
     scope: "personal" | "project" | "system";
     category: "people" | "security" | "monitoring";
   }) => void;
-  openCommandPalette: () => void;
   setError: (message: string) => void;
 }
 
@@ -115,8 +116,12 @@ export function TopDock(props: { model: TopDockModel }) {
   const model = untrack(() => props.model);
   const [signingOut, setSigningOut] = createSignal(false);
   const [avatarFailed, setAvatarFailed] = createSignal(false);
-  const avatarSrc = () =>
-    avatarFailed() ? undefined : userAvatarUrl(model.bootstrap.session.user);
+  const currentUser = () => model.userProfile?.() ?? model.bootstrap.session.user;
+  const rawAvatarSrc = () => userAvatarUrl(currentUser());
+  createEffect(rawAvatarSrc, () => {
+    setAvatarFailed(false);
+  });
+  const avatarSrc = () => (avatarFailed() ? undefined : rawAvatarSrc());
 
   async function signOut() {
     if (signingOut()) return;
@@ -218,7 +223,12 @@ export function TopDock(props: { model: TopDockModel }) {
           </Show>
         </button>
 
-        <div class="top-dock-project" ref={model.projectControlElement}>
+        <div
+          class="top-dock-project"
+          ref={(element) => {
+            model.projectControlElement = element;
+          }}
+        >
           <button
             type="button"
             class="dock-project-trigger"
@@ -240,7 +250,9 @@ export function TopDock(props: { model: TopDockModel }) {
               class="floating-menu dock-project-menu"
               id="project-popover"
               aria-label="Projects"
-              ref={model.projectPopover}
+              ref={(element) => {
+                model.projectPopover = element;
+              }}
             >
               <div class="menu-heading">
                 <strong>Projects</strong>
@@ -325,6 +337,7 @@ export function TopDock(props: { model: TopDockModel }) {
               <button
                 type="button"
                 class="dock-app-item"
+                aria-label={app.label}
                 aria-current={app.active() ? "page" : undefined}
                 data-active={app.active() ? "true" : "false"}
                 disabled={app.disabled()}
@@ -386,14 +399,19 @@ export function TopDock(props: { model: TopDockModel }) {
 
       {/* Right: Calm Avatar menu only — Needs You lives in the unified Orchestrator Chat */}
       <div class="top-dock-right">
-        <div class="dock-profile-control" ref={model.profileControlElement}>
+        <div
+          class="dock-profile-control"
+          ref={(element) => {
+            model.profileControlElement = element;
+          }}
+        >
           <button
             type="button"
             class="dock-avatar-trigger"
             aria-label={
               model.settingsAlertCount() > 0
-                ? `Account menu for ${model.bootstrap.session.user.name}, ${model.settingsAlertCount()} alerts`
-                : `Account menu for ${model.bootstrap.session.user.name}`
+                ? `Account menu for ${currentUser().name}, ${model.settingsAlertCount()} alerts`
+                : `Account menu for ${currentUser().name}`
             }
             aria-expanded={model.activeMenu() === "profile-menu" ? "true" : "false"}
             aria-controls="profile-popover"
@@ -402,13 +420,13 @@ export function TopDock(props: { model: TopDockModel }) {
                 ? "true"
                 : "false"
             }
-            title={`${model.bootstrap.session.user.name} · Settings (⌘,)`}
+            title={`${currentUser().name} · Settings (⌘,)`}
             onClick={() => {
               model.toggleMenu("profile-menu");
             }}
           >
             <span class="dock-avatar-circle" aria-hidden="true">
-              <Show when={avatarSrc()} fallback={userInitials(model.bootstrap.session.user.name)}>
+              <Show when={avatarSrc()} fallback={userInitials(currentUser().name)}>
                 {(src) => (
                   <img
                     class="dock-avatar-image"
@@ -430,12 +448,14 @@ export function TopDock(props: { model: TopDockModel }) {
               class="floating-menu dock-account-menu"
               id="profile-popover"
               aria-label="Account"
-              ref={model.profilePopover}
+              ref={(element) => {
+                model.profilePopover = element;
+              }}
             >
               <div class="settings-identity">
                 <small>Signed in as</small>
-                <strong>{model.bootstrap.session.user.name}</strong>
-                <span>{model.bootstrap.session.user.email}</span>
+                <strong>{currentUser().name}</strong>
+                <span>{currentUser().email}</span>
               </div>
               <div class="dock-account-links">
                 <button

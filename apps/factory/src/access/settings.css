@@ -79,6 +79,52 @@
   display: block;
   overflow-wrap: anywhere;
 }
+.access-profile-avatar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.access-profile-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border: 1px solid var(--line-subtle);
+  border-radius: 50%;
+  background: var(--color-river-deep);
+  color: var(--color-ink-inverse);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.access-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.access-profile-avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.access-profile-field {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 24rem;
+}
+.access-profile-field span {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink-soft);
+}
+.access-profile-saved {
+  font-size: var(--text-sm);
+  color: var(--color-success);
+}
 .access-person strong {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);

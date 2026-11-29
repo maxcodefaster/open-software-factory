@@ -107,6 +107,26 @@ export interface AssistantPanelModel {
   needsYouItems: Accessor<InboxItem[]>;
   runningBuildCount: Accessor<number>;
   changes: Accessor<Change[]>;
+  threadChange: Accessor<Change | undefined>;
+  completedReceipts?:
+    | Accessor<
+        ReadonlyArray<{
+          readonly id: string;
+          readonly ticketId?: string | null | undefined;
+          readonly ref?: string | null | undefined;
+          readonly label: string;
+          readonly completedAt: string;
+        }>
+      >
+    | undefined;
+  recordCompletedReceipt?:
+    | ((receipt: {
+        id: string;
+        ticketId?: string | null | undefined;
+        ref?: string | null | undefined;
+        label: string;
+      }) => void)
+    | undefined;
   openInboxItem: (item: InboxItem, beside?: boolean) => Promise<void>;
   archiveInboxItem: (item: InboxItem) => Promise<void>;
   ticketArtifactMode: SourceAccessor<TicketArtifactMode>;

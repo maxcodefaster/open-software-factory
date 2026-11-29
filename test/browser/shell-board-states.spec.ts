@@ -75,26 +75,30 @@ test("Project search keeps arrow keys on results and explains an empty search", 
   ).toBeVisible();
 });
 
-test("an empty Project explains how to add the first Ticket and shows Needs you pills on Home", async ({
+test("an empty Project offers Ideas + for the first Ticket and surfaces Needs you in the Orchestrator", async ({
   page,
 }) => {
   const id = await addProject("Empty board project", "shell-empty");
   const ticketID = crypto.randomUUID();
   const conversationID = crypto.randomUUID();
   await page.goto(`/projects/${id}`);
-  await expect(
-    page.getByText("No Tickets yet. Choose New ticket to write the first one."),
-  ).toBeVisible();
+  await expect(page.locator('.lane[aria-label="ideas"] .lane-add-ticket')).toBeVisible();
+  await expect(page.locator(".home-bottom-composer-dock .home-brain-dump")).toBeVisible();
   await database.client`INSERT INTO factory.ticket(id,project_id,title,state,created_by)
     VALUES(${ticketID},${id},'Question ticket','ready',${userID})`;
-  await expect(page.getByText("No Tickets yet.")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Ticket board" }).getByText("Question ticket"),
+  ).toBeVisible();
   await database.client`INSERT INTO factory.ticket_conversation(id,project_id,ticket_id,mode,created_by)
     VALUES(${conversationID},${id},${ticketID},'plan',${userID})`;
   await database.client`INSERT INTO factory.conversation_entry(id,conversation_id,ordinal,kind,actor,mode,body,payload)
     VALUES(${crypto.randomUUID()},${conversationID},1,'question','project-agent','plan','Which flow?',
       '{"question":{"type":"free-text","prompt":"Which flow?","placeholder":"Answer"}}'::jsonb)`;
-  const needsYou = page.getByRole("region", { name: "Needs you" });
-  await expect(needsYou.getByRole("button", { name: /Question ticket/ })).toBeVisible();
+  await expect(page.locator(".dock-orchestrator-badge")).toHaveText("1");
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(
+    page.locator(".orchestrator-action-card").filter({ hasText: "Question ticket" }),
+  ).toBeVisible();
 });
 
 test("the sign-in failure stays inside a short phone viewport", async ({ page }) => {
@@ -132,7 +136,11 @@ for (const touch of [false, true]) {
       const id = await addProject("Toast project", "shell-toast");
       await database.client`INSERT INTO factory.ticket(id,project_id,title,state,created_by,trashed_at,trashed_by)
         VALUES(${crypto.randomUUID()},${id},'Removed shell ticket','ready',${userID},now(),${userID})`;
-      await page.goto(`/projects/${id}`);
+      await openProjectMenu(page);
+      await page.getByRole("button").filter({ hasText: "Toast project" }).click();
+      await expect(
+        page.getByRole("button", { name: "Toast project, open project menu" }),
+      ).toBeVisible();
       await page.keyboard.press("Control+k");
       await page.getByRole("option", { name: /Open Trash/ }).click();
       await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible();

@@ -49,7 +49,7 @@ export interface FactoryDesktopShellProps {
   implementTicket: (revisionID: string, codingReasoning?: CodingReasoning) => Promise<void>;
   openSettings: () => void;
   selectProject: (projectID: string, fromInbox?: boolean, publish?: boolean) => void;
-  topDockModel: Omit<TopDockModel, "openCommandPalette">;
+  topDockModel: TopDockModel;
   projectBoardModel: ProjectBoardModel;
   assistantPanelModel: AssistantPanelModel;
   documentWindowModel: DocumentWindowModel;
@@ -108,11 +108,6 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
     },
   );
 
-  const dockModel: TopDockModel = {
-    ...shell.topDockModel,
-    openCommandPalette: () => setCommandPaletteOpen(true),
-  };
-
   return (
     <AttachmentProvider projectId={shell.selectedProjectID()} scopeKey={shell.attachmentScopeKey()}>
       <main
@@ -150,7 +145,7 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
           onRetrySync={shell.refreshServerState}
         />
 
-        <TopDock model={dockModel} />
+        <TopDock model={shell.topDockModel} />
 
         <DesktopStage
           projectBoardModel={shell.projectBoardModel}

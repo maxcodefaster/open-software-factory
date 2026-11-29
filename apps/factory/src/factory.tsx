@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { type EpicProposal, epicProposalInput } from "#conversation-domain/epic-proposal";
 import {
   type FactoryZeroContext,
@@ -9,6 +9,7 @@ import {
 } from "#zero-schema";
 import { useZero, useZeroQuery, ZeroProvider } from "#zero-solid";
 import type { Session } from "./access/contracts";
+import type { UserProfileSnapshot } from "./access/profile-settings";
 import type { WriterView } from "./agent/contracts";
 import type { Bootstrap } from "./bootstrap/contracts";
 import type { Change, PersonalTicketDraft, TicketDraft } from "./change/contracts";
@@ -30,10 +31,12 @@ import { createDesktopLifecycleGuard } from "./desktop/window-state-machine";
 import type { ActivityNavigationRequest } from "./ide-messages";
 import { repositoryBrowserURL } from "./knowledge/source-link";
 import { useFactoryNavigation } from "./navigation/router";
+import type { PersistedReceipt } from "./preferences/contracts";
 import { createConversationSelection } from "./project-agent/selection";
 import { createProjectPlanning } from "./projects/planning";
 import type { AppPreview, RuntimeAttempt } from "./runtime/contracts";
 import { getModelAvailability } from "./server-functions/bootstrap";
+import { getDesktopState, saveDesktopState } from "./server-functions/desktop";
 import { serverCall } from "./server-functions/result";
 import { createProjectSetupInteraction } from "./setup/panel";
 import { isActiveTurnState } from "./tickets/client";
@@ -79,6 +82,13 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
 
   const [selectedTicketID, setSelectedTicketID] = createSignal<string>();
   const [chatThreadTicketID, setChatThreadTicketID] = createSignal<string>();
+  const [completedReceipts, setCompletedReceipts] = createSignal<PersistedReceipt[]>([]);
+  const [userProfile, setUserProfile] = createSignal<UserProfileSnapshot>({
+    id: initialSession.user.id,
+    name: initialSession.user.name,
+    email: initialSession.user.email,
+    image: initialSession.user.image ?? null,
+  });
   const [epicProposals, setEpicProposals] = createSignal<Record<string, EpicProposal>>({});
   const clarificationOrigins = new Set<string>();
   const assistantTicketID = () => chatThreadTicketID();
@@ -220,7 +230,7 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
     assistantKey: conversationSelection.key,
     detail,
     canDevelopProject,
-    selectedChange: () => presentation.selectedChange(),
+    selectedChange: () => presentation.threadChange() ?? presentation.selectedChange(),
     selectedProject: board.selectedProject,
     ticketList: board.ticketList,
     changes,
@@ -322,6 +332,21 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
 
   const viewModels = createFactoryViewModels({
     bootstrap: props,
+    userProfile,
+    onProfileSaved: (updated) => setUserProfile(updated),
+    completedReceipts,
+    recordCompletedReceipt: (receipt) => {
+      const next: PersistedReceipt = {
+        id: receipt.id,
+        ticketId: receipt.ticketId ?? null,
+        ref: receipt.ref ?? null,
+        label: receipt.label,
+        completedAt: new Date().toISOString(),
+      };
+      setCompletedReceipts((existing) =>
+        [next, ...existing.filter((entry) => entry.id !== next.id)].slice(0, 12),
+      );
+    },
     navigation,
     zero,
     planning,
@@ -369,6 +394,105 @@ function FactoryWorkspace(props: FactoryDesktopProps) {
     setCodingWriter,
     setImplementationPreparation,
   });
+
+  // Persist & hydrate per-project Desktop & Orchestrator state in PostgreSQL.
+  const [hydratedDesktopProjectID, setHydratedDesktopProjectID] = createSignal<string>();
+  let desktopHydrationGeneration = 0;
+  let lastSavedDesktopSignature = "";
+  let desktopSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => {
+    if (desktopSaveTimer) clearTimeout(desktopSaveTimer);
+  });
+
+  createEffect(
+    () => selectedProjectID(),
+    (projectID) => {
+      if (desktopSaveTimer) {
+        clearTimeout(desktopSaveTimer);
+        desktopSaveTimer = undefined;
+      }
+      setHydratedDesktopProjectID(undefined);
+      lastSavedDesktopSignature = "";
+      if (!projectID) {
+        setCompletedReceipts([]);
+        setChatThreadTicketID(undefined);
+        return;
+      }
+      const generation = ++desktopHydrationGeneration;
+      const initialChatOpen = untrack(() => viewModels.projectBoardModel.chatOpen());
+      const initialThread = untrack(() => chatThreadTicketID());
+      void serverCall(getDesktopState({ data: [projectID] }))
+        .then((saved) => {
+          if (
+            lifecycle.disposed ||
+            generation !== desktopHydrationGeneration ||
+            untrack(selectedProjectID) !== projectID
+          )
+            return;
+          setCompletedReceipts(saved.completedReceipts);
+          const userAlreadyInteracted =
+            untrack(() => viewModels.projectBoardModel.chatOpen()) !== initialChatOpen ||
+            untrack(chatThreadTicketID) !== initialThread;
+          if (!userAlreadyInteracted) {
+            const nextThread = saved.activeThreadTicketId ?? undefined;
+            setChatThreadTicketID(nextThread);
+            if (saved.chatOpen && !untrack(windowState.narrowViewport)) {
+              if (untrack(windowState.desktopSpace) === "ticket") {
+                windowState.setTicketChatOpen(true);
+              }
+              windowState.setSecondaryPane("chat");
+              void wiring.reads.refreshConversation(projectID, nextThread).catch(() => undefined);
+            } else if (!saved.chatOpen && untrack(windowState.secondaryPane) === "chat") {
+              windowState.setSecondaryPane(null);
+              windowState.setTicketChatOpen(false);
+            }
+          }
+          lastSavedDesktopSignature = JSON.stringify({
+            projectID,
+            chatOpen: saved.chatOpen,
+            activeThreadTicketId: saved.activeThreadTicketId,
+            completedReceipts: saved.completedReceipts,
+          });
+          setHydratedDesktopProjectID(projectID);
+        })
+        .catch(() => {
+          if (
+            !lifecycle.disposed &&
+            generation === desktopHydrationGeneration &&
+            untrack(selectedProjectID) === projectID
+          ) {
+            setHydratedDesktopProjectID(projectID);
+          }
+        });
+    },
+  );
+
+  createEffect(
+    () => ({
+      projectID: selectedProjectID(),
+      hydrated: hydratedDesktopProjectID(),
+      chatOpen: viewModels.projectBoardModel.chatOpen(),
+      activeThreadTicketId: chatThreadTicketID() ?? null,
+      receipts: completedReceipts(),
+    }),
+    ({ projectID, hydrated, chatOpen, activeThreadTicketId, receipts }) => {
+      if (!projectID || hydrated !== projectID) return;
+      const payload = {
+        chatOpen,
+        activeThreadTicketId,
+        completedReceipts: receipts,
+      };
+      const signature = JSON.stringify({ projectID, ...payload });
+      if (signature === lastSavedDesktopSignature) return;
+      if (desktopSaveTimer) clearTimeout(desktopSaveTimer);
+      desktopSaveTimer = setTimeout(() => {
+        desktopSaveTimer = undefined;
+        if (lifecycle.disposed || untrack(selectedProjectID) !== projectID) return;
+        lastSavedDesktopSignature = signature;
+        void serverCall(saveDesktopState({ data: [projectID, payload] })).catch(() => undefined);
+      }, 220);
+    },
+  );
 
   return (
     <FactoryDesktopShell

@@ -14,6 +14,7 @@ import type { createLearningService } from "../learning/service";
 import type { createMCPService } from "../mcp/service";
 import type { createModelService } from "../models/service";
 import type { createInputService } from "../monitoring/service";
+import type { createDesktopStateController } from "../preferences/desktop-state";
 import type { createConversationService } from "../project-agent/service";
 import type { createProjectService } from "../projects/service";
 import type { createReleaseController } from "../releases/controller";
@@ -36,6 +37,7 @@ export type FactoryServices = {
   environments: ReturnType<typeof createEnvironmentService>;
   access: ReturnType<typeof createAccessService>;
   bootstrap: ReturnType<typeof createBootstrapService>;
+  desktopState: ReturnType<typeof createDesktopStateController>;
   setup: ReturnType<typeof createSetupService>;
   skills: ReturnType<typeof createSkillService>;
   mcp: ReturnType<typeof createMCPService>;

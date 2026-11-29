@@ -16,6 +16,7 @@ import { createModelSettingsController } from "../models/controller";
 import { createOpenBaoModelSecrets } from "../models/secrets";
 import { createModelService } from "../models/service";
 import { createUIPreferenceController } from "../preferences/controller";
+import { createDesktopStateController } from "../preferences/desktop-state";
 import { createSkillController } from "../skills/controller";
 import { createSkillService } from "../skills/service";
 import { createUsageService } from "../usage/service";
@@ -62,6 +63,7 @@ export async function wirePlatform({ config, database, runtimeSecret }: Platform
     : undefined;
 
   const uiPreferenceController = createUIPreferenceController(database);
+  const desktopStateController = createDesktopStateController(database, accessController);
   const modelSettingsController = createModelSettingsController(database);
   const modelConnections = createModelConnections(
     database,
@@ -114,6 +116,7 @@ export async function wirePlatform({ config, database, runtimeSecret }: Platform
     accessController,
     forgeAccess,
     uiPreferenceController,
+    desktopStateController,
     modelSettingsController,
     modelConnections,
     modelService,

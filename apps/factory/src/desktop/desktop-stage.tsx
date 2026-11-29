@@ -411,7 +411,9 @@ export function DesktopStage(props: {
 
         {/* Document / Ticket / Wiki / Settings / Trash Pane */}
         <section
-          ref={doc.workspaceElement}
+          ref={(element) => {
+            doc.workspaceElement = element;
+          }}
           class={`tiled-split-pane workspace-window workspace-window-${doc.workspaceView() ?? "minimized"}`}
           data-slot={slotFor("document")}
           aria-label={`${doc.workspaceView() ?? "workspace"} workspace`}
@@ -479,6 +481,8 @@ export function DesktopStage(props: {
                   <SettingsWorkspace
                     active={isSettingsTabActive(doc, tab().id) && paneVisible("document")}
                     userID={doc.bootstrap.session.user.id}
+                    userProfile={doc.userProfile?.()}
+                    onProfileSaved={doc.onProfileSaved}
                     initialSelection={tab().settingsSelection}
                     project={tab().settingsProject}
                     systemManager={doc.bootstrap.session.systemManager}

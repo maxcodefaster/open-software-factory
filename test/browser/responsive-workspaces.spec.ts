@@ -122,7 +122,11 @@ for (const touch of [false, true]) {
         });
         await openProjectMenu(page);
         await page.getByRole("button").filter({ hasText: slug }).click();
-        await page.getByRole("button", { name: /^Settings/ }).click();
+        await page.locator(".dock-avatar-trigger").click();
+        await page
+          .locator("#profile-popover")
+          .getByRole("button", { name: /Settings/ })
+          .click();
         await chooseSettingsPage(page, "Inputs & delivery");
         const settings = page.getByRole("region", { name: "Settings", exact: true });
         const navigation = settings.getByRole("navigation", { name: "Settings navigation" });
@@ -173,7 +177,7 @@ for (const touch of [false, true]) {
 
         // Open Factory Assistant on 390px via Top Dock
         await page.getByRole("button", { name: /^Factory Assistant/ }).click();
-        await expect(page.getByRole("region", { name: "Project chat" })).toBeVisible();
+        await expect(page.getByRole("region", { name: "Orchestrator chat" })).toBeVisible();
         await withinViewport(page);
         await page.screenshot({ path: `${evidence}/assistant-390-${suffix}.png` });
         expect(execution).toEqual([]);

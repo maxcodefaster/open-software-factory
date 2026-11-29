@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await mkdir(evidence, { recursive: true });
   editorStarts = 0;
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.locator(".dock-avatar-trigger")).toBeVisible();
   const { session } = await browserBootstrap(page);
   database = createDatabase(1);
   projectID = crypto.randomUUID();

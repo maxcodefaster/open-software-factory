@@ -9,9 +9,11 @@ import {
   editorPopoverPosition,
   filterDocumentBlocks,
 } from "../editor/client";
+import { DocumentLinkEditor } from "../editor/document-link-editor";
 import { RichDocumentSurface } from "../editor/rich-document-surface";
 import { retainAttachmentDraft } from "../server-functions/attachments";
 import { serverCall } from "../server-functions/result";
+import { VoiceInputButton } from "../ui/voice-input";
 import { TicketActionBar } from "./ticket-action-bar";
 
 export function TicketDraftWorkspace(props: {
@@ -43,7 +45,14 @@ export function TicketDraftWorkspace(props: {
   let frame: HTMLDivElement | undefined;
   let popover: HTMLDivElement | undefined;
   let formatting: HTMLDivElement | undefined;
-  const choices = () => filterDocumentBlocks(documentBlocks, menu()?.query ?? "");
+  let voiceAnchor: HTMLDivElement | undefined;
+  const [descriptionFocused, setDescriptionFocused] = createSignal(false);
+  const [linkOpen, setLinkOpen] = createSignal(false);
+  const draftBlocks = [
+    ...documentBlocks,
+    { id: "voice" as const, label: "Voice dictation", keywords: ["voice", "dictate", "mic"] },
+  ] as const;
+  const choices = () => filterDocumentBlocks(draftBlocks, menu()?.query ?? "");
   function position(element: HTMLDivElement | undefined, range: Range | undefined, below: boolean) {
     const anchor = range?.getBoundingClientRect();
     const bounds = frame?.getBoundingClientRect();
@@ -79,6 +88,19 @@ export function TicketDraftWorkspace(props: {
   function format(command: DocumentFormat) {
     editor?.format(command, selection()?.range);
     setSelection(undefined);
+    setLinkOpen(false);
+  }
+  function applyLink(href: string) {
+    editor?.link(href, selection()?.range);
+    setSelection(undefined);
+    setLinkOpen(false);
+  }
+  function insertVoice(transcript: string, replaceSelection = false) {
+    const clean = transcript.trim();
+    if (!clean || !editor) return;
+    const range = replaceSelection ? selection()?.range : undefined;
+    editor.insertText(clean, range);
+    if (replaceSelection) setSelection(undefined);
   }
   function retain(update: Partial<PersonalTicketDraft>) {
     const value = {
@@ -126,10 +148,15 @@ export function TicketDraftWorkspace(props: {
     setIndex(0);
     queueMicrotask(() => position(popover, menu()?.range, true));
   }
-  function insert(id: (typeof documentBlocks)[number]["id"]) {
+  function insert(id: (typeof draftBlocks)[number]["id"]) {
     const current = menu();
     if (current) {
       editor?.removeSlash();
+      if (id === "voice") {
+        setMenu(undefined);
+        voiceAnchor?.querySelector<HTMLButtonElement>("button")?.click();
+        return;
+      }
       editor?.format(id);
     }
     setMenu(undefined);
@@ -195,8 +222,8 @@ export function TicketDraftWorkspace(props: {
             field="description"
             editable={!props.pending}
             class="ticket-inline-description ticket-description markdown-body"
-            placeholder="Describe the problem or intended outcome…"
-            onFocus={() => {}}
+            placeholder="Describe the problem or intended outcome… Type / for blocks or /voice to dictate."
+            onFocus={() => setDescriptionFocused(true)}
             onSelection={select}
             onEditor={(_element, handle) => {
               editor = handle;
@@ -231,9 +258,21 @@ export function TicketDraftWorkspace(props: {
             <p role="alert">{error()}</p>
           </Show>
         </div>
+        <Show when={!props.pending}>
+          <div
+            ref={voiceAnchor}
+            class={`ticket-editor-voice-anchor${descriptionFocused() ? " is-active" : ""}`}
+          >
+            <VoiceInputButton
+              compact
+              disabled={props.pending}
+              onTranscript={(transcript) => insertVoice(transcript, false)}
+            />
+          </div>
+        </Show>
         <Show when={selection()}>
           <div
-            class="selection-toolbar"
+            class={`selection-toolbar${linkOpen() ? " is-link-editing" : ""}`}
             role="toolbar"
             aria-label="Text formatting"
             ref={formatting}
@@ -242,29 +281,80 @@ export function TicketDraftWorkspace(props: {
                 event.preventDefault();
                 editor?.element.focus({ preventScroll: true });
                 setSelection(undefined);
+                setLinkOpen(false);
               }
             }}
           >
-            <For
-              each={
-                [
-                  { id: "bold", label: "Bold", text: "B" },
-                  { id: "italic", label: "Italic", text: "I" },
-                  { id: "code", label: "Inline code", text: "<>" },
-                ] as const
+            <Show
+              when={!linkOpen()}
+              fallback={
+                <DocumentLinkEditor
+                  inputLabel="Link URL"
+                  onInsert={applyLink}
+                  onCancel={() => {
+                    setLinkOpen(false);
+                    setSelection(undefined);
+                  }}
+                />
               }
             >
-              {(item) => (
-                <button
-                  type="button"
-                  aria-label={item.label}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => format(item.id)}
-                >
-                  {item.text}
-                </button>
-              )}
-            </For>
+              <For
+                each={
+                  [
+                    { id: "heading", label: "Heading", text: "H" },
+                    { id: "bullet-list", label: "Bullet list", text: "•" },
+                    { id: "checklist", label: "Checklist", text: "☑" },
+                  ] as const
+                }
+              >
+                {(item) => (
+                  <button
+                    type="button"
+                    aria-label={item.label}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => format(item.id)}
+                  >
+                    {item.text}
+                  </button>
+                )}
+              </For>
+              <span class="selection-toolbar-divider" aria-hidden="true" />
+              <For
+                each={
+                  [
+                    { id: "bold", label: "Bold", text: "B" },
+                    { id: "italic", label: "Italic", text: "I" },
+                    { id: "code", label: "Code", text: "<>" },
+                  ] as const
+                }
+              >
+                {(item) => (
+                  <button
+                    type="button"
+                    aria-label={item.label}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => format(item.id)}
+                  >
+                    {item.text}
+                  </button>
+                )}
+              </For>
+              <button
+                type="button"
+                aria-label="Link"
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => setLinkOpen(true)}
+              >
+                Link
+              </button>
+              <span class="selection-toolbar-voice">
+                <VoiceInputButton
+                  compact
+                  disabled={props.pending}
+                  onTranscript={(transcript) => insertVoice(transcript, true)}
+                />
+              </span>
+            </Show>
           </div>
         </Show>
         <Show when={menu()}>
