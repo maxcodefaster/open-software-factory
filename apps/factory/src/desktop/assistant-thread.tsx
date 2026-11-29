@@ -191,7 +191,6 @@ export function AssistantThread(props: {
         props.model.conversationScroll = followConversation(element);
       }}
     >
-      <OrchestratorActionCards model={props.model} />
       <For each={chapteredItems()} keyed={(entry) => entry.item.id}>
         {(entryItem) => {
           const item = () => entryItem().item;
@@ -345,6 +344,7 @@ export function AssistantThread(props: {
           );
         }}
       </For>
+      <OrchestratorActionCards model={props.model} />
       <Show when={props.model.streamedAnswer()}>
         <article
           class="agent-message assistant"

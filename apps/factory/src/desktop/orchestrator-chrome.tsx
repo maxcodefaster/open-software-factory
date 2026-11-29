@@ -530,82 +530,85 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
 
   return (
     <Show when={!props.model.assistantTicketID() && hasAnything()}>
-      <section
-        class="orchestrator-action-stream messenger-threads-strip"
-        aria-label="Active threads"
-      >
-        <div class="messenger-threads-heading">
-          <span>Active threads</span>
-          <Show when={overflowCount() > 0}>
-            <span class="messenger-threads-overflow">+{overflowCount()} more</span>
-          </Show>
-        </div>
-        <div class="messenger-thread-rows">
-          <For each={visibleItems()} keyed={(item) => item.id}>
-            {(item) => {
-              const ticketID = () => item().ticketId ?? undefined;
-              const title = () => item().ticketTitle || item().title;
-              const isReview = () => item().target === "review";
-              const openAction = () => {
-                const id = ticketID();
-                if (id && (item().target === "conversation" || item().target === "coding")) {
-                  props.model.openTicketThread(id);
-                  return;
-                }
-                void props.model.openInboxItem(item(), false);
-              };
-              return (
-                <article class="orchestrator-action-card messenger-thread-row is-attention">
-                  <div class="messenger-thread-row-main">
-                    <span class="messenger-thread-branch" aria-hidden="true">
-                      ↳
-                    </span>
+      <section class="orchestrator-action-stream discord-thread-feed" aria-label="Active threads">
+        <For each={visibleItems()} keyed={(item) => item.id}>
+          {(item) => {
+            const ticketID = () => item().ticketId ?? undefined;
+            const title = () => item().ticketTitle || item().title;
+            const isReview = () => item().target === "review";
+            const openAction = () => {
+              const id = ticketID();
+              if (id && (item().target === "conversation" || item().target === "coding")) {
+                props.model.openTicketThread(id);
+                return;
+              }
+              void props.model.openInboxItem(item(), false);
+            };
+            return (
+              <article class="agent-message assistant orchestrator-action-card discord-thread-message is-attention">
+                <div class="agent-message-author">
+                  <span class="agent-message-avatar" aria-hidden="true">
+                    <Icon name="agent" />
+                  </span>
+                  <span class="agent-message-sender">Orchestrator</span>
+                  <span class="discord-thread-subtitle">{inboxKindTag(item())}</span>
+                </div>
+                <div class="discord-thread-spine">
+                  <div class="discord-thread-card">
                     <span
                       class={`chat-thread-dot ${isReview() ? "is-ready" : "is-amber"}`}
                       aria-hidden="true"
                     />
                     <Show when={ticketID()}>
-                      {(id) => <span class="messenger-thread-ref">{ticketReference(id())}</span>}
+                      {(id) => <span class="discord-thread-ref">{ticketReference(id())}</span>}
                     </Show>
-                    <span class="messenger-thread-title">{title()}</span>
-                    <span class="messenger-thread-status">{inboxKindTag(item())}</span>
-                    <button type="button" class="messenger-thread-cta" onClick={openAction}>
+                    <span class="discord-thread-title">{title()}</span>
+                    <button type="button" class="discord-thread-open" onClick={openAction}>
                       {inboxActionLabel(item())}
                     </button>
                   </div>
-                </article>
-              );
-            }}
-          </For>
+                </div>
+              </article>
+            );
+          }}
+        </For>
 
-          <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
-            {(entry) => {
-              const refCode = () => ticketReference(entry().change.ticketId);
-              return (
-                <article class="orchestrator-action-card messenger-thread-row is-running">
-                  <div class="messenger-thread-row-main">
-                    <span class="messenger-thread-branch" aria-hidden="true">
-                      ↳
-                    </span>
+        <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
+          {(entry) => {
+            const refCode = () => ticketReference(entry().change.ticketId);
+            return (
+              <article class="agent-message assistant orchestrator-action-card discord-thread-message is-running">
+                <div class="agent-message-author">
+                  <span class="agent-message-avatar" aria-hidden="true">
+                    <Icon name="agent" />
+                  </span>
+                  <span class="agent-message-sender">Orchestrator</span>
+                  <span class="discord-thread-subtitle">Working in thread</span>
+                </div>
+                <div class="discord-thread-spine">
+                  <div class="discord-thread-card">
                     <span class="chat-thread-dot is-running" aria-hidden="true" />
-                    <span class="messenger-thread-ref">{refCode()}</span>
-                    <span class="messenger-thread-title">
+                    <span class="discord-thread-ref">{refCode()}</span>
+                    <span class="discord-thread-title">
                       {entry().ticket?.title ?? "Ticket implementation"}
                     </span>
-                    <span class="messenger-thread-status">Working</span>
                     <button
                       type="button"
-                      class="messenger-thread-cta"
+                      class="discord-thread-open"
                       onClick={() => props.model.openTicketThread(entry().change.ticketId)}
                     >
                       Open thread
                     </button>
                   </div>
-                </article>
-              );
-            }}
-          </For>
-        </div>
+                </div>
+              </article>
+            );
+          }}
+        </For>
+
+        <Show when={overflowCount() > 0}>
+          <p class="discord-thread-overflow">+{overflowCount()} more in Threads menu</p>
+        </Show>
 
         <For each={receipts()} keyed={(entry) => entry.id}>
           {(receipt) => (
@@ -621,7 +624,7 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
                     class="orchestrator-receipt-link"
                     onClick={() => props.model.openTicketThread(id())}
                   >
-                    Open thread ›
+                    Open thread
                   </button>
                 )}
               </Show>

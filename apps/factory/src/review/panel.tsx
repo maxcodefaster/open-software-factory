@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import {
   type Accessor,
   createEffect,
@@ -76,8 +75,6 @@ export function ReviewPanel(props: {
   feedbackID?: string | undefined;
   active?: boolean | undefined;
   projectID?: string | undefined;
-  guide?: JSX.Element | undefined;
-  hasGuide?: boolean | undefined;
   onFeedback?(feedback: ReviewFeedback[], readOnly: boolean): void;
   onDraftChange?(dirty: boolean): void;
   onClose?(): void;
@@ -347,8 +344,6 @@ export function ReviewPanel(props: {
         mediaURL={mediaURL}
         surfaceRect={() => surface?.getBoundingClientRect()}
         composer={composerPlacement}
-        guide={props.guide}
-        hasGuide={props.hasGuide}
         onReload={() => void reloadReview()}
         setComposerPhase={setComposerPhase}
         onSelectedScenario={setSelectedScenario}

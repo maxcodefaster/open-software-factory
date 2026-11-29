@@ -27,11 +27,13 @@ function reviewBadgeLabel(delivery: ChangeGuideDelivery): {
   label: string;
   tone: "passed" | "warning" | "running" | "neutral";
 } {
-  if (delivery.reviewState === "passed") return { label: "Intent verified", tone: "passed" };
+  if (delivery.reviewState === "passed") return { label: "Checks & review passed", tone: "passed" };
   if (delivery.reviewState === "changes-requested")
     return { label: "Changes requested", tone: "warning" };
+  if (delivery.reviewState === "incomplete")
+    return { label: "Auto-review incomplete", tone: "warning" };
   if (delivery.reviewState === "running" || delivery.reviewState === "pending")
-    return { label: "Reviewing intent…", tone: "running" };
+    return { label: "Running auto-review…", tone: "running" };
   if (delivery.verificationState === "succeeded") return { label: "Checks passed", tone: "passed" };
   if (delivery.verificationState === "failed") return { label: "Checks failed", tone: "warning" };
   if (delivery.verificationState === "running" || delivery.verificationState === "pending")
@@ -40,18 +42,15 @@ function reviewBadgeLabel(delivery: ChangeGuideDelivery): {
 }
 
 /**
- * Compact, scannable Intent-First Change Guide:
- * Shows a concise 2-line summary and collapsed acceptance criteria / findings toggles
- * so the visual review canvas stays front-and-center without a wall of text.
+ * Linear-style single-line collapsible PR & Checks disclosure:
+ * Rests calmly as one 36px status row above the visual review canvas (no tab switchers,
+ * no text wall). Clicking expands the summary, acceptance criteria matrix, and findings.
  */
 export function ChangeGuide(props: {
   delivery: ChangeGuideDelivery | undefined;
   requirement: RequirementContent | undefined;
 }) {
   const [filter, setFilter] = createSignal<FindingFilter>("all");
-  const [expandedSummary, setExpandedSummary] = createSignal(false);
-  const [expandedCriteria, setExpandedCriteria] = createSignal(false);
-  const [expandedFindings, setExpandedFindings] = createSignal(false);
 
   const hasGuideData = createMemo(() => {
     const d = props.delivery;
@@ -69,7 +68,6 @@ export function ChangeGuide(props: {
   const summaryText = createMemo(
     () => props.delivery?.reviewSummary || props.delivery?.verificationSummary || "",
   );
-  const summaryIsLong = createMemo(() => summaryText().length > 170);
 
   const criteria = createMemo(() =>
     buildCriteriaMatrix(
@@ -90,21 +88,28 @@ export function ChangeGuide(props: {
   return (
     <Show when={hasGuideData() && props.delivery}>
       {(delivery) => (
-        <section class="change-guide" aria-label="Change guide">
-          <header class="change-guide-header">
+        <details class="change-guide" aria-label="Change checks and criteria">
+          <summary class="change-guide-row">
             <div class="change-guide-heading-group">
-              <span class="change-guide-eyebrow">Change guide</span>
               <Show when={badge()}>
                 {(info) => (
-                  <span class={`change-guide-pill is-${info().tone}`}>{info().label}</span>
+                  <span class={`change-guide-pill is-${info().tone}`}>
+                    <span class="change-guide-dot" aria-hidden="true" />
+                    <span>{info().label}</span>
+                  </span>
                 )}
               </Show>
+              <Show when={criteria().length > 0}>
+                <span class="change-guide-inline-stat">
+                  {passedCriteriaCount()}/{criteria().length} criteria verified
+                </span>
+              </Show>
               <Show when={delivery().reviewUi === "checked"}>
-                <span class="change-guide-meta-tag">UI verified</span>
+                <span class="change-guide-inline-stat">UI checked</span>
               </Show>
               <Show when={scope().totalFiles > 0}>
                 <span
-                  class="change-guide-scope"
+                  class="change-guide-inline-stat"
                   data-tip="Core implementation files shown separately from test and generated files"
                   data-tip-speed="quick"
                 >
@@ -116,56 +121,37 @@ export function ChangeGuide(props: {
                 </span>
               </Show>
             </div>
-            <Show when={delivery().pullRequestUrl}>
-              {(url) => (
-                <a
-                  class="change-guide-pr-link"
-                  href={url()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-tip="Inspect full branch diff in Forgejo"
-                  data-tip-speed="quick"
-                >
-                  <span>PR #{delivery().pullRequestNumber ?? ""}</span>
-                  <span aria-hidden="true">↗</span>
-                </a>
-              )}
-            </Show>
-          </header>
-
-          <Show when={summaryText()}>
-            <div class="change-guide-story-wrap">
-              <p
-                class={`change-guide-story${summaryIsLong() && !expandedSummary() ? " is-clamped" : ""}`}
-              >
-                {summaryText()}
-              </p>
-              <Show when={summaryIsLong()}>
-                <button
-                  type="button"
-                  class="change-guide-more-toggle"
-                  onClick={() => setExpandedSummary((open) => !open)}
-                >
-                  {expandedSummary() ? "Show less" : "Read more"}
-                </button>
+            <div class="change-guide-row-end">
+              <Show when={delivery().pullRequestUrl}>
+                {(url) => (
+                  <a
+                    class="change-guide-pr-link"
+                    href={url()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) => event.stopPropagation()}
+                    data-tip="Inspect full diff in Forgejo"
+                    data-tip-speed="quick"
+                  >
+                    <span>PR #{delivery().pullRequestNumber ?? ""}</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                )}
               </Show>
-            </div>
-          </Show>
-
-          <Show when={criteria().length > 0}>
-            <div class="change-guide-section">
-              <button
-                type="button"
-                class="change-guide-section-toggle"
-                aria-expanded={expandedCriteria() ? "true" : "false"}
-                onClick={() => setExpandedCriteria((open) => !open)}
-              >
-                <span class="change-guide-section-title">
-                  Acceptance criteria · {passedCriteriaCount()}/{criteria().length} verified
-                </span>
+              <span class="change-guide-chevron" aria-hidden="true">
                 <Icon name="chevron" />
-              </button>
-              <Show when={expandedCriteria()}>
+              </span>
+            </div>
+          </summary>
+
+          <div class="change-guide-body">
+            <Show when={summaryText()}>
+              <p class="change-guide-story">{summaryText()}</p>
+            </Show>
+
+            <Show when={criteria().length > 0}>
+              <div class="change-guide-section">
+                <span class="change-guide-section-title">Acceptance criteria</span>
                 <ul class="change-guide-criteria">
                   <For each={criteria()} keyed={(item) => item.index}>
                     {(item) => (
@@ -192,26 +178,15 @@ export function ChangeGuide(props: {
                     )}
                   </For>
                 </ul>
-              </Show>
-            </div>
-          </Show>
+              </div>
+            </Show>
 
-          <Show when={(delivery().reviewFindings?.length ?? 0) > 0}>
-            <div class="change-guide-section">
-              <button
-                type="button"
-                class="change-guide-section-toggle"
-                aria-expanded={expandedFindings() ? "true" : "false"}
-                onClick={() => setExpandedFindings((open) => !open)}
-              >
-                <span class="change-guide-section-title">
-                  Review findings · {delivery().reviewFindings?.length ?? 0}
-                  <Show when={scope().blockingCount > 0}> ({scope().blockingCount} blocking)</Show>
-                </span>
-                <Icon name="chevron" />
-              </button>
-              <Show when={expandedFindings()}>
+            <Show when={(delivery().reviewFindings?.length ?? 0) > 0}>
+              <div class="change-guide-section">
                 <div class="change-guide-findings-bar">
+                  <span class="change-guide-section-title">
+                    Findings ({filteredFindings().length})
+                  </span>
                   <fieldset class="change-guide-filters" aria-label="Filter findings">
                     <For
                       each={
@@ -272,10 +247,10 @@ export function ChangeGuide(props: {
                     }}
                   </For>
                 </ul>
-              </Show>
-            </div>
-          </Show>
-        </section>
+              </div>
+            </Show>
+          </div>
+        </details>
       )}
     </Show>
   );

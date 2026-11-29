@@ -79,14 +79,14 @@ export function TicketChecks(props: {
     switch (props.details?.verificationState) {
       case "succeeded":
         return props.details?.reviewState === "passed"
-          ? "Checks and independent review passed"
+          ? "Checks & review passed"
           : props.details?.reviewState === "changes-requested"
             ? "Review found defects"
-            : ["failed", "stopped", "uncertain", "incomplete"].includes(
-                  props.details?.reviewState ?? "",
-                )
-              ? "Independent review needs attention"
-              : "Preparing independent review";
+            : props.details?.reviewState === "incomplete"
+              ? "Auto-review incomplete"
+              : ["failed", "stopped", "uncertain"].includes(props.details?.reviewState ?? "")
+                ? "Auto-review interrupted"
+                : "Running auto-review";
       case "failed":
         return props.details?.verificationFailureKind === "execution-failed"
           ? "Check environment failed"
