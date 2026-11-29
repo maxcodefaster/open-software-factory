@@ -1602,6 +1602,12 @@
     inset-inline-end: var(--space-1-5);
   }
 
+  .conversation-question > .agent-message-actions {
+    inset-block-start: auto;
+    inset-block-end: var(--space-2-5);
+    inset-inline-end: var(--space-3);
+  }
+
   :is(.agent-message, .conversation-question, .conversation-requirement)
     > .agent-message-actions
     .copy-feedback {
