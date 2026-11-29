@@ -73,10 +73,13 @@ export interface DocumentWindowModel {
   narrowSplitPane: SourceAccessor<"primary" | "secondary">;
   setNarrowSplitPane: Setter<"primary" | "secondary">;
   openBoard: () => void;
-  openOrchestrator: (beside?: boolean, options?: { toggle?: boolean; full?: boolean }) => void;
-  openWikiSpace: (beside?: boolean) => void;
-  openIDESpace: (beside?: boolean) => void;
-  openPreviewSpace: (beside?: boolean) => void;
+  openOrchestrator: (
+    beside?: boolean,
+    options?: { toggle?: boolean; full?: boolean },
+  ) => Promise<void> | void;
+  openWikiSpace: (beside?: boolean) => Promise<void>;
+  openIDESpace: (beside?: boolean) => Promise<void>;
+  openPreviewSpace: (beside?: boolean) => Promise<void>;
   openTicketBeside: (ticketID: string) => void;
   closeTicketArtifact: () => void;
   openTicketPreview: (beside?: boolean) => Promise<void>;
@@ -215,7 +218,12 @@ export interface DocumentWindowModel {
   setIDENavigation: Setter<ActivityNavigationRequest | undefined>;
   setError: Setter<string>;
   refreshServerState: () => Promise<void>;
-  openDevelopmentPreview: (attemptID: string, process: string, label: string) => void;
+  openDevelopmentPreview: (
+    attemptID: string,
+    process: string,
+    label: string,
+    options?: { activate?: boolean },
+  ) => string | undefined;
 }
 
 export function isSettingsTabActive(model: DocumentWindowModel, tabID: string): boolean {

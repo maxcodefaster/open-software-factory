@@ -109,8 +109,40 @@ export function createDesktopSpaceActions(dependencies: {
   async function openLiveApp(beside = false) {
     const target = mainPreviewTarget();
     if (!target) return;
-    if (beside && windowState.desktopSpace() !== "live-app") {
-      if (windowState.desktopSpace() === "ticket") {
+    const currentSpace = windowState.desktopSpace();
+    const ideCurrentlyOpen =
+      currentSpace === "my-ide" ||
+      windowState.secondaryPane() === "ide" ||
+      (currentSpace === "ticket" && windowState.ticketArtifactMode() === "ide");
+    // Sidequest UX rule: whenever IDE is open, opening Preview always opens IDE | Preview split-screen.
+    if (ideCurrentlyOpen && !beside) {
+      if (currentSpace === "ticket") {
+        const branchPreview = runtimeNavigation.ticketPreviewTarget(
+          presentation.selectedChange()?.id,
+        );
+        windowState.setSecondaryPane(null);
+        windowState.setPanesSwapped(false);
+        windowState.setTicketChatOpen(false);
+        windowState.setTicketArtifactMode("split-ide-preview");
+        await runtimeNavigation.openPreviewTarget(branchPreview ?? target, { activate: false });
+        return;
+      }
+      if (currentSpace === "my-ide") {
+        windowState.setSecondaryPane(null);
+        windowState.setPanesSwapped(false);
+        windowState.setRuntimeSplit("ide-preview");
+        await runtimeNavigation.openPreviewTarget(target, { activate: false });
+        return;
+      }
+      // IDE was open as secondaryPane beside another space: keep IDE on the left and Preview on the right.
+      windowState.setSecondaryPane(null);
+      windowState.setPanesSwapped(false);
+      windowState.setRuntimeSplit("ide-preview");
+      await runtimeNavigation.openPreviewTarget(target);
+      return;
+    }
+    if (beside && currentSpace !== "live-app") {
+      if (currentSpace === "ticket") {
         const branchPreview = runtimeNavigation.ticketPreviewTarget(
           presentation.selectedChange()?.id,
         );
@@ -119,7 +151,7 @@ export function createDesktopSpaceActions(dependencies: {
         await runtimeNavigation.openPreviewTarget(target, { activate: false });
       }
       if (
-        windowState.desktopSpace() === "ticket" &&
+        currentSpace === "ticket" &&
         (windowState.ticketArtifactMode() === "preview" ||
           windowState.ticketArtifactMode() === "split-ide-preview")
       ) {
@@ -178,6 +210,18 @@ export function createDesktopSpaceActions(dependencies: {
   async function openTicketPreview(beside = false) {
     const target = runtimeNavigation.ticketPreviewTarget(presentation.selectedChange()?.id);
     if (!target) return;
+    const ideCurrentlyOpen =
+      windowState.ticketArtifactMode() === "ide" || windowState.secondaryPane() === "ide";
+    if (ideCurrentlyOpen && !beside) {
+      windowState.setSecondaryPane(null);
+      windowState.setRuntimeSplit("none");
+      windowState.setPanesSwapped(false);
+      windowState.setTicketChatOpen(false);
+      windowState.setTicketArtifactMode("split-ide-preview");
+      if (windowState.narrowViewport()) windowState.setNarrowSplitPane("secondary");
+      await runtimeNavigation.openPreviewTarget(target, { activate: false });
+      return;
+    }
     if (beside && windowState.desktopSpace() === "ticket") {
       if (
         windowState.ticketArtifactMode() === "preview" ||

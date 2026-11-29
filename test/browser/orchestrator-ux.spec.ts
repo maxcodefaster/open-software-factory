@@ -455,11 +455,18 @@ test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimi
   await expect(
     page.locator(".workspace-window-ticket .ticket-eyebrow-left > .ticket-meta-ref"),
   ).toBeHidden();
+  // No duplicate AI chat button inside the Ticket WindowHeader
+  await expect(
+    page
+      .locator(".workspace-window-ticket")
+      .getByRole("button", { name: /Open Ticket chat|Close Ticket chat/ }),
+  ).toHaveCount(0);
 
-  // 7. Round Orchestrator icon even with notification badge, wallpaper cache (zero reload flicker),
-  //    and Drag-to-Split Drop Left / Drop Right
+  // 7. Round Orchestrator icon even with notification badge, no duplicate badge in Home composer,
+  //    wallpaper cache (zero reload flicker), and Drag-to-Split Drop Left / Drop Right (including with Chat open!)
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page.getByRole("region", { name: "Ticket board" })).toBeVisible();
+  await expect(page.locator(".home-dump-attention-pill")).toHaveCount(0);
   const orchBox = await page.locator(".dock-orchestrator-button").boundingBox();
   expect(orchBox).toBeTruthy();
   expect(Math.round(orchBox?.width ?? 0)).toBe(36);
@@ -521,6 +528,39 @@ test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimi
     "data-slot",
     "secondary",
   );
+
+  // Drop Wiki onto the LEFT half while Chat is open -> Wiki lands on LEFT ("primary"), Chat on RIGHT ("secondary")
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(page.locator(".chat-surface")).toBeVisible();
+  await page.evaluate(() => {
+    const stage = document.querySelector<HTMLElement>(".desktop-stage");
+    if (!stage) throw new Error("desktop-stage missing");
+    const rect = stage.getBoundingClientRect();
+    const dt = new DataTransfer();
+    dt.setData("application/x-factory-dock-item", JSON.stringify({ kind: "wiki" }));
+    dt.setData("text/plain", "wiki");
+    stage.dispatchEvent(
+      new DragEvent("dragenter", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+        clientX: rect.left + rect.width * 0.2,
+        clientY: rect.top + rect.height * 0.5,
+      }),
+    );
+    stage.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+        clientX: rect.left + rect.width * 0.2,
+        clientY: rect.top + rect.height * 0.5,
+      }),
+    );
+  });
+  await expect(page.locator(".desktop-stage")).toHaveAttribute("data-split", "true");
+  await expect(page.locator(".workspace-window-knowledge")).toHaveAttribute("data-slot", "primary");
 
   expect(errors).toEqual([]);
 });

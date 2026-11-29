@@ -43,7 +43,7 @@ const (
 
 	// ControlReconnectMin and ControlReconnectMax bound the exponential backoff
 	// between control reconnect attempts. Each delay gets up to 50% jitter.
-	ControlReconnectMin = time.Second
+	ControlReconnectMin = 50 * time.Millisecond
 	ControlReconnectMax = 30 * time.Second
 
 	// ParentOperationQueueLimit caps queued Parent operations so a flood cannot

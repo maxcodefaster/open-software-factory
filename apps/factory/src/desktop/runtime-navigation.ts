@@ -266,7 +266,12 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
       .find((target) => target.attemptId && owned.has(target.attemptId) && target.appChannel);
   }
 
-  function openDevelopmentPreview(attemptID: string, process: string, label: string) {
+  function openDevelopmentPreview(
+    attemptID: string,
+    process: string,
+    label: string,
+    options?: { activate?: boolean },
+  ): string | undefined {
     const attempt = dependencies
       .attempts()
       .find(
@@ -276,14 +281,20 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
           candidate.state === "ready" &&
           candidate.workspaceId !== null,
       );
-    if (!attempt) return;
-    dependencies.openWorkspaceTab({
+    if (!attempt) return undefined;
+    const tab = {
       id: `preview:workspace:${attempt.workspaceId}:${process}`,
-      view: "preview",
+      view: "preview" as const,
       label: `Development · ${label}`,
       attemptID,
       appChannel: process,
-    });
+    };
+    if (options?.activate === false) {
+      dependencies.upsertBackgroundTab(tab);
+    } else {
+      dependencies.openWorkspaceTab(tab);
+    }
+    return tab.id;
   }
 
   return {

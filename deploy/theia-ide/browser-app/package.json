@@ -35,7 +35,7 @@
           "window.menuBarVisibility": "hidden",
           "workbench.statusBar.visible": true,
           "workbench.editor.enablePreview": true,
-          "files.autoSave": "off",
+          "files.autoSave": "afterDelay",
           "search.followSymlinks": false,
           "security.workspace.trust.enabled": false,
           "breadcrumbs.enabled": true,

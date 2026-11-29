@@ -311,3 +311,124 @@ test("Theia application files keep their negotiated compression and revalidate w
     await backend.stop(true);
   }
 });
+
+test("hashed Theia bundle assets receive immutable cache headers while HTML entrypoints stay private, no-cache", async () => {
+  const userID = "abdabd34-6496-40f1-afbf-86187708037c";
+  const backend = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/" || path === "/index.html") {
+        return new Response("<!doctype html><html></html>", {
+          headers: { "content-type": "text/html", etag: '"html-1"' },
+        });
+      }
+      if (path === "/missing.0123abcd.js") {
+        return new Response("not found", { status: 404 });
+      }
+      return new Response("asset-bytes", {
+        headers: { "content-type": "application/octet-stream", etag: '"asset-1"' },
+      });
+    },
+  });
+  const edge = createDeveloperIDEEdge(
+    editorAccessDatabase(),
+    {
+      get: async () => ({ epoch: 1, state: "ready" }),
+      connection: async () => backend.url.origin,
+    } as unknown as Parameters<typeof createDeveloperIDEEdge>[1],
+    {} as Parameters<typeof createDeveloperIDEEdge>[2],
+    "http://127.0.0.1:3000",
+    { revokeEditor() {}, route: async () => undefined } as unknown as Parameters<
+      typeof createDeveloperIDEEdge
+    >[4],
+  );
+  try {
+    const issued = await edge.issue(userID, "fixture-session", false);
+    const redeemed = await edge.route(new Request(issued));
+    const location = redeemed.headers.get("location");
+    const cookie = redeemed.headers.get("set-cookie")?.split(";")[0];
+    if (!location || !cookie) throw new Error("Expected the authenticated editor redirect");
+    const get = (path: string) =>
+      edge.route(new Request(new URL(path, location), { headers: { cookie } }));
+
+    for (const hashed of [
+      "bundle.0123abcd.js",
+      "main.deadbeef1234.css",
+      "codicon.12345678.ttf",
+      "icon.abcdef12.svg",
+      "parser.abcdef12.wasm",
+      "0123456789abcdef1234.woff2",
+    ]) {
+      const res = await get(hashed);
+      expect(res.status, hashed).toBe(200);
+      expect(res.headers.get("cache-control"), hashed).toBe("private, max-age=3600, immutable");
+    }
+
+    for (const html of ["", "index.html"]) {
+      const res = await get(html);
+      expect(res.status, html).toBe(200);
+      expect(res.headers.get("cache-control"), html).toBe("private, no-cache");
+    }
+
+    const missing = await get("missing.0123abcd.js");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("cache-control")).toBe("no-store");
+  } finally {
+    await backend.stop(true);
+  }
+});
+
+test("upstream fetch failure refreshes editor endpoint and retries once cleanly", async () => {
+  const userID = "abdabd34-6496-40f1-afbf-86187708037c";
+  const dead = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      return new Response("stale");
+    },
+  });
+  const staleOrigin = dead.url.origin;
+  await dead.stop(true);
+  const replacement = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      return new Response("recovered-asset", {
+        headers: { "content-type": "text/javascript", etag: '"v2"' },
+      });
+    },
+  });
+  let connections = 0;
+  const edge = createDeveloperIDEEdge(
+    editorAccessDatabase(),
+    {
+      get: async () => ({ epoch: 1, state: "ready" }),
+      async connection() {
+        connections++;
+        return connections === 1 ? staleOrigin : replacement.url.origin;
+      },
+    } as unknown as Parameters<typeof createDeveloperIDEEdge>[1],
+    {} as Parameters<typeof createDeveloperIDEEdge>[2],
+    "http://127.0.0.1:3000",
+    { revokeEditor() {}, route: async () => undefined } as unknown as Parameters<
+      typeof createDeveloperIDEEdge
+    >[4],
+  );
+  try {
+    const issued = await edge.issue(userID, "fixture-session", false);
+    const redeemed = await edge.route(new Request(issued));
+    const location = redeemed.headers.get("location");
+    const cookie = redeemed.headers.get("set-cookie")?.split(";")[0];
+    if (!location || !cookie) throw new Error("Expected the authenticated editor redirect");
+    const response = await edge.route(
+      new Request(new URL("bundle.0123abcd.js", location), { headers: { cookie } }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("recovered-asset");
+    expect(connections).toBe(2);
+  } finally {
+    await replacement.stop(true);
+  }
+});

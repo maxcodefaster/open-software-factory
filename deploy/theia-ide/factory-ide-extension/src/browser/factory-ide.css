@@ -170,45 +170,53 @@
   display: flex;
   justify-content: space-between;
   min-height: 36px;
-  padding: 2px 8px;
-  gap: 4px 8px;
+  padding: 4px 10px;
+  gap: 6px 10px;
   flex-wrap: wrap;
 }
 
 .factory-runtime-toolbar > div {
+  align-items: center;
   display: flex;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
+}
+
+.factory-runtime-toolbar button {
+  align-items: center;
+  background: var(--theia-button-secondaryBackground);
+  border: 1px solid var(--theia-panel-border);
+  border-radius: var(--factory-ide-control-radius);
+  box-sizing: border-box;
+  color: var(--theia-button-secondaryForeground, inherit);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--theia-ui-font-size1);
+  font-weight: 500;
+  justify-content: center;
+  line-height: 1;
+  min-height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.factory-runtime-toolbar button:hover:not(:disabled) {
+  background: var(--theia-list-hoverBackground);
+  border-color: color-mix(in srgb, var(--theia-focusBorder) 45%, var(--theia-panel-border));
 }
 
 .factory-runtime-toolbar .factory-runtime-primary {
   background: var(--theia-button-background);
+  border-color: var(--theia-button-background);
   color: var(--theia-button-foreground);
 }
 
 .factory-runtime-toolbar .factory-runtime-primary:hover:not(:disabled) {
   background: var(--theia-button-hoverBackground);
+  border-color: var(--theia-button-hoverBackground);
 }
 
-.factory-runtime-output-options {
-  padding: 4px 0;
-  text-align: right;
-}
-
-.factory-runtime-output-options summary {
-  cursor: pointer;
-  color: var(--theia-descriptionForeground);
-  font-size: var(--theia-ui-font-size1);
-}
-
-.factory-runtime-output-options > div {
-  display: flex;
-  gap: 2px;
-  padding-top: 4px;
-  flex-wrap: wrap;
-}
-
-.factory-runtime-toolbar button,
 .factory-terminal-toolbar button {
   background: transparent;
   border: 0;
@@ -221,7 +229,7 @@
   cursor: pointer;
 }
 
-.factory-runtime-toolbar :is(button, summary):focus-visible,
+.factory-runtime-toolbar button:focus-visible,
 .factory-terminal-toolbar button:focus-visible,
 .factory-terminal-tabs input:focus-visible,
 .factory-runtime-process:focus-visible,
@@ -230,7 +238,6 @@
   outline-offset: -2px;
 }
 
-.factory-runtime-toolbar button:hover:not(:disabled),
 .factory-terminal-toolbar button:hover:not(:disabled) {
   background: var(--theia-list-hoverBackground);
 }
@@ -581,16 +588,12 @@
   html:root {
     --theia-private-horizontal-tab-height: 44px;
   }
-  .factory-runtime-toolbar :is(button, summary),
+  .factory-runtime-toolbar button,
   .factory-runtime-process,
   .factory-git-widget button,
   .factory-compute-status button,
   .factory-writer-actions .theia-button {
     min-height: 44px;
-  }
-  .factory-runtime-toolbar summary {
-    display: flex;
-    align-items: center;
   }
   .factory-git-commit input {
     min-height: 44px;

@@ -887,6 +887,118 @@
   box-shadow: 0 0 0 3px var(--color-river-soft);
 }
 
+.chat-header-threads-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5) var(--space-2);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--material-chrome);
+  color: var(--color-ink-muted);
+  font: var(--weight-medium) 11px / 1.2 var(--font-interface);
+}
+
+/* Homogeneous Discord-style 1-line inline thread rows inside the Orchestrator stream */
+.messenger-threads-strip {
+  display: grid;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2-5);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.messenger-threads-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-1);
+  color: var(--color-ink-faint);
+  font: var(--weight-semibold) 10.5px / 1.2 var(--font-technical);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.messenger-thread-rows {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.messenger-thread-row {
+  padding: 0;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--material-card) 82%, transparent);
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.messenger-thread-row:hover {
+  border-color: var(--line-default);
+  background: var(--material-window);
+}
+
+.messenger-thread-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.messenger-thread-branch {
+  flex: none;
+  color: var(--color-ink-faint);
+  font-family: var(--font-technical);
+}
+
+.messenger-thread-ref {
+  flex: none;
+  color: var(--color-ink-muted);
+  font: var(--weight-medium) 11px / 1.2 var(--font-technical);
+}
+
+.messenger-thread-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.messenger-thread-status {
+  flex: none;
+  color: var(--color-ink-faint);
+  font-size: 11px;
+}
+
+.messenger-thread-cta {
+  flex: none;
+  padding: var(--space-0-5) var(--space-2);
+  border: 1px solid var(--line-accent);
+  border-radius: var(--radius-xs);
+  background: var(--material-accent);
+  color: var(--color-river-deep);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.messenger-thread-cta:hover {
+  background: var(--color-river-deep);
+  color: var(--color-ink-inverse);
+}
+
 .orchestrator-all-caught-up {
   display: inline-flex;
   align-items: center;

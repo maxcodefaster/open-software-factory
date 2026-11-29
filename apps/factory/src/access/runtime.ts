@@ -14,18 +14,68 @@ type Grant = {
   mode: "embedded" | "top-level";
 };
 
+const DEFAULT_VALIDATION_CACHE_TTL_MS = 10_000;
+const STATIC_ASSET_PATH =
+  /\.(?:m?js|cjs|css|map|wasm|woff2?|ttf|otf|eot|svg|png|jpe?g|gif|ico|webp|avif)$/i;
+
+function isCacheableAssetRequest(request: Request) {
+  if (
+    (request.method !== "GET" && request.method !== "HEAD") ||
+    request.headers.has("upgrade") ||
+    request.headers.get("sec-fetch-mode") === "navigate"
+  )
+    return false;
+  try {
+    const { pathname } = new URL(request.url);
+    if (
+      pathname.includes("/__factory/") ||
+      pathname.startsWith("/api/") ||
+      pathname.startsWith("/_server/")
+    )
+      return false;
+    return STATIC_ASSET_PATH.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
+export interface RuntimeAccessOptions {
+  now?: () => number;
+  validationCacheTTLMS?: number;
+}
+
 export function createRuntimeAccess(
   database: ReturnType<typeof createDatabase>,
   onRevoke: (token: string) => void,
+  options?: RuntimeAccessOptions,
 ) {
+  const now = options?.now ?? Date.now;
+  const validationCacheTTLMS = options?.validationCacheTTLMS ?? DEFAULT_VALIDATION_CACHE_TTL_MS;
   const access = createAccessController(database);
   const grants = new Map<string, Grant>();
+  const validatedUntil = new Map<string, number>();
+  let validationEpoch = 0;
+
+  function markValidated(token: string, grant: Grant) {
+    const currentTime = now();
+    const until = Math.min(currentTime + validationCacheTTLMS, grant.expires);
+    if (validationCacheTTLMS > 0 && until > currentTime) validatedUntil.set(token, until);
+    else validatedUntil.delete(token);
+  }
+  function invalidateUserValidation(userID: string) {
+    validationEpoch++;
+    for (const [token, grant] of grants) {
+      if (grant.userID === userID) validatedUntil.delete(token);
+    }
+  }
   function revoke(token: string) {
+    validationEpoch++;
     grants.delete(token);
+    validatedUntil.delete(token);
     onRevoke(token);
   }
   async function valid(grant: Grant) {
-    if (grant.expires <= Date.now()) return false;
+    if (grant.expires <= now()) return false;
     const sessions = await drizzleTransaction(database.client)
       .select({ id: authSession.id })
       .from(authSession)
@@ -77,10 +127,18 @@ export function createRuntimeAccess(
         (channel === "app" && (grant.appChannel ?? "app") !== appChannel)
       )
         return undefined;
+      if (isCacheableAssetRequest(request)) {
+        const validUntil = validatedUntil.get(token);
+        const currentTime = now();
+        if (validUntil !== undefined && validUntil > currentTime && grant.expires > currentTime)
+          return token;
+      }
+      const epochBefore = validationEpoch;
       if (!(await valid(grant)) || grants.get(token) !== grant) {
         revoke(token);
         return undefined;
       }
+      if (validationEpoch === epochBefore) markValidated(token, grant);
       return token;
     },
     async redeem(
@@ -105,8 +163,10 @@ export function createRuntimeAccess(
         return undefined;
       }
       grants.delete(token);
+      validatedUntil.delete(token);
       const accessToken = crypto.randomUUID();
       grants.set(accessToken, grant);
+      markValidated(accessToken, grant);
       url.searchParams.delete("factory-grant");
       if (channel === "app" && cookiePath === "/") {
         // Transport normalizes isolated-host requests to internal runtime routes.
@@ -150,7 +210,7 @@ export function createRuntimeAccess(
     },
     has(token: string) {
       const grant = grants.get(token);
-      return Boolean(grant && grant.expires > Date.now());
+      return Boolean(grant && grant.expires > now());
     },
     async user(token: string) {
       const grant = grants.get(token);
@@ -165,6 +225,7 @@ export function createRuntimeAccess(
       }
     },
     async revokeMember(projectID: string, userID: string) {
+      invalidateUserValidation(userID);
       const attempts = await drizzleTransaction(database.client)
         .select({ id: runtimeAttempt.id })
         .from(runtimeAttempt)
@@ -175,6 +236,7 @@ export function createRuntimeAccess(
       }
     },
     async revokeWorkspaceMember(workspaceID: string, userID: string) {
+      invalidateUserValidation(userID);
       const attempts = await drizzleTransaction(database.client)
         .select({ id: runtimeAttempt.id })
         .from(runtimeAttempt)
@@ -184,6 +246,8 @@ export function createRuntimeAccess(
         if (grant.userID === userID && ids.has(grant.attemptID)) revoke(token);
     },
     async sweep() {
+      validationEpoch++;
+      validatedUntil.clear();
       for (const [token, grant] of grants) {
         if (!(await valid(grant))) revoke(token);
       }

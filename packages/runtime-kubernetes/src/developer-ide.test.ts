@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { developerIDEIdentity } from "#workspace-domain/developer-ide";
 import { fixtureValue } from "../../../test/fixtures/value";
-import { createDeveloperIDEClient, validateDeveloperIDEObservation } from "./developer-ide";
+import {
+  createDeveloperIDEClient,
+  invalidateDeveloperIDEEndpoint,
+  validateDeveloperIDEObservation,
+} from "./developer-ide";
 import { createDeveloperIDEKubernetesClient } from "./developer-ide-kubernetes";
 import { renderDeveloperIDEResources } from "./developer-ide-manifest";
 
@@ -496,4 +500,181 @@ test("editor recovery validates exact Pod, ownership and immutable outcomes with
   expect(() => validateDeveloperIDEObservation(input, { ...namespace, labels: {} }, pod)).toThrow(
     "ownership",
   );
+});
+
+test("in-cluster editor endpoint caches validated Pod IP with short TTL while observe stays uncached", async () => {
+  const resources = renderDeveloperIDEResources(input);
+  const namespace = fixtureValue(
+    resources.find((item) => item.kind === "Namespace"),
+    "namespace",
+  );
+  const pod = fixtureValue(
+    resources.find((item) => item.kind === "Pod"),
+    "pod",
+  );
+  let nowMS = 1_000;
+  let podIP = "10.244.0.15";
+  let podReads = 0;
+  let namespaceReads = 0;
+  let absent = false;
+  const kubernetes = createDeveloperIDEKubernetesClient(async (args) => {
+    if (args[0] === "get") namespaceReads++;
+    return {
+      stdout: JSON.stringify({
+        ...namespace,
+        metadata: { ...namespace.metadata, uid: input.namespaceUID },
+      }),
+      stderr: "",
+      exitCode: 0,
+    };
+  });
+  const client = createDeveloperIDEClient(
+    kubernetes,
+    async (args) => {
+      if (args[0] === "delete") {
+        absent = true;
+        return "";
+      }
+      podReads++;
+      if (absent) return null;
+      return JSON.stringify({
+        ...pod,
+        metadata: { ...pod.metadata, uid: input.podUID },
+        status: {
+          phase: "Running",
+          podIP,
+          conditions: [{ type: "Ready", status: "True" }],
+        },
+      });
+    },
+    undefined,
+    { inCluster: () => true, now: () => nowMS, endpointCacheTTLMS: 15_000 },
+  );
+  try {
+    // Concurrent cold calls coalesce into a single live observation.
+    expect(await Promise.all([client.endpoint(input), client.endpoint(input)])).toEqual([
+      "http://10.244.0.15:4400",
+      "http://10.244.0.15:4400",
+    ]);
+    expect(podReads).toBe(1);
+    expect(namespaceReads).toBe(1);
+
+    // Subsequent calls within TTL hit the cache without K8s API reads.
+    nowMS += 14_999;
+    expect(await client.endpoint(input)).toBe("http://10.244.0.15:4400");
+    expect(podReads).toBe(1);
+
+    // observe() always reads live state even while endpoint() is cached.
+    expect((await client.observe(input))?.podIP).toBe("10.244.0.15");
+    expect(podReads).toBe(2);
+
+    // Changed intent fields never reuse a cached endpoint.
+    await expect(client.endpoint({ ...input, podUID: "different-pod" })).rejects.toThrow("differs");
+    expect(podReads).toBe(3);
+
+    // Expiring the TTL refreshes from Kubernetes.
+    nowMS += 1;
+    podIP = "10.244.0.22";
+    expect(await client.endpoint(input)).toBe("http://10.244.0.22:4400");
+    expect(podReads).toBe(4);
+
+    // Explicit invalidation (both per-client and global helper) forces immediate refresh.
+    podIP = "10.244.0.33";
+    client.invalidateEndpoint?.(input.identity.userID, input.identity.epoch);
+    expect(await client.endpoint(input)).toBe("http://10.244.0.33:4400");
+    expect(podReads).toBe(5);
+
+    podIP = "10.244.0.44";
+    invalidateDeveloperIDEEndpoint(input.identity.userID, input.identity.epoch);
+    expect(await client.endpoint(input)).toBe("http://10.244.0.44:4400");
+    expect(podReads).toBe(6);
+
+    // prepare() invalidates the cached endpoint.
+    podIP = "10.244.0.55";
+    await client.prepare(input);
+    expect(await client.endpoint(input)).toBe("http://10.244.0.55:4400");
+    expect(podReads).toBe(8);
+
+    // stop() invalidates the cached endpoint immediately.
+    await client.stop(input);
+    await expect(client.endpoint(input)).rejects.toThrow("not ready");
+  } finally {
+    client.close();
+  }
+});
+
+test("in-cluster editor endpoint cache enforces bounded capacity", async () => {
+  let nowMS = 1_000;
+  let reads = 0;
+  const makeInput = (epoch: number) => ({
+    ...input,
+    identity: developerIDEIdentity(input.identity.userID, epoch, input.identity.resourceID),
+    podUID: `pod-${epoch}`,
+  });
+  const first = makeInput(1);
+  const second = makeInput(2);
+  const third = makeInput(3);
+  const inputs = [first, second, third];
+  const namespace = fixtureValue(
+    renderDeveloperIDEResources(input).find((item) => item.kind === "Namespace"),
+    "namespace",
+  );
+  const pods = new Map(
+    inputs.map((req, index) => {
+      const pod = fixtureValue(
+        renderDeveloperIDEResources(req).find((item) => item.kind === "Pod"),
+        "pod",
+      );
+      return [
+        req.identity.podName,
+        JSON.stringify({
+          ...pod,
+          metadata: { ...pod.metadata, uid: req.podUID },
+          status: {
+            phase: "Running",
+            podIP: `10.244.1.${index + 1}`,
+            conditions: [{ type: "Ready", status: "True" }],
+          },
+        }),
+      ];
+    }),
+  );
+  const client = createDeveloperIDEClient(
+    createDeveloperIDEKubernetesClient(async () => ({
+      stdout: JSON.stringify({
+        ...namespace,
+        metadata: { ...namespace.metadata, uid: input.namespaceUID },
+      }),
+      stderr: "",
+      exitCode: 0,
+    })),
+    async (args) => {
+      reads++;
+      return pods.get(args[2] ?? "") ?? null;
+    },
+    undefined,
+    {
+      inCluster: () => true,
+      now: () => nowMS,
+      endpointCacheTTLMS: 15_000,
+      endpointCacheMaxEntries: 2,
+    },
+  );
+  try {
+    expect(await client.endpoint(first)).toBe("http://10.244.1.1:4400");
+    expect(await client.endpoint(second)).toBe("http://10.244.1.2:4400");
+    expect(await client.endpoint(third)).toBe("http://10.244.1.3:4400");
+    expect(reads).toBe(3);
+    // Epochs 2 and 3 remain cached; epoch 1 was evicted by capacity=2.
+    expect(await client.endpoint(second)).toBe("http://10.244.1.2:4400");
+    expect(await client.endpoint(third)).toBe("http://10.244.1.3:4400");
+    expect(reads).toBe(3);
+    expect(await client.endpoint(first)).toBe("http://10.244.1.1:4400");
+    expect(reads).toBe(4);
+    nowMS += 20_000;
+    expect(await client.endpoint(first)).toBe("http://10.244.1.1:4400");
+    expect(reads).toBe(5);
+  } finally {
+    client.close();
+  }
 });

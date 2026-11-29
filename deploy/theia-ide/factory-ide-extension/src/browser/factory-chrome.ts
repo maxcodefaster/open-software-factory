@@ -3,7 +3,6 @@ import { ApplicationShell } from "@theia/core/lib/browser/shell/application-shel
 import { StatusBar, StatusBarAlignment } from "@theia/core/lib/browser/status-bar/status-bar";
 import { ThemeService } from "@theia/core/lib/browser/theming";
 import type { Disposable } from "@theia/core/lib/common/disposable";
-import { PreferenceService } from "@theia/core/lib/common/preferences";
 import { inject, injectable } from "@theia/core/shared/inversify";
 import { EditorManager } from "@theia/editor/lib/browser/editor-manager";
 import { MonacoThemingService } from "@theia/monaco/lib/browser/monaco-theming-service";
@@ -11,7 +10,6 @@ import { installAccessibility } from "./factory-accessibility";
 import { bindFactoryFrameFocus } from "./factory-frame-focus";
 import { factoryDarkTheme, factoryTheme } from "./factory-theme";
 import { FactoryWorkspaceFiles, workspaceScheme } from "./factory-workspace-files";
-import { FactoryWorkspaceLabels } from "./factory-workspace-labels";
 
 @injectable()
 export class FactoryChromeContribution implements FrontendApplicationContribution {
@@ -20,27 +18,24 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
   #themeRegistration: Disposable | undefined;
   #darkThemeRegistration: Disposable | undefined;
   #unbindFrameFocus: (() => void) | undefined;
-  #preferenceSubscription: Disposable | undefined;
   #sourceSubscription: Disposable | undefined;
   #editorSubscription: Disposable | undefined;
-  #labelSubscription: Disposable | undefined;
-  #stopped = false;
   #wideExplorerWidth: number | undefined;
 
   constructor(
     @inject(ApplicationShell) private readonly shell: ApplicationShell,
     @inject(MonacoThemingService) private readonly monacoThemes: MonacoThemingService,
     @inject(ThemeService) private readonly themes: ThemeService,
-    @inject(PreferenceService) private readonly preferences: PreferenceService,
     @inject(StatusBar) private readonly statusBar: StatusBar,
     @inject(FactoryWorkspaceFiles) private readonly files: FactoryWorkspaceFiles,
     @inject(EditorManager) private readonly editors: EditorManager,
-    @inject(FactoryWorkspaceLabels) private readonly labels: FactoryWorkspaceLabels,
   ) {}
 
   onDidInitializeLayout(): void {
-    const updateBufferWorkspace = () => this.#bufferWorkspace();
-    const editorSubscription = this.editors.onCurrentEditorChanged(updateBufferWorkspace);
+    const editorSubscription = this.editors.onCurrentEditorChanged(() => {
+      if (this.editors.currentEditor?.editor.uri.scheme === workspaceScheme)
+        this.#collapseExplorerWhenNarrow();
+    });
     // A phone cannot show the Explorer beside a file. Opening a file gives the editor the width.
     const narrowSubscription = this.editors.onCreated(() => this.#collapseExplorerWhenNarrow());
     this.#editorSubscription = {
@@ -49,8 +44,6 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
         narrowSubscription.dispose();
       },
     };
-    this.#labelSubscription = this.labels.onDidChange(updateBufferWorkspace);
-    this.#bufferWorkspace();
     this.#sourceSubscription = this.files.onWatchConnectionChanged((disconnected) => {
       if (!disconnected.size) {
         this.statusBar.removeElement("factory-source-connection");
@@ -92,20 +85,6 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
       this.shell.update();
     });
     this.#resizeObserver.observe(this.shell.node);
-    void this.preferences.ready.then(() => {
-      if (this.#stopped) return;
-      void this.statusBar.setElement("factory-editor-settings", {
-        text: "Editor settings",
-        tooltip: "Open your editor preferences, including font, layout and save behavior.",
-        alignment: StatusBarAlignment.LEFT,
-        priority: 100,
-        command: "workbench.action.openGlobalSettings",
-      });
-      this.#saveMode();
-      this.#preferenceSubscription = this.preferences.onPreferenceChanged((event) => {
-        if (event.preferenceName === "files.autoSave") this.#saveMode();
-      });
-    });
   }
 
   #collapseExplorerWhenNarrow() {
@@ -114,46 +93,10 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
       void this.shell.collapsePanel("left");
   }
 
-  #saveMode() {
-    const mode = this.preferences.get<string>("files.autoSave", "off");
-    void this.statusBar.setElement("factory-editor-save-mode", {
-      text: mode === "off" ? "Save: manual" : "Save: automatic",
-      tooltip:
-        mode === "off"
-          ? "Auto-save is off. Use Ctrl+S or Command+S. Open editor settings to change save behavior."
-          : `Auto-save: ${mode}. Open editor settings to change save behavior.`,
-      alignment: StatusBarAlignment.LEFT,
-      priority: 99,
-      command: "workbench.action.openGlobalSettings",
-    });
-  }
-
-  #bufferWorkspace() {
-    const resource = this.editors.currentEditor?.editor.uri;
-    if (!resource || resource.scheme !== workspaceScheme) {
-      void this.statusBar.removeElement("factory-buffer-workspace");
-      return;
-    }
-    const label = this.labels.getDetails(resource) ?? `Source · ${resource.authority.slice(0, 8)}`;
-    this.#collapseExplorerWhenNarrow();
-    void this.statusBar.setElement("factory-buffer-workspace", {
-      text: `File · ${label}`,
-      tooltip: `This file belongs to ${label}. Switching the Explorer does not move it to another Workspace.`,
-      alignment: StatusBarAlignment.LEFT,
-      priority: 98,
-    });
-  }
-
   onStop(): void {
-    this.#stopped = true;
-    this.#preferenceSubscription?.dispose();
     this.#sourceSubscription?.dispose();
     this.#editorSubscription?.dispose();
-    this.#labelSubscription?.dispose();
     void this.statusBar.removeElement("factory-source-connection");
-    void this.statusBar.removeElement("factory-editor-settings");
-    void this.statusBar.removeElement("factory-editor-save-mode");
-    void this.statusBar.removeElement("factory-buffer-workspace");
     this.#unbindFrameFocus?.();
     this.#stopAccessibility?.();
     this.#resizeObserver?.disconnect();

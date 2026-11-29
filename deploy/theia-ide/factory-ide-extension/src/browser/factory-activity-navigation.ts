@@ -1,5 +1,6 @@
 import type { FrontendApplicationContribution } from "@theia/core/lib/browser/frontend-application-contribution";
 import { StatusBar, StatusBarAlignment } from "@theia/core/lib/browser/status-bar/status-bar";
+import type { Disposable } from "@theia/core/lib/common/disposable";
 import type { Resource, ResourceResolver } from "@theia/core/lib/common/resource";
 import URI from "@theia/core/lib/common/uri";
 import { inject, injectable } from "@theia/core/shared/inversify";
@@ -15,6 +16,7 @@ import { AgentFollowGate } from "./factory-agent-follow";
 import { authorizedFactoryOrigin } from "./factory-parent-context";
 import { workspaceResource, workspaceScheme } from "./factory-workspace-files";
 import type { FactoryWorkspaceSelection } from "./factory-workspace-selection";
+import { factoryWriteContext } from "./factory-write-context";
 
 @injectable()
 export class FactoryActivityNavigation
@@ -24,6 +26,10 @@ export class FactoryActivityNavigation
   readonly #snapshots = new Map<string, string>();
   readonly #gate = new AgentFollowGate<ActivityNavigationMessage>(() => performance.now(), 4_000);
   #followTimer: ReturnType<typeof setInterval> | undefined;
+  #workspaceSubscription: Disposable | undefined;
+  #writeSubscription: { dispose(): void } | undefined;
+  #followActiveWorkspace: string | undefined;
+  #sawWriterAgentActive = false;
   #highlight:
     | { editor: TextEditor; ids: string[]; timer: ReturnType<typeof setTimeout> }
     | undefined;
@@ -39,9 +45,41 @@ export class FactoryActivityNavigation
     for (const type of ["keydown", "wheel", "pointerdown", "touchmove"])
       document.addEventListener(type, this.#interaction, { capture: true, passive: true });
     this.#followTimer = setInterval(() => void this.#catchUp(), 500);
+    this.#workspaceSubscription = this.workspaces.onWorkspaceChanged(() => {
+      const workspaceID = this.#currentWorkspaceID();
+      if (this.#followActiveWorkspace && this.#followActiveWorkspace !== workspaceID) {
+        this.#followActiveWorkspace = undefined;
+        this.#sawWriterAgentActive = false;
+      }
+      this.#followStatus();
+    });
+    this.#writeSubscription = factoryWriteContext.subscribe(() => {
+      const workspaceID = this.#currentWorkspaceID();
+      if (!workspaceID) {
+        this.#followActiveWorkspace = undefined;
+        this.#sawWriterAgentActive = false;
+      } else if (factoryWriteContext.agentActiveFor(workspaceID)) {
+        this.#sawWriterAgentActive = true;
+      } else if (this.#sawWriterAgentActive || factoryWriteContext.allows(workspaceID)) {
+        this.#sawWriterAgentActive = false;
+        if (this.#followActiveWorkspace === workspaceID) this.#followActiveWorkspace = undefined;
+      }
+      this.#followStatus();
+    });
     this.#followStatus();
   }
   readonly #interaction = () => this.#gate.interact();
+  #currentWorkspaceID(): string | undefined {
+    const resource = this.workspaces.workspace?.resource;
+    return resource?.scheme === workspaceScheme ? resource.authority : undefined;
+  }
+  #hasActiveAgent(): boolean {
+    const workspaceID = this.#currentWorkspaceID();
+    if (!workspaceID) return false;
+    return (
+      factoryWriteContext.agentActiveFor(workspaceID) || this.#followActiveWorkspace === workspaceID
+    );
+  }
   #storedFollowing() {
     try {
       return window.localStorage.getItem("factory.ide.followAgent") !== "off";
@@ -50,6 +88,10 @@ export class FactoryActivityNavigation
     }
   }
   #followStatus() {
+    if (!this.#hasActiveAgent()) {
+      void this.statusBar.removeElement("factory-agent-follow");
+      return;
+    }
     const following = this.#gate.following;
     void this.statusBar.setElement("factory-agent-follow", {
       text: following ? "Following agent" : "Follow paused",
@@ -140,8 +182,11 @@ export class FactoryActivityNavigation
       if (
         this.workspaces.workspace?.resource.toString() ===
         `${workspaceScheme}://${target.workspaceID}/`
-      )
+      ) {
+        this.#followActiveWorkspace = target.workspaceID;
         this.#gate.offer(target);
+        this.#followStatus();
+      }
       // Factory only needs to know the target arrived. It never waits on the editor to follow.
       window.parent.postMessage(
         { type: "factory:activity-opened", id: target.id, workspaceID: target.workspaceID },
@@ -219,6 +264,10 @@ export class FactoryActivityNavigation
     for (const type of ["keydown", "wheel", "pointerdown", "touchmove"])
       document.removeEventListener(type, this.#interaction, { capture: true });
     clearInterval(this.#followTimer);
+    this.#workspaceSubscription?.dispose();
+    this.#writeSubscription?.dispose();
+    this.#followActiveWorkspace = undefined;
+    this.#sawWriterAgentActive = false;
     this.#clearHighlight();
     void this.statusBar.removeElement("factory-agent-follow");
     this.#snapshots.clear();

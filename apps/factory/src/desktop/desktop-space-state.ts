@@ -164,7 +164,7 @@ export function resolveSplitLayout(input: {
   if (input.space === "board") {
     const companion = validSecondaryPane(input.secondaryPane, "board", input.space);
     if (companion === "chat") {
-      return {
+      base = {
         split: true,
         primary: "chat",
         secondary: "board",
@@ -172,8 +172,7 @@ export function resolveSplitLayout(input: {
         secondaryLabel: "Home",
         defaultRatio: 32,
       };
-    }
-    if (companion) {
+    } else if (companion) {
       base = {
         split: true,
         primary: "board",
@@ -223,7 +222,7 @@ export function resolveSplitLayout(input: {
         ? "preview"
         : validSecondaryPane(input.secondaryPane, "ide", input.space);
     if (companion === "chat") {
-      return {
+      base = {
         split: true,
         primary: "chat",
         secondary: "ide",
@@ -231,6 +230,7 @@ export function resolveSplitLayout(input: {
         secondaryLabel: "IDE",
         defaultRatio: 34,
       };
+      return maybeSwap(base, input.panesSwapped);
     }
     base = companion
       ? {
@@ -257,7 +257,7 @@ export function resolveSplitLayout(input: {
         ? "ide"
         : validSecondaryPane(input.secondaryPane, "preview", input.space);
     if (companion === "chat") {
-      return {
+      base = {
         split: true,
         primary: "chat",
         secondary: "preview",
@@ -265,6 +265,7 @@ export function resolveSplitLayout(input: {
         secondaryLabel: "Preview",
         defaultRatio: 34,
       };
+      return maybeSwap(base, input.panesSwapped);
     }
     base =
       input.runtimeSplit === "ide-preview"
@@ -340,7 +341,7 @@ export function resolveSplitLayout(input: {
         ? "chat"
         : validSecondaryPane(input.secondaryPane, primary, input.space);
     if (companion === "chat") {
-      return {
+      base = {
         split: true,
         primary: "chat",
         secondary: primary,
@@ -348,6 +349,7 @@ export function resolveSplitLayout(input: {
         secondaryLabel: primaryLabel,
         defaultRatio: 36,
       };
+      return maybeSwap(base, input.panesSwapped);
     }
     base = companion
       ? {
@@ -370,7 +372,7 @@ export function resolveSplitLayout(input: {
   }
   const companion = validSecondaryPane(input.secondaryPane, "document", input.space);
   if (companion === "chat") {
-    return {
+    base = {
       split: true,
       primary: "chat",
       secondary: "document",
@@ -378,6 +380,7 @@ export function resolveSplitLayout(input: {
       secondaryLabel: paneLabel("document", input.space, input.ticketLabel),
       defaultRatio: 34,
     };
+    return maybeSwap(base, input.panesSwapped);
   }
   base = companion
     ? {

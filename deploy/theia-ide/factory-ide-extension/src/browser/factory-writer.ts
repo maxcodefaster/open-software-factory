@@ -182,7 +182,17 @@ export class FactoryWriterContribution implements FrontendApplicationContributio
           ? value.epoch
           : undefined;
       this.#editing.confirm(workspaceID, editingEpoch);
-      factoryWriteContext.confirm(workspaceID, value.canWrite);
+      const actor =
+        "actor" in value && value.actor && typeof value.actor === "object"
+          ? value.actor
+          : undefined;
+      const workState = actor && "workState" in actor ? actor.workState : undefined;
+      const agentActive =
+        (value.state === "agent" || value.state === "agent-preparing") &&
+        workState !== "completed" &&
+        workState !== "stopped" &&
+        workState !== "failed";
+      factoryWriteContext.confirm(workspaceID, value.canWrite, agentActive);
       factoryRuntimeContext.setWritable(workspaceID, value.canWrite);
       const observed =
         "epoch" in value && typeof value.epoch === "number" ? value.epoch : undefined;

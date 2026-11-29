@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from "bun";
 import type { createDatabase } from "#db/client";
+import { invalidateDeveloperIDEEndpoint } from "#runtime-kubernetes/developer-ide";
 import { CommandError } from "../command-error";
 import { json } from "../http";
 import { factoryRequestURL } from "../request-origin";
@@ -38,7 +39,9 @@ interface Connection {
 const editorRoute =
   /^\/editor\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/([1-9][0-9]*)(\/.*)$/;
 
-const editorApplicationFile = /^\/[\w.-]+\.(?:js|css|wasm|woff2?|ttf)$/;
+const editorApplicationFile = /^\/[\w.-]+\.(?:js|css|wasm|woff2?|ttf|svg)$/;
+const hashedEditorApplicationFile =
+  /^\/(?:[\w.-]+\.[0-9a-f]{8,}|[0-9a-f]{16,})\.(?:js|css|woff2?|ttf|svg|wasm)$/i;
 
 function reconnectingEditorDocument() {
   // Only the initial, unsuccessful document retries its read. A working Theia
@@ -260,36 +263,61 @@ export function createDeveloperIDEEdge(
         else if (suffix.startsWith("/__factory/"))
           response = json({ error: "Editor operation is unavailable" }, 404);
         else {
-          const origin = await editors.connection(userID, epoch);
+          let origin = await editors.connection(userID, epoch);
           const headers = new Headers();
           for (const name of ["accept", "accept-language", "content-type", "if-none-match"]) {
             const value = request.headers.get(name);
             if (value) headers.set(name, value);
           }
           // Theia's own application files are large and identical for every user. They
-          // pass through in the encoding the browser negotiated and revalidate by ETag.
+          // pass through in the encoding the browser negotiated; fingerprinted bundles
+          // are cached immutably while unhashed entry files revalidate by ETag.
           const application = request.method === "GET" && editorApplicationFile.test(suffix);
           const encoding = request.headers.get("accept-encoding");
           if (application && encoding) headers.set("accept-encoding", encoding);
           const token = theiaConnectionToken(request.headers);
           if (token) headers.set("cookie", `theia-connection-token=${token}`);
-          const target = new URL(`${suffix}${url.search}`, origin);
+          let target = new URL(`${suffix}${url.search}`, origin);
           if (target.origin !== origin) {
             finish();
             return json({ error: "Editor path is invalid" }, 400);
           }
-          const upstream = await fetch(target, {
-            method: request.method,
-            headers,
-            ...(request.method !== "GET" && request.method !== "HEAD"
-              ? { body: await boundedSourceBody(request, controller.signal) }
-              : {}),
-            signal: controller.signal,
-            redirect: "manual",
-            ...(application ? { decompress: false } : {}),
-          }).catch(() => {
-            throw new CommandError("unavailable", "Editor connection is temporarily unavailable");
-          });
+          const body =
+            request.method !== "GET" && request.method !== "HEAD"
+              ? await boundedSourceBody(request, controller.signal)
+              : undefined;
+          const fetchUpstream = (upstreamTarget: URL) =>
+            fetch(upstreamTarget, {
+              method: request.method,
+              headers,
+              ...(body !== undefined ? { body } : {}),
+              signal: controller.signal,
+              redirect: "manual",
+              ...(application ? { decompress: false } : {}),
+            });
+          let upstream: Response;
+          try {
+            upstream = await fetchUpstream(target);
+          } catch {
+            if (controller.signal.aborted) {
+              throw new CommandError("unavailable", "Editor connection is temporarily unavailable");
+            }
+            invalidateDeveloperIDEEndpoint(userID, epoch);
+            const refreshedOrigin = await editors.connection(userID, epoch);
+            if (refreshedOrigin === origin) {
+              throw new CommandError("unavailable", "Editor connection is temporarily unavailable");
+            }
+            const refreshedTarget = new URL(`${suffix}${url.search}`, refreshedOrigin);
+            if (refreshedTarget.origin !== refreshedOrigin) {
+              finish();
+              return json({ error: "Editor path is invalid" }, 400);
+            }
+            origin = refreshedOrigin;
+            target = refreshedTarget;
+            upstream = await fetchUpstream(target).catch(() => {
+              throw new CommandError("unavailable", "Editor connection is temporarily unavailable");
+            });
+          }
           if (initialDocument && upstream.status === 503) {
             await upstream.body?.cancel();
             finish();
@@ -301,14 +329,25 @@ export function createDeveloperIDEEdge(
             outgoing.set("vary", "Accept-Encoding");
             outgoing.set(
               "cache-control",
-              [200, 304].includes(upstream.status) && upstream.headers.has("etag")
-                ? "private, no-cache"
+              [200, 304].includes(upstream.status)
+                ? hashedEditorApplicationFile.test(suffix)
+                  ? "private, max-age=3600, immutable"
+                  : upstream.headers.has("etag")
+                    ? "private, no-cache"
+                    : "no-store"
                 : "no-store",
             );
           } else {
             outgoing.delete("content-length");
             outgoing.delete("content-encoding");
-            outgoing.set("cache-control", "no-store");
+            outgoing.set(
+              "cache-control",
+              request.method === "GET" &&
+                (suffix === "/" || suffix === "/index.html") &&
+                [200, 304].includes(upstream.status)
+                ? "private, no-cache"
+                : "no-store",
+            );
           }
           const location = upstream.headers.get("location");
           if (location) {
@@ -384,6 +423,7 @@ export function createDeveloperIDEEdge(
         if (sockets.has(socket)) socket.close(1011, "Editor backend disconnected");
       });
       backend.addEventListener("error", () => {
+        invalidateDeveloperIDEEndpoint(socket.data.userID, socket.data.epoch);
         if (sockets.has(socket)) socket.close(1011, "Editor backend unavailable");
       });
     },

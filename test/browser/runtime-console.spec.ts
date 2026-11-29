@@ -450,38 +450,19 @@ test("controls declared Apps and restores workspace terminal sessions", async ({
   const run = ide.locator(".factory-runtime-widget");
   await expect(run.locator(".factory-runtime-primary")).toHaveText("Stop");
   await expect(run.getByRole("button", { name: "Start", exact: true })).toHaveCount(0);
-  const outputOptions = run.locator(".factory-runtime-output-options");
-  await expect(run.getByRole("button", { name: "Clear", exact: true })).toBeHidden();
-  await outputOptions.locator("summary").click();
-  await expect(outputOptions).toHaveAttribute("open", "");
+  await expect(run.locator(".factory-runtime-output-options")).toHaveCount(0);
+  await expect(run.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
   await run.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(ide.locator(".factory-runtime-output")).not.toContainText(
     "Worker monitor ready on 4310",
   );
-  await run.getByRole("button", { name: "Following", exact: true }).click();
-  await expect(run.getByRole("button", { name: "Follow", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
-  await run.getByRole("button", { name: "Wrap on", exact: true }).click();
-  await expect(run.getByRole("button", { name: "Wrap off", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
-  await run.getByRole("button", { name: "Follow", exact: true }).click();
-  await expect(run.getByRole("button", { name: "Following", exact: true })).toBeFocused();
-  await run.getByRole("button", { name: "Wrap off", exact: true }).click();
-  // The one-second refresh must preserve open options and keyboard focus.
+  // The one-second refresh must preserve keyboard focus on the Clear button.
   const optionsRefresh = page.waitForResponse((response) =>
     response.url().endsWith("/__factory/processes"),
   );
-  await run.getByRole("button", { name: "Following", exact: true }).focus();
+  await run.getByRole("button", { name: "Clear", exact: true }).focus();
   await optionsRefresh;
-  await expect(outputOptions).toHaveAttribute("open", "");
-  await expect(run.getByRole("button", { name: "Following", exact: true })).toBeFocused();
-  await run.getByRole("button", { name: "Following", exact: true }).press("Escape");
-  await expect(outputOptions.locator("summary")).toBeFocused();
-  await expect(run.getByRole("button", { name: "Clear", exact: true })).toBeHidden();
+  await expect(run.getByRole("button", { name: "Clear", exact: true })).toBeFocused();
   const stopPattern = "**/__factory/processes/*/stop";
   await page
     .context()

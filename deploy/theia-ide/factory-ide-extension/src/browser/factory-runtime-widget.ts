@@ -79,8 +79,9 @@ export class FactoryRuntimeWidget extends BaseWidget {
     else this.#connect();
   };
   #busyProcess: string | undefined;
-  #follow = true;
-  #wrap = true;
+  readonly #follow = true;
+  readonly #wrap = true;
+  #renderedProcess: string | undefined;
   #actionError: string | undefined;
   #runtime: FactoryRuntimeReference | undefined;
   #contextSubscription: { dispose(): void };
@@ -121,6 +122,7 @@ export class FactoryRuntimeWidget extends BaseWidget {
       this.#disconnect();
       this.#runtime = nextRuntime;
       this.#processes = [];
+      this.#renderedProcess = undefined;
       this.#actionError = undefined;
       this.#processList.replaceChildren();
       this.#main.replaceChildren(this.#output);
@@ -300,16 +302,12 @@ export class FactoryRuntimeWidget extends BaseWidget {
   }
 
   #renderMain() {
-    const optionsOpen =
-      this.#main.querySelector<HTMLDetailsElement>(".factory-runtime-output-options")?.open ??
-      false;
     const selected =
       this.#processes.find((process) => process.name === this.#selectedProcess) ??
       this.#processes[0];
     const header = document.createElement("div");
     header.className = "factory-runtime-toolbar";
     const processControls = document.createElement("div");
-    const outputControls = document.createElement("div");
     if (selected && selected.name !== "setup") {
       const canStart = selected.state === "stopped" || selected.state === "failed";
       const lifecycle = controlButton(
@@ -341,24 +339,7 @@ export class FactoryRuntimeWidget extends BaseWidget {
       preview.disabled = selected.state !== "running";
       processControls.append(lifecycle, restart, preview);
     }
-    const follow = controlButton(
-      this.#follow ? "Following" : "Follow",
-      () => {
-        this.#follow = !this.#follow;
-        this.#render();
-      },
-      "follow",
-    );
-    follow.setAttribute("aria-pressed", String(this.#follow));
-    const wrap = controlButton(
-      this.#wrap ? "Wrap on" : "Wrap off",
-      () => {
-        this.#wrap = !this.#wrap;
-        this.#render();
-      },
-      "wrap",
-    );
-    wrap.setAttribute("aria-pressed", String(this.#wrap));
+    const workspaceControls = document.createElement("div");
     const clear = controlButton(
       "Clear",
       () => {
@@ -367,21 +348,7 @@ export class FactoryRuntimeWidget extends BaseWidget {
       },
       "clear",
     );
-    outputControls.append(follow, wrap, clear);
-    const outputOptions = document.createElement("details");
-    outputOptions.className = "factory-runtime-output-options";
-    outputOptions.open = optionsOpen;
-    const outputSummary = document.createElement("summary");
-    outputSummary.textContent = "Output options";
-    outputSummary.dataset.control = "output-options";
-    outputOptions.append(outputSummary, outputControls);
-    outputOptions.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      outputOptions.open = false;
-      outputSummary.focus();
-      event.stopPropagation();
-    });
-    const workspaceControls = document.createElement("div");
+    clear.title = "Clear output";
     const pause = controlButton(
       "Pause compute",
       () => void factoryRuntimeContext.pause(),
@@ -391,11 +358,14 @@ export class FactoryRuntimeWidget extends BaseWidget {
     pause.title = pause.disabled
       ? "Observation mode. Request editing to pause shared compute."
       : "Pause compute for all participants, retaining the environment and files. This is not Coding Stop.";
-    workspaceControls.append(pause, outputOptions);
+    workspaceControls.append(clear, pause);
     header.append(processControls, workspaceControls);
 
+    const switchedProcess = selected?.name !== this.#renderedProcess;
+    const previousScrollTop = this.#output.scrollTop;
     const wasAtBottom =
       this.#output.scrollHeight - this.#output.scrollTop - this.#output.clientHeight < 8;
+    this.#renderedProcess = selected?.name;
     this.#output.classList.toggle("wrap", this.#wrap);
     const output = selected?.output ?? "";
     const cleared = selected ? this.#clearedOutput.get(selected.name) : undefined;
@@ -408,7 +378,9 @@ export class FactoryRuntimeWidget extends BaseWidget {
     error.className = "factory-runtime-error";
     error.textContent = this.#actionError ?? "";
     this.#main.replaceChildren(header, ...(this.#actionError ? [error] : []), this.#output);
-    if (this.#follow || wasAtBottom) this.#output.scrollTop = this.#output.scrollHeight;
+    if (this.#follow && (switchedProcess || wasAtBottom))
+      this.#output.scrollTop = this.#output.scrollHeight;
+    else this.#output.scrollTop = previousScrollTop;
   }
 
   async #runAction(process: RuntimeProcess, action: "start" | "stop" | "restart") {

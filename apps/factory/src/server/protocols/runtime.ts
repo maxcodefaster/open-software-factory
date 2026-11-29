@@ -61,6 +61,13 @@ export function createRuntimeProtocol(services: RuntimeServices) {
     runtimeReady,
     sameRuntimeOrigin,
   } = services;
+  function hubReadyInMemory(attemptID: string) {
+    return (
+      typeof runtimeHub.ready === "function" &&
+      runtimeHub.ready(attemptID) &&
+      (typeof runtimeHub.use !== "function" || runtimeHub.use(attemptID))
+    );
+  }
   return async (request: Request): Promise<Response> => {
     try {
       const url = factoryRequestURL(request, factoryOrigin);
@@ -87,13 +94,16 @@ export function createRuntimeProtocol(services: RuntimeServices) {
         }
         if (channel === "app" && suffix === "/__factory/activity" && request.method === "POST") {
           if (!sameRuntimeOrigin(request)) return json({ error: "Runtime origin is invalid" }, 403);
+          if (hubReadyInMemory(attemptID)) return new Response(null, { status: 204 });
           return (await demandRuntime(attemptID, await runtimeAccess.user(accessToken)))
             ? new Response(null, { status: 204 })
             : json({ error: "Runtime is not ready" }, 409);
         }
-        if (channel === "app" && runtimeDocumentRequest(request))
-          await demandRuntime(attemptID, await runtimeAccess.user(accessToken));
-        if (!(await runtimeReady(attemptID))) return json({ error: "Runtime is not ready" }, 409);
+        let ready = hubReadyInMemory(attemptID);
+        if (!ready && channel === "app" && runtimeDocumentRequest(request))
+          ready = await demandRuntime(attemptID, await runtimeAccess.user(accessToken));
+        if (!ready && !(await runtimeReady(attemptID)))
+          return json({ error: "Runtime is not ready" }, 409);
         if (channel === "ide" && suffix === "/__factory/processes") {
           return json(await runtimeController.processOutput(attemptID));
         }
@@ -198,13 +208,16 @@ export function createRuntimeProtocol(services: RuntimeServices) {
         }
         if (suffix === "/__factory/activity" && request.method === "POST") {
           if (!sameRuntimeOrigin(request)) return json({ error: "Runtime origin is invalid" }, 403);
+          if (hubReadyInMemory(attemptID)) return new Response(null, { status: 204 });
           return (await demandRuntime(attemptID, await runtimeAccess.user(accessToken)))
             ? new Response(null, { status: 204 })
             : json({ error: "Runtime is not ready" }, 409);
         }
-        if (runtimeDocumentRequest(request))
-          await demandRuntime(attemptID, await runtimeAccess.user(accessToken));
-        if (!(await runtimeReady(attemptID))) return json({ error: "Runtime is not ready" }, 409);
+        let ready = hubReadyInMemory(attemptID);
+        if (!ready && runtimeDocumentRequest(request))
+          ready = await demandRuntime(attemptID, await runtimeAccess.user(accessToken));
+        if (!ready && !(await runtimeReady(attemptID)))
+          return json({ error: "Runtime is not ready" }, 409);
         if (!runtimeHub.hasAppChannel(attemptID, appChannel)) {
           return json({ error: "Declared App is not available" }, 404);
         }

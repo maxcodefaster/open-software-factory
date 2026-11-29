@@ -1,4 +1,4 @@
-import { createEffect, createSignal, untrack } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { plainErrorMessage } from "../command-error";
 import { serverCall } from "../server-functions/result";
 import { getRuntimeAttempts } from "../server-functions/runtime";
@@ -47,6 +47,8 @@ export function WorkspaceSharingBar(props: {
   projectID: string | undefined;
   workspaceID: string | undefined;
   userID: string;
+  compact?: boolean | undefined;
+  onAvailableWorkspaces?: ((workspaces: readonly AvailableWorkspace[]) => void) | undefined;
   onOpen(workspace: AvailableWorkspace): Promise<void>;
 }) {
   const [available, setAvailable] = createSignal<AvailableWorkspace[]>([]);
@@ -99,7 +101,10 @@ export function WorkspaceSharingBar(props: {
         read === accessRead &&
         untrack(() => props.projectID === projectID && props.workspaceID === workspaceID),
       readers,
-      onAvailable: setAvailable,
+      onAvailable: (rows) => {
+        setAvailable(rows);
+        props.onAvailableWorkspaces?.(rows);
+      },
       onListingError: setListingError,
       onAccess: setAccess,
     });
@@ -291,36 +296,91 @@ export function WorkspaceSharingBar(props: {
   }
 
   return (
-    <div class="workspace-sharing-controls">
-      <WorkspaceSharingToolbar
-        workspaceID={props.workspaceID}
-        userID={props.userID}
-        available={available()}
-        collaboration={collaboration()}
-        statusText={statusText()}
-        busy={busy()}
-        actionUnavailable={actionUnavailable()}
-        submissionUnavailable={submissionUnavailable()}
-        accessError={accessError()}
-        alertMessage={alertMessage()}
-        dialogOpen={open()}
-        submitted={dialogState().submitted}
-        openerRef={(element) => {
-          opener = element;
-        }}
-        onSelectWorkspace={(workspaceID) => {
-          const selected = available().find((row) => row.workspaceID === workspaceID);
-          if (selected)
-            void props
-              .onOpen(selected)
-              .catch((cause) =>
-                setDialogState((state) => settleDialogIdle(state, { error: String(cause) })),
-              );
-        }}
-        onManage={() => void manage()}
-        onEnableCollaboration={() => void enableCollaboration()}
-        onSubmitCheckout={() => void submitCheckout()}
-      />
+    <div class={props.compact ? "workspace-sharing-compact" : "workspace-sharing-controls"}>
+      <Show
+        when={props.compact}
+        fallback={
+          <WorkspaceSharingToolbar
+            workspaceID={props.workspaceID}
+            userID={props.userID}
+            available={available()}
+            collaboration={collaboration()}
+            statusText={statusText()}
+            busy={busy()}
+            actionUnavailable={actionUnavailable()}
+            submissionUnavailable={submissionUnavailable()}
+            accessError={accessError()}
+            alertMessage={alertMessage()}
+            dialogOpen={open()}
+            submitted={dialogState().submitted}
+            openerRef={(element) => {
+              opener = element;
+            }}
+            onSelectWorkspace={(workspaceID) => {
+              const selected = available().find((row) => row.workspaceID === workspaceID);
+              if (selected)
+                void props
+                  .onOpen(selected)
+                  .catch((cause) =>
+                    setDialogState((state) => settleDialogIdle(state, { error: String(cause) })),
+                  );
+            }}
+            onManage={() => void manage()}
+            onEnableCollaboration={() => void enableCollaboration()}
+            onSubmitCheckout={() => void submitCheckout()}
+          />
+        }
+      >
+        <Show
+          when={
+            props.workspaceID &&
+            collaboration()?.kind === "personal" &&
+            collaboration()?.ownerID === props.userID
+          }
+        >
+          <button
+            ref={(element) => {
+              opener = element;
+            }}
+            type="button"
+            class="workspace-action"
+            disabled={busy()}
+            data-tip="Share this Workspace"
+            data-tip-speed="quick"
+            onClick={() => void manage()}
+          >
+            Share
+          </button>
+        </Show>
+        <Show
+          when={
+            props.workspaceID &&
+            !collaboration()?.collaborative &&
+            collaboration()?.kind === "ticket"
+          }
+        >
+          <button
+            type="button"
+            class="workspace-action"
+            disabled={busy() || Boolean(actionUnavailable())}
+            title={actionUnavailable() || undefined}
+            onClick={() => void enableCollaboration()}
+          >
+            Share editing
+          </button>
+        </Show>
+        <Show when={props.workspaceID && collaboration()?.kind === "ticket"}>
+          <button
+            type="button"
+            class="workspace-action"
+            disabled={busy() || Boolean(submissionUnavailable())}
+            title={submissionUnavailable() || undefined}
+            onClick={() => void submitCheckout()}
+          >
+            Submit checkout
+          </button>
+        </Show>
+      </Show>
       <WorkspaceSharingDialog
         members={sharingMembers(dialogState())}
         busy={busy()}

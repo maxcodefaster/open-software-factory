@@ -648,8 +648,30 @@ dt {
   }
 }
 
-html[data-background] {
+html[data-background],
+main.loading[data-background] {
   background: var(--desktop-art) var(--desktop-art-position) / cover no-repeat fixed;
+}
+
+main.loading[data-background]::after {
+  position: fixed;
+  inset: 0;
+  content: "";
+  background: var(--desktop-art-scrim);
+  pointer-events: none;
+}
+
+main.loading[data-background] > span {
+  position: relative;
+  z-index: 1;
+  padding: var(--space-1-5) var(--space-3-5);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--glass-strong);
+  backdrop-filter: blur(12px) saturate(1.2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
 }
 
 .factory-desktop::before,

@@ -177,13 +177,9 @@ for (const width of [1440, 900, 390]) {
       await expect(run.getByRole("button", { name: /^(Start|Stop|Restart|Preview)$/ })).toHaveCount(
         0,
       );
-      const options = run.getByText("Output options", { exact: true });
-      await options.focus();
-      await page.keyboard.press("Enter");
-      await run.getByRole("button", { name: "Wrap on" }).click();
-      await expect(run.getByRole("button", { name: "Wrap off" })).toBeFocused();
-      await page.keyboard.press("Escape");
-      await expect(options).toBeFocused();
+      await expect(run.getByText("Output options", { exact: true })).toHaveCount(0);
+      const clearButton = run.getByRole("button", { name: "Clear", exact: true });
+      await expect(clearButton).toBeVisible();
       expect(await run.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       );

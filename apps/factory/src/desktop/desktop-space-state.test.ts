@@ -158,6 +158,18 @@ describe("desktop-space-state", () => {
         ticketChatOpen: false,
       }),
     ).toMatchObject({ split: false, primary: "document", secondary: null });
+
+    // Swapping while Chat is open honors left/right drop placement consistently.
+    expect(
+      resolveSplitLayout({
+        space: "wiki",
+        runtimeSplit: "none",
+        ticketArtifactMode: "document",
+        ticketChatOpen: false,
+        secondaryPane: "chat",
+        panesSwapped: true,
+      }),
+    ).toMatchObject({ split: true, primary: "document", secondary: "chat" });
   });
 
   test("never assigns empty document slots or duplicate panes across any space or swap", () => {
@@ -194,10 +206,10 @@ describe("desktop-space-state", () => {
       }),
     ).toMatchObject({
       split: true,
-      primary: "chat",
-      secondary: "board",
-      primaryLabel: "Assistant",
-      secondaryLabel: "Home",
+      primary: "board",
+      secondary: "chat",
+      primaryLabel: "Home",
+      secondaryLabel: "Assistant",
     });
 
     expect(

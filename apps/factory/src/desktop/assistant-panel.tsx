@@ -83,66 +83,41 @@ export function AssistantPanel(props: {
           <Show
             when={threadTicketID()}
             fallback={
-              <>
-                <button
-                  type="button"
-                  class="chat-header-switcher-trigger"
-                  aria-expanded={switcherOpen() ? "true" : "false"}
-                  aria-haspopup="dialog"
-                  onClick={() => setSwitcherOpen((open) => !open)}
-                >
-                  <span class="chat-header-sparkle" aria-hidden="true">
-                    <Icon name="agent" />
-                  </span>
-                  <span class="chat-header-title">Orchestrator</span>
-                  <span class="chat-header-chevron" aria-hidden="true">
-                    <Icon name="chevron" />
-                  </span>
-                </button>
-                <Show when={model.needsYouItems().some((item) => item.target === "review")}>
-                  <button
-                    type="button"
-                    class="chat-header-status-pill is-ready"
-                    aria-label={`${model.needsYouItems().filter((item) => item.target === "review").length} ready to review`}
-                    data-tip="Ready to review"
-                    data-tip-speed="quick"
-                    onClick={() => setSwitcherOpen((open) => !open)}
-                  >
-                    <span class="chat-thread-dot is-ready" aria-hidden="true" />
+              <button
+                type="button"
+                class="chat-header-switcher-trigger"
+                aria-expanded={switcherOpen() ? "true" : "false"}
+                aria-haspopup="dialog"
+                onClick={() => setSwitcherOpen((open) => !open)}
+              >
+                <span class="chat-header-sparkle" aria-hidden="true">
+                  <Icon name="agent" />
+                </span>
+                <span class="chat-header-title">Orchestrator</span>
+                <Show when={model.needsYouItems().length + model.runningBuildCount() > 0}>
+                  <span class="chat-header-threads-summary">
+                    <span
+                      class={`chat-thread-dot ${
+                        model.needsYouItems().some((item) => item.target !== "review")
+                          ? "is-amber"
+                          : model.needsYouItems().some((item) => item.target === "review")
+                            ? "is-ready"
+                            : "is-running"
+                      }`}
+                      aria-hidden="true"
+                    />
                     <span>
-                      {model.needsYouItems().filter((item) => item.target === "review").length}
+                      {model.needsYouItems().length + model.runningBuildCount()}{" "}
+                      {model.needsYouItems().length + model.runningBuildCount() === 1
+                        ? "thread"
+                        : "threads"}
                     </span>
-                  </button>
+                  </span>
                 </Show>
-                <Show when={model.needsYouItems().some((item) => item.target !== "review")}>
-                  <button
-                    type="button"
-                    class="chat-header-status-pill is-waiting"
-                    aria-label={`${model.needsYouItems().filter((item) => item.target !== "review").length} waiting on you`}
-                    data-tip="Needs your input"
-                    data-tip-speed="quick"
-                    onClick={() => setSwitcherOpen((open) => !open)}
-                  >
-                    <span class="chat-thread-dot is-amber" aria-hidden="true" />
-                    <span>
-                      {model.needsYouItems().filter((item) => item.target !== "review").length}
-                    </span>
-                  </button>
-                </Show>
-                <Show when={model.runningBuildCount() > 0}>
-                  <button
-                    type="button"
-                    class="chat-header-status-pill is-running"
-                    aria-label={`${model.runningBuildCount()} working`}
-                    data-tip="Working"
-                    data-tip-speed="quick"
-                    onClick={() => setSwitcherOpen((open) => !open)}
-                  >
-                    <span class="chat-thread-dot is-running" aria-hidden="true" />
-                    <span>{model.runningBuildCount()}</span>
-                  </button>
-                </Show>
-              </>
+                <span class="chat-header-chevron" aria-hidden="true">
+                  <Icon name="chevron" />
+                </span>
+              </button>
             }
           >
             {(id) => (

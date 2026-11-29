@@ -18,12 +18,34 @@ export interface DeveloperIDEGrant {
 export function developerIDEPath(userID: string, epoch: number) {
   return `/editor/${userID}/${epoch}/`;
 }
+const DEFAULT_VALIDATION_CACHE_TTL_MS = 10_000;
+const STATIC_ASSET_PATH =
+  /\.(?:m?js|cjs|css|map|wasm|woff2?|ttf|otf|eot|svg|png|jpe?g|gif|ico|webp|avif)$/i;
+
+function isCacheableAssetRequest(request: Request, url: URL) {
+  return (
+    (request.method === "GET" || request.method === "HEAD") &&
+    !request.headers.has("upgrade") &&
+    request.headers.get("sec-fetch-mode") !== "navigate" &&
+    !url.pathname.includes("/__factory/") &&
+    STATIC_ASSET_PATH.test(url.pathname)
+  );
+}
+
+export interface DeveloperIDEAccessOptions {
+  now?: () => number;
+  validationCacheTTLMS?: number;
+}
+
 export function createDeveloperIDEAccess(
   database: ReturnType<typeof createDatabase>,
   editors: ReturnType<typeof createDeveloperIDEController>,
   factoryOrigin: string,
   onRevoke: (token: string) => void,
+  options?: DeveloperIDEAccessOptions,
 ) {
+  const now = options?.now ?? Date.now;
+  const validationCacheTTLMS = options?.validationCacheTTLMS ?? DEFAULT_VALIDATION_CACHE_TTL_MS;
   type StoredGrant = DeveloperIDEGrant & { kind: "exchange" | "access" };
   // These are temporary authentication nonces, not product/runtime identities.
   // Store only their hashes in auth's TTL store. A Factory replacement must
@@ -32,8 +54,19 @@ export function createDeveloperIDEAccess(
   const identifier = (token: string, userID: string) =>
     prefix(userID) + createHash("sha256").update(token).digest("hex");
   const grants = new Map<string, DeveloperIDEGrant>();
+  const validatedUntil = new Map<string, number>();
+  let validationEpoch = 0;
+
+  function markValidated(token: string, grant: DeveloperIDEGrant) {
+    const currentTime = now();
+    const until = Math.min(currentTime + validationCacheTTLMS, grant.expires);
+    if (validationCacheTTLMS > 0 && until > currentTime) validatedUntil.set(token, until);
+    else validatedUntil.delete(token);
+  }
   function forget(token: string) {
+    validationEpoch++;
     grants.delete(token);
+    validatedUntil.delete(token);
     onRevoke(token);
   }
   function decode(value: string): StoredGrant | undefined {
@@ -126,7 +159,7 @@ export function createDeveloperIDEAccess(
         forget(current);
   }
   async function valid(grant: DeveloperIDEGrant) {
-    if (grant.expires <= Date.now()) return false;
+    if (grant.expires <= now()) return false;
     const sessions = await database.db
       .select({ id: authSession.id })
       .from(authSession)
@@ -194,6 +227,7 @@ export function createDeveloperIDEAccess(
       const accessToken = crypto.randomUUID();
       await save(accessToken, { ...grant, kind: "access" });
       grants.set(accessToken, grant);
+      markValidated(accessToken, grant);
       url.searchParams.delete("factory-grant");
       return new Response(null, {
         status: 302,
@@ -211,13 +245,32 @@ export function createDeveloperIDEAccess(
         ?.split(";")
         .map((value) => value.trim().split("="))
         .find(([name]) => name === "factory_editor_access")?.[1];
+      const url = factoryRequestURL(request, factoryOrigin);
+      if (token && isCacheableAssetRequest(request, url)) {
+        const cached = grants.get(token);
+        const validUntil = validatedUntil.get(token);
+        const currentTime = now();
+        if (
+          cached &&
+          validUntil !== undefined &&
+          validUntil > currentTime &&
+          cached.expires > currentTime
+        ) {
+          if (cached.userID !== userID || cached.epoch !== epoch || !originMatches(url, cached)) {
+            forget(token);
+            return undefined;
+          }
+          return { token, grant: cached };
+        }
+      }
+      const epochBefore = validationEpoch;
       const grant = token ? await load(token, userID, "access") : undefined;
       if (
         !token ||
         !grant ||
         grant.userID !== userID ||
         grant.epoch !== epoch ||
-        !originMatches(factoryRequestURL(request, factoryOrigin), grant)
+        !originMatches(url, grant)
       ) {
         if (token) forget(token);
         return undefined;
@@ -227,19 +280,24 @@ export function createDeveloperIDEAccess(
         return undefined;
       }
       grants.set(token, grant);
+      if (validationEpoch === epochBefore) markValidated(token, grant);
       return { token, grant };
     },
     has(token: string) {
       const grant = grants.get(token);
-      return Boolean(grant && grant.expires > Date.now());
+      return Boolean(grant && grant.expires > now());
     },
     async revokeUser(userID: string) {
+      validationEpoch++;
       for (const [token, grant] of grants) if (grant.userID === userID) forget(token);
       await database.db
         .delete(authVerification)
         .where(like(authVerification.identifier, `${prefix(userID)}%`));
     },
     async sweep(userID?: string) {
+      validationEpoch++;
+      for (const [token, grant] of grants)
+        if (!userID || grant.userID === userID) validatedUntil.delete(token);
       for (const [token, grant] of grants)
         if (
           (!userID || grant.userID === userID) &&

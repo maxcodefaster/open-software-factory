@@ -186,19 +186,6 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
         onSubmit={(event) => void submitToOrchestrator(event)}
       >
         <div class="home-brain-dump-main">
-          <Show when={(props.needsYouCount ?? 0) > 0 && props.onOpenOrchestrator}>
-            <button
-              type="button"
-              class="home-dump-attention-pill"
-              title={`${props.needsYouCount} waiting in Orchestrator`}
-              aria-label={`Open Orchestrator, ${props.needsYouCount} waiting`}
-              onClick={() => props.onOpenOrchestrator?.()}
-            >
-              <span class="home-dump-attention-dot" aria-hidden="true" />
-              <span>{props.needsYouCount}</span>
-            </button>
-          </Show>
-
           <TextareaAttachments
             disabled={isBusy()}
             scopeKey={`home-dump:${props.projectID ?? "none"}`}

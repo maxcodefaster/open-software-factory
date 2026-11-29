@@ -99,6 +99,17 @@ export function TicketReviewSection(props: {
   onThreadCount: (count: number) => void;
   onActions: (read: Accessor<ReviewActions | undefined> | undefined) => void;
 }) {
+  const hasGuide = () => {
+    const d = props.workspace.delivery;
+    if (!d) return false;
+    return Boolean(
+      d.reviewSummary ||
+        d.verificationSummary ||
+        d.reviewState ||
+        (d.reviewFindings?.length ?? 0) > 0 ||
+        (d.reviewCriteria?.length ?? 0) > 0,
+    );
+  };
   return (
     <Show
       when={
@@ -115,10 +126,6 @@ export function TicketReviewSection(props: {
           tabindex="-1"
         >
           <h2 class="sr-only">Implementation review</h2>
-          <ChangeGuide
-            delivery={props.workspace.delivery}
-            requirement={props.workspace.latestRequirement}
-          />
           <ReviewPanel
             projectID={props.workspace.projectID}
             feedbackID={props.workspace.feedbackID}
@@ -127,6 +134,13 @@ export function TicketReviewSection(props: {
             canDevelop={props.workspace.canDevelop}
             readOnly={["delivering", "delivered", "cancelled"].includes(context().change.state)}
             active={props.workspace.active}
+            hasGuide={hasGuide()}
+            guide={
+              <ChangeGuide
+                delivery={props.workspace.delivery}
+                requirement={props.workspace.latestRequirement}
+              />
+            }
             onThreadCount={props.onThreadCount}
             onActions={props.onActions}
             onOpenPreview={props.workspace.onOpenPreview}

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import type { ReviewFeedback, VisualReview } from "#conversation-domain/visual-review";
 import { executeReviewCommand, type PanelCommandContext } from "./panel-commands";
 import * as machine from "./panel-machine";
@@ -31,6 +31,8 @@ export function ReviewPanelBody(props: {
   mediaURL(id: string): string;
   surfaceRect(): DOMRect | undefined;
   composer(): JSX.Element;
+  guide?: JSX.Element | undefined;
+  hasGuide?: boolean | undefined;
   onReload(): void;
   setComposerPhase(updater: (prev: machine.ComposerPhase) => machine.ComposerPhase): void;
   onSelectedScenario(id: string): void;
@@ -43,6 +45,7 @@ export function ReviewPanelBody(props: {
   commandContext: PanelCommandContext;
 }) {
   const view = () => machine.reviewViewOf(props.state.loadState);
+  const [sideTab, setSideTab] = createSignal<"feedback" | "checks">("feedback");
   return (
     <Show
       when={view()}
@@ -70,9 +73,14 @@ export function ReviewPanelBody(props: {
           props.state.composerPhase.capture?.context.source !== "recording";
         const emptyDiscussion = () =>
           !props.compact &&
+          !props.hasGuide &&
           props.state.visibleFeedback.length === 0 &&
           !inlineComposerOpen() &&
           !currentView().feedback.some((item) => item.state === "resolved");
+        const activeSideTab = () =>
+          !props.compact && props.hasGuide && !inlineComposerOpen() ? sideTab() : "feedback";
+        const openCount = () =>
+          currentView().feedback.filter((item) => item.state !== "resolved").length;
         return (
           <div class="review-layout" data-empty-discussion={emptyDiscussion() ? "true" : "false"}>
             <Show when={!props.compact}>
@@ -116,34 +124,71 @@ export function ReviewPanelBody(props: {
               class="review-discussion"
               data-inline-composer={inlineComposerOpen() ? "true" : undefined}
             >
-              <Show when={inlineComposerOpen()}>{props.composer()}</Show>
-              <ReviewFeedbackList
-                view={currentView()}
-                visibleFeedback={props.state.visibleFeedback}
-                compact={props.compact}
-                feedbackID={props.feedbackID}
-                userID={props.userID}
-                canDevelop={props.canDevelop}
-                readOnly={props.readOnly}
-                commandState={props.state.commandState}
-                replies={props.state.draft.replies}
-                resolvedOpen={props.state.resolvedOpen}
-                mediaURL={props.mediaURL}
-                onResolvedOpen={props.onResolvedOpen}
-                onReply={(id, value) =>
-                  props.setDraft((prev) => ({ ...prev, replies: { ...prev.replies, [id]: value } }))
+              <Show when={!props.compact && props.hasGuide}>
+                <div class="review-side-tabs" role="tablist" aria-label="Review details">
+                  <button
+                    type="button"
+                    role="tab"
+                    class="review-side-tab"
+                    aria-selected={activeSideTab() === "feedback" ? "true" : "false"}
+                    onClick={() => setSideTab("feedback")}
+                  >
+                    Feedback
+                    <Show when={openCount() > 0}>
+                      <span class="review-side-tab-count">{openCount()}</span>
+                    </Show>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class="review-side-tab"
+                    aria-selected={activeSideTab() === "checks" ? "true" : "false"}
+                    onClick={() => setSideTab("checks")}
+                  >
+                    Checks &amp; Criteria
+                  </button>
+                </div>
+              </Show>
+              <Show
+                when={activeSideTab() === "checks" && props.guide}
+                fallback={
+                  <>
+                    <Show when={inlineComposerOpen()}>{props.composer()}</Show>
+                    <ReviewFeedbackList
+                      view={currentView()}
+                      visibleFeedback={props.state.visibleFeedback}
+                      compact={props.compact}
+                      feedbackID={props.feedbackID}
+                      userID={props.userID}
+                      canDevelop={props.canDevelop}
+                      readOnly={props.readOnly}
+                      commandState={props.state.commandState}
+                      replies={props.state.draft.replies}
+                      resolvedOpen={props.state.resolvedOpen}
+                      mediaURL={props.mediaURL}
+                      onResolvedOpen={props.onResolvedOpen}
+                      onReply={(id, value) =>
+                        props.setDraft((prev) => ({
+                          ...prev,
+                          replies: { ...prev.replies, [id]: value },
+                        }))
+                      }
+                      onSeek={(item) => props.onSeek(item, currentView())}
+                      onAction={(item, action, reply) =>
+                        executeReviewCommand(props.commandContext, "update", {
+                          commandId: crypto.randomUUID(),
+                          feedbackId: item.id,
+                          expectedVersion: item.version,
+                          action,
+                          ...(reply ? { body: reply } : {}),
+                        })
+                      }
+                    />
+                  </>
                 }
-                onSeek={(item) => props.onSeek(item, currentView())}
-                onAction={(item, action, reply) =>
-                  executeReviewCommand(props.commandContext, "update", {
-                    commandId: crypto.randomUUID(),
-                    feedbackId: item.id,
-                    expectedVersion: item.version,
-                    action,
-                    ...(reply ? { body: reply } : {}),
-                  })
-                }
-              />
+              >
+                {props.guide}
+              </Show>
             </div>
           </div>
         );

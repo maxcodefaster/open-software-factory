@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { DocumentEditor } from "../editor/client";
 import type { ReviewActions } from "../review/panel";
 import { documentChangedSinceImplementation } from "./ticket-document-notice";
@@ -48,8 +48,35 @@ function TicketDocument(props: TicketWorkspaceProps) {
   const [reviewActionSource, setReviewActionSource] =
     createSignal<() => ReviewActions | undefined>();
   const reviewActions = () => reviewActionSource()?.();
-  const reviewScope = createMemo(() => props.change?.id);
-  createEffect(reviewScope, () => setOpenReviewThreads(undefined));
+  const hasReviewView = () => Boolean(props.change && props.userID);
+  const defaultTicketView = () =>
+    hasReviewView() &&
+    (props.feedbackID ||
+      props.delivery?.reviewState ||
+      props.delivery?.verificationState === "succeeded")
+      ? "review"
+      : "overview";
+  const [ticketViewMode, setTicketViewMode] = createSignal<"overview" | "review">(
+    defaultTicketView(),
+  );
+  const [userPickedTicketView, setUserPickedTicketView] = createSignal(false);
+  createEffect(
+    () => [props.current.ticket.id, props.change?.id, props.feedbackID] as const,
+    () => {
+      setOpenReviewThreads(undefined);
+      setUserPickedTicketView(false);
+      setTicketViewMode(defaultTicketView());
+    },
+  );
+  createEffect(
+    () => [defaultTicketView(), userPickedTicketView()] as const,
+    ([preferred, userPicked]) => {
+      if (!userPicked && preferred === "review") {
+        setTicketViewMode("review");
+      }
+    },
+  );
+  const activeTicketView = () => (hasReviewView() ? ticketViewMode() : "overview");
 
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [historyRevisionID, setHistoryRevisionID] = createSignal<string>();
@@ -342,63 +369,101 @@ function TicketDocument(props: TicketWorkspaceProps) {
 
             <TicketSaveErrorBanner draft={draft} />
 
+            <Show when={hasReviewView()}>
+              <div class="ticket-view-tabs" role="tablist" aria-label="Ticket views">
+                <button
+                  type="button"
+                  role="tab"
+                  class="ticket-view-tab"
+                  aria-selected={activeTicketView() === "overview" ? "true" : "false"}
+                  onClick={() => {
+                    setUserPickedTicketView(true);
+                    setTicketViewMode("overview");
+                  }}
+                >
+                  Overview
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="ticket-view-tab"
+                  aria-selected={activeTicketView() === "review" ? "true" : "false"}
+                  onClick={() => {
+                    setUserPickedTicketView(true);
+                    setTicketViewMode("review");
+                  }}
+                >
+                  Review
+                  <Show when={(openReviewThreads() ?? 0) > 0}>
+                    <span class="ticket-view-tab-count">{openReviewThreads()}</span>
+                  </Show>
+                </button>
+              </div>
+            </Show>
+
             <div class="ticket-reading-layout">
-              <TicketChapterNavigation
-                root={chapterRoot()}
-                technical={showTechnical()}
-                validation={Boolean(props.canDevelop && technical())}
-                architecture={Boolean(props.canDevelop && technical()?.content.diagrams.length)}
-                review={Boolean(props.change && props.userID)}
-              />
+              <Show when={activeTicketView() === "overview"}>
+                <TicketChapterNavigation
+                  root={chapterRoot()}
+                  technical={showTechnical()}
+                  validation={Boolean(props.canDevelop && technical())}
+                  architecture={Boolean(props.canDevelop && technical()?.content.diagrams.length)}
+                  review={false}
+                />
+              </Show>
               <div class="ticket-chapter-body">
-                <TicketReviewSection
-                  workspace={props}
-                  onThreadCount={setOpenReviewThreads}
-                  onActions={(read) => setReviewActionSource(() => read)}
-                />
-                <TicketSpecificationSection
-                  workspace={props}
-                  draft={draft}
-                  canEditSpecification={canEditSpecification()}
-                  specificationVisible={specificationVisible()}
-                  showChapterHeading={hasMultipleChapters()}
-                  acceptanceVisible={acceptanceVisible()}
-                  nonGoalsVisible={nonGoalsVisible()}
-                  canClarify={canClarify()}
-                  clarifyDisabled={clarifyDisabled()}
-                  onRevealAcceptance={() => openAcceptanceBlock("reveal")}
-                  onRevealNonGoal={() => openNonGoalBlock("reveal")}
-                  onInteractAcceptance={() => setShowAcceptance(true)}
-                  onInteractNonGoal={() => setShowNonGoals(true)}
-                  onClarify={handleClarify}
-                  richTextHandlers={richTextHandlers}
-                  onRegisterAcceptance={(index) =>
-                    registerBlockElement(
-                      acceptanceElements,
-                      index,
-                      () => pendingAcceptanceFocus,
-                      (value) => {
-                        pendingAcceptanceFocus = value;
-                      },
-                    )
-                  }
-                  onRegisterNonGoal={(index) =>
-                    registerBlockElement(
-                      nonGoalElements,
-                      index,
-                      () => pendingNonGoalFocus,
-                      (value) => {
-                        pendingNonGoalFocus = value;
-                      },
-                    )
-                  }
-                />
-                <TicketTechnicalSection
-                  workspace={props}
-                  show={showTechnical()}
-                  technical={technical()}
-                  onEditing={(read) => setTechnicalEditing(() => read)}
-                />
+                <Show when={activeTicketView() === "review"}>
+                  <TicketReviewSection
+                    workspace={props}
+                    onThreadCount={setOpenReviewThreads}
+                    onActions={(read) => setReviewActionSource(() => read)}
+                  />
+                </Show>
+                <Show when={activeTicketView() === "overview"}>
+                  <TicketSpecificationSection
+                    workspace={props}
+                    draft={draft}
+                    canEditSpecification={canEditSpecification()}
+                    specificationVisible={specificationVisible()}
+                    showChapterHeading={hasMultipleChapters()}
+                    acceptanceVisible={acceptanceVisible()}
+                    nonGoalsVisible={nonGoalsVisible()}
+                    canClarify={canClarify()}
+                    clarifyDisabled={clarifyDisabled()}
+                    onRevealAcceptance={() => openAcceptanceBlock("reveal")}
+                    onRevealNonGoal={() => openNonGoalBlock("reveal")}
+                    onInteractAcceptance={() => setShowAcceptance(true)}
+                    onInteractNonGoal={() => setShowNonGoals(true)}
+                    onClarify={handleClarify}
+                    richTextHandlers={richTextHandlers}
+                    onRegisterAcceptance={(index) =>
+                      registerBlockElement(
+                        acceptanceElements,
+                        index,
+                        () => pendingAcceptanceFocus,
+                        (value) => {
+                          pendingAcceptanceFocus = value;
+                        },
+                      )
+                    }
+                    onRegisterNonGoal={(index) =>
+                      registerBlockElement(
+                        nonGoalElements,
+                        index,
+                        () => pendingNonGoalFocus,
+                        (value) => {
+                          pendingNonGoalFocus = value;
+                        },
+                      )
+                    }
+                  />
+                  <TicketTechnicalSection
+                    workspace={props}
+                    show={showTechnical()}
+                    technical={technical()}
+                    onEditing={(read) => setTechnicalEditing(() => read)}
+                  />
+                </Show>
               </div>
             </div>
           </article>

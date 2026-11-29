@@ -3,6 +3,7 @@ import { plainErrorMessage } from "../command-error";
 import { Icon } from "../icon";
 import { ticketReference } from "../projects/ticket-content";
 import { WorkspaceSharingBar } from "../workspace/workspace-sharing";
+import type { AvailableWorkspace } from "../workspace/workspace-sharing-state";
 import {
   loadDeveloperIDEWorkspace,
   loadRuntimeWorkspace,
@@ -47,6 +48,7 @@ export function DesktopRuntimePanes(props: {
 
   const [pinnedIDETargetID, setPinnedIDETargetID] = createSignal<string | undefined>();
   const [pinnedPreviewTargetID, setPinnedPreviewTargetID] = createSignal<string | undefined>();
+  const [sharedWorkspaces, setSharedWorkspaces] = createSignal<readonly AvailableWorkspace[]>([]);
 
   // Reset per-pane context pins when switching project or active ticket change.
   createEffect(
@@ -139,7 +141,8 @@ export function DesktopRuntimePanes(props: {
       const pinnedTab = tabs.find(
         (tab) =>
           tab.view === "preview" &&
-          (tab.id === `preview:${pinned}` ||
+          (tab.id === pinned ||
+            tab.id === `preview:${pinned}` ||
             Boolean(
               target?.attemptId &&
                 tab.attemptID === target.attemptId &&
@@ -218,7 +221,7 @@ export function DesktopRuntimePanes(props: {
 
   const ideContextOptions = createMemo<RuntimeContextOption[]>(() => {
     const changes = doc.changes();
-    return doc.ideTargets().map((target) => {
+    const baseOptions: RuntimeContextOption[] = doc.ideTargets().map((target) => {
       if (!target.changeId) {
         return {
           id: target.id,
@@ -240,6 +243,24 @@ export function DesktopRuntimePanes(props: {
         group: "ticket",
       };
     });
+    const knownWorkspaceIDs = new Set(
+      doc
+        .ideTargets()
+        .map((target) => target.workspaceId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const userID = doc.bootstrap.session.user.id;
+    const sharedOptions: RuntimeContextOption[] = sharedWorkspaces()
+      .filter((row) => row.ownerID !== userID && !knownWorkspaceIDs.has(row.workspaceID))
+      .map((row) => ({
+        id: `shared:${row.workspaceID}`,
+        label: row.kind === "ticket" ? row.name : `${row.name}'s workspace`,
+        triggerLabel: row.kind === "ticket" ? row.name : `${row.name}'s workspace`,
+        badge: "shared",
+        detail: "Shared source",
+        group: "ticket",
+      }));
+    return [...baseOptions, ...sharedOptions];
   });
 
   const previewContextOptions = createMemo<RuntimeContextOption[]>(() => {
@@ -309,6 +330,22 @@ export function DesktopRuntimePanes(props: {
   };
 
   function selectIDETarget(targetID: string) {
+    if (targetID.startsWith("shared:")) {
+      const workspaceID = targetID.slice("shared:".length);
+      const shared = sharedWorkspaces().find((row) => row.workspaceID === workspaceID);
+      if (!shared) return;
+      setPinnedIDETargetID(targetID);
+      void doc.openIDETarget(
+        {
+          id: targetID,
+          label: shared.kind === "ticket" ? shared.name : `${shared.name}'s workspace`,
+          detail: "Shared source",
+          workspaceId: shared.workspaceID,
+        },
+        { activate: doc.activeWorkspaceTab()?.view === "ide" },
+      );
+      return;
+    }
     const target = doc.ideTargets().find((candidate) => candidate.id === targetID);
     if (!target) return;
     setPinnedIDETargetID(target.id);
@@ -351,21 +388,48 @@ export function DesktopRuntimePanes(props: {
             </Show>
           }
           actions={
-            <Show when={ideExternalURL()}>
-              {(url) => (
-                <a
-                  class="workspace-action"
-                  data-icon-only="true"
-                  aria-label="Open IDE in new tab"
-                  title="Open in new tab"
-                  href={url()}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  <Icon name="external" />
-                </a>
-              )}
-            </Show>
+            <>
+              <Show when={ideMounted() && props.paneVisible("ide") && doc.canDevelopProject()}>
+                <WorkspaceSharingBar
+                  compact
+                  projectID={doc.selectedProjectID()}
+                  workspaceID={resolvedIDETab()?.workspaceID}
+                  userID={doc.bootstrap.session.user.id}
+                  onAvailableWorkspaces={setSharedWorkspaces}
+                  onOpen={(workspace) => {
+                    const sharedID = `shared:${workspace.workspaceID}`;
+                    setPinnedIDETargetID(sharedID);
+                    return doc.openIDETarget(
+                      {
+                        id: sharedID,
+                        label:
+                          workspace.kind === "ticket"
+                            ? workspace.name
+                            : `${workspace.name}'s workspace`,
+                        detail: "Shared source",
+                        workspaceId: workspace.workspaceID,
+                      },
+                      { activate: doc.activeWorkspaceTab()?.view === "ide" },
+                    );
+                  }}
+                />
+              </Show>
+              <Show when={ideExternalURL()}>
+                {(url) => (
+                  <a
+                    class="workspace-action"
+                    data-icon-only="true"
+                    aria-label="Open IDE in new tab"
+                    title="Open in new tab"
+                    href={url()}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <Icon name="external" />
+                  </a>
+                )}
+              </Show>
+            </>
           }
           split={props.isSplit()}
           onSwap={doc.swapPanes}
@@ -375,29 +439,6 @@ export function DesktopRuntimePanes(props: {
         />
         <div class="workspace-view-body runtime-pane-body">
           <Show when={ideMounted()}>
-            <Show when={props.paneVisible("ide") && doc.canDevelopProject()}>
-              <WorkspaceSharingBar
-                projectID={doc.selectedProjectID()}
-                workspaceID={resolvedIDETab()?.workspaceID}
-                userID={doc.bootstrap.session.user.id}
-                onOpen={(workspace) => {
-                  const sharedID = `shared:${workspace.workspaceID}`;
-                  setPinnedIDETargetID(sharedID);
-                  return doc.openIDETarget(
-                    {
-                      id: sharedID,
-                      label:
-                        workspace.kind === "ticket"
-                          ? workspace.name
-                          : `${workspace.name}'s workspace`,
-                      detail: "Shared source",
-                      workspaceId: workspace.workspaceID,
-                    },
-                    { activate: doc.activeWorkspaceTab()?.view === "ide" },
-                  );
-                }}
-              />
-            </Show>
             <DeveloperIDEWorkspace
               userID={doc.bootstrap.session.user.id}
               projectID={doc.selectedProjectID()}
@@ -425,9 +466,24 @@ export function DesktopRuntimePanes(props: {
                 }
               }}
               active={props.paneVisible("ide")}
-              onDevelopmentPreview={(message) =>
-                doc.openDevelopmentPreview(message.attemptID, message.process, message.label)
-              }
+              onDevelopmentPreview={(message) => {
+                const tabID = doc.openDevelopmentPreview(
+                  message.attemptID,
+                  message.process,
+                  message.label,
+                  { activate: false },
+                );
+                if (!tabID) return;
+                setPinnedPreviewTargetID(tabID);
+                doc.setSecondaryPane(null);
+                doc.setPanesSwapped(false);
+                if (space() === "ticket") {
+                  doc.setTicketChatOpen(false);
+                  doc.setTicketArtifactMode("split-ide-preview");
+                } else {
+                  doc.setRuntimeSplit("ide-preview");
+                }
+              }}
               navigation={doc.ideNavigation()}
               onNavigationOutcome={(id, error) => {
                 doc.setIDENavigation((current) => (current?.id === id ? undefined : current));

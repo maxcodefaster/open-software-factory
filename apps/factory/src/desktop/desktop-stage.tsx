@@ -8,7 +8,6 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { Icon } from "../icon";
 import { ticketReference } from "../projects/ticket-content";
 import { type ContextMenuItem, ContextMenuPopover, createContextMenu } from "../ui/context-menu";
 import { CopyButton } from "../ui/feedback";
@@ -265,8 +264,24 @@ export function DesktopStage(props: {
     return true;
   }
 
-  function handleDrop(event: DragEvent) {
-    if (!isDockDrag(event)) {
+  function placeDroppedSlot(slot: SplitPaneSlot, side: "left" | "right") {
+    const apply = () => {
+      const current = layout();
+      if (!current.split) return;
+      const desiredPrimary = side === "left";
+      const isPrimary = current.primary === slot;
+      const isSecondary = current.secondary === slot;
+      if (!isPrimary && !isSecondary) return;
+      if ((desiredPrimary && isSecondary) || (!desiredPrimary && isPrimary)) {
+        doc.swapPanes();
+      }
+    };
+    apply();
+    queueMicrotask(apply);
+  }
+
+  async function handleDrop(event: DragEvent) {
+    if (!isDockDrag(event) && !dockDragActive()) {
       resetDrag();
       return;
     }
@@ -282,20 +297,24 @@ export function DesktopStage(props: {
     }
 
     if (payload.kind === "orchestrator") {
-      doc.openOrchestrator(true);
+      await doc.openOrchestrator(true);
+      placeDroppedSlot("chat", side);
       return;
     } else if (payload.kind === "ide") {
       if (positionExistingPane("ide", side)) return;
-      doc.openIDESpace(true);
-      doc.setPanesSwapped(side === "left");
+      doc.setPanesSwapped(false);
+      await doc.openIDESpace(true);
+      placeDroppedSlot("ide", side);
     } else if (payload.kind === "preview") {
       if (positionExistingPane("preview", side)) return;
-      doc.openPreviewSpace(true);
-      doc.setPanesSwapped(side === "left");
+      doc.setPanesSwapped(false);
+      await doc.openPreviewSpace(true);
+      placeDroppedSlot("preview", side);
     } else if (payload.kind === "wiki") {
       if (space() === "wiki" && positionExistingPane("document", side)) return;
-      doc.openWikiSpace(true);
-      doc.setPanesSwapped(side === "right");
+      doc.setPanesSwapped(false);
+      await doc.openWikiSpace(true);
+      placeDroppedSlot("document", side);
     } else if (payload.kind === "ticket") {
       if (
         space() === "ticket" &&
@@ -304,8 +323,9 @@ export function DesktopStage(props: {
       ) {
         return;
       }
+      doc.setPanesSwapped(false);
       doc.openTicketBeside(payload.ticketID);
-      doc.setPanesSwapped(side === "right");
+      placeDroppedSlot("document", side);
     }
   }
 
@@ -346,8 +366,7 @@ export function DesktopStage(props: {
   const isBoardTransparent = () =>
     (layout().primary === "board" && (!layout().split || layout().secondary === "chat")) ||
     (layout().primary === "chat" && layout().secondary === "board");
-  const canSwapSplit = () =>
-    layout().split && layout().primary !== "chat" && layout().secondary !== "chat";
+  const canSwapSplit = () => layout().split;
 
   return (
     /* biome-ignore lint/a11y/noStaticElementInteractions: Desktop stage acts as a drop target for drag-to-split tiles; keyboard users split via actions and shortcuts. */
@@ -360,7 +379,7 @@ export function DesktopStage(props: {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDragEnd={resetDrag}
-      onDrop={handleDrop}
+      onDrop={(event) => void handleDrop(event)}
     >
       {/* Frosted Drag-to-Split / Drag-to-Swap Drop-Zone Overlay */}
       <Show when={dropSide()}>
@@ -430,41 +449,17 @@ export function DesktopStage(props: {
             title={documentTitle()}
             subtitle={undefined}
             actions={
-              <>
-                <Show when={space() === "ticket"}>
-                  <button
-                    type="button"
-                    class="bare-icon window-utility-button"
-                    data-active={doc.ticketChatOpen() ? "true" : "false"}
-                    aria-label={doc.ticketChatOpen() ? "Close Ticket chat" : "Open Ticket chat"}
-                    aria-pressed={doc.ticketChatOpen() ? "true" : "false"}
-                    title={
-                      doc.ticketChatOpen() ? "Hide Ticket chat" : "Open Ticket chat beside Spec"
-                    }
-                    onClick={() => {
-                      doc.setSecondaryPane(null);
-                      const next = !doc.ticketChatOpen();
-                      doc.setTicketChatOpen(next);
-                      if (doc.narrowViewport()) {
-                        doc.setNarrowSplitPane(next ? "secondary" : "primary");
-                      }
-                    }}
-                  >
-                    <Icon name={doc.ticketChatOpen() ? "agent-panel" : "agent"} />
-                  </button>
-                </Show>
-                <Show when={space() !== "ticket" ? doc.shareableURL() : undefined}>
-                  {(url) => (
-                    <CopyButton
-                      value={url()}
-                      label="Copy link"
-                      class="workspace-action"
-                      iconOnly
-                      errorMessage="Could not copy link. Copy the URL from your browser's address bar."
-                    />
-                  )}
-                </Show>
-              </>
+              <Show when={space() !== "ticket" ? doc.shareableURL() : undefined}>
+                {(url) => (
+                  <CopyButton
+                    value={url()}
+                    label="Copy link"
+                    class="workspace-action"
+                    iconOnly
+                    errorMessage="Could not copy link. Copy the URL from your browser's address bar."
+                  />
+                )}
+              </Show>
             }
             split={layout().split && !doc.narrowViewport()}
             draggable={canSwapSplit()}

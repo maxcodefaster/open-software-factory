@@ -41,7 +41,7 @@ export function PlanningSyncStatus(props: {
       return "Loading shared work…";
     return "";
   };
-  // Routine startup progress appears only when it lasts, so a fast load never shifts the layout.
+  // Routine startup progress appears only when it truly stalls, so normal reloads never flash or shift layout.
   createEffect(
     () => progress() !== "",
     (active) => {
@@ -49,7 +49,7 @@ export function PlanningSyncStatus(props: {
         setWaited(false);
         return;
       }
-      const timer = setTimeout(() => setWaited(true), 1200);
+      const timer = setTimeout(() => setWaited(true), 3200);
       return () => clearTimeout(timer);
     },
   );

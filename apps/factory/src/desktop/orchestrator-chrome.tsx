@@ -530,126 +530,82 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
 
   return (
     <Show when={!props.model.assistantTicketID() && hasAnything()}>
-      <section class="orchestrator-action-stream" aria-label="Active work and decisions">
-        <For each={visibleItems()} keyed={(item) => item.id}>
-          {(item) => {
-            const ticketID = () => item().ticketId ?? undefined;
-            const title = () => item().ticketTitle || item().title;
-            return (
-              <article class="orchestrator-action-card is-attention">
-                <header class="orchestrator-action-card-head">
-                  <span class="orchestrator-action-kind">
-                    <span class="chat-thread-dot is-amber" aria-hidden="true" />
-                    <span>{inboxKindTag(item())}</span>
-                  </span>
-                  <Show when={ticketID()}>
-                    {(id) => (
-                      <button
-                        type="button"
-                        class="orchestrator-action-thread-link"
-                        title={`Open ${ticketReference(id())} thread`}
-                        onClick={() => props.model.openTicketThread(id())}
-                      >
-                        <span>{ticketReference(id())}</span>
-                        <span aria-hidden="true">↗</span>
-                      </button>
-                    )}
-                  </Show>
-                </header>
-                <p class="orchestrator-action-card-title">{title()}</p>
-                <Show when={item().preview && item().preview !== title()}>
-                  <p class="orchestrator-action-card-summary">{item().preview}</p>
-                </Show>
-                <div class="orchestrator-action-card-footer">
-                  <button
-                    type="button"
-                    class="orchestrator-action-primary"
-                    onClick={() => {
-                      const id = ticketID();
-                      if (id && (item().target === "conversation" || item().target === "coding")) {
-                        props.model.openTicketThread(id);
-                        return;
-                      }
-                      void props.model.openInboxItem(item(), false);
-                    }}
-                  >
-                    {inboxActionLabel(item())}
-                  </button>
-                  <Show when={ticketID()}>
-                    {(id) => (
-                      <button
-                        type="button"
-                        class="orchestrator-action-secondary"
-                        onClick={() => props.model.selectTicket(id())}
-                      >
-                        Spec
-                      </button>
-                    )}
-                  </Show>
-                  <Show when={!item().needsAction}>
+      <section
+        class="orchestrator-action-stream messenger-threads-strip"
+        aria-label="Active threads"
+      >
+        <div class="messenger-threads-heading">
+          <span>Active threads</span>
+          <Show when={overflowCount() > 0}>
+            <span class="messenger-threads-overflow">+{overflowCount()} more</span>
+          </Show>
+        </div>
+        <div class="messenger-thread-rows">
+          <For each={visibleItems()} keyed={(item) => item.id}>
+            {(item) => {
+              const ticketID = () => item().ticketId ?? undefined;
+              const title = () => item().ticketTitle || item().title;
+              const isReview = () => item().target === "review";
+              const openAction = () => {
+                const id = ticketID();
+                if (id && (item().target === "conversation" || item().target === "coding")) {
+                  props.model.openTicketThread(id);
+                  return;
+                }
+                void props.model.openInboxItem(item(), false);
+              };
+              return (
+                <article class="orchestrator-action-card messenger-thread-row is-attention">
+                  <div class="messenger-thread-row-main">
+                    <span class="messenger-thread-branch" aria-hidden="true">
+                      ↳
+                    </span>
+                    <span
+                      class={`chat-thread-dot ${isReview() ? "is-ready" : "is-amber"}`}
+                      aria-hidden="true"
+                    />
+                    <Show when={ticketID()}>
+                      {(id) => <span class="messenger-thread-ref">{ticketReference(id())}</span>}
+                    </Show>
+                    <span class="messenger-thread-title">{title()}</span>
+                    <span class="messenger-thread-status">{inboxKindTag(item())}</span>
+                    <button type="button" class="messenger-thread-cta" onClick={openAction}>
+                      {inboxActionLabel(item())}
+                    </button>
+                  </div>
+                </article>
+              );
+            }}
+          </For>
+
+          <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
+            {(entry) => {
+              const refCode = () => ticketReference(entry().change.ticketId);
+              return (
+                <article class="orchestrator-action-card messenger-thread-row is-running">
+                  <div class="messenger-thread-row-main">
+                    <span class="messenger-thread-branch" aria-hidden="true">
+                      ↳
+                    </span>
+                    <span class="chat-thread-dot is-running" aria-hidden="true" />
+                    <span class="messenger-thread-ref">{refCode()}</span>
+                    <span class="messenger-thread-title">
+                      {entry().ticket?.title ?? "Ticket implementation"}
+                    </span>
+                    <span class="messenger-thread-status">Working</span>
                     <button
                       type="button"
-                      class="orchestrator-action-dismiss"
-                      aria-label={`Dismiss ${title()}`}
-                      title="Mark done"
-                      onClick={() => void props.model.archiveInboxItem(item())}
+                      class="messenger-thread-cta"
+                      onClick={() => props.model.openTicketThread(entry().change.ticketId)}
                     >
-                      <Icon name="check" />
+                      Open thread
                     </button>
-                  </Show>
-                </div>
-              </article>
-            );
-          }}
-        </For>
-
-        <Show when={overflowCount() > 0}>
-          <p class="orchestrator-action-overflow">+{overflowCount()} more waiting in thread menu</p>
-        </Show>
-
-        <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
-          {(entry) => {
-            const refCode = () => ticketReference(entry().change.ticketId);
-            return (
-              <article class="orchestrator-action-card is-running">
-                <header class="orchestrator-action-card-head">
-                  <span class="orchestrator-action-kind">
-                    <span class="chat-thread-dot is-running" aria-hidden="true" />
-                    <span>Building</span>
-                  </span>
-                  <button
-                    type="button"
-                    class="orchestrator-action-thread-link"
-                    title={`Inspect ${refCode()} build thread`}
-                    onClick={() => props.model.openTicketThread(entry().change.ticketId)}
-                  >
-                    <span>{refCode()}</span>
-                    <span aria-hidden="true">↗</span>
-                  </button>
-                </header>
-                <p class="orchestrator-action-card-title">
-                  {entry().ticket?.title ?? "Ticket implementation"}
-                </p>
-                <div class="orchestrator-action-card-footer">
-                  <button
-                    type="button"
-                    class="orchestrator-action-secondary"
-                    onClick={() => props.model.openTicketThread(entry().change.ticketId)}
-                  >
-                    Open build thread
-                  </button>
-                  <button
-                    type="button"
-                    class="orchestrator-action-secondary"
-                    onClick={() => props.model.selectTicket(entry().change.ticketId)}
-                  >
-                    Spec
-                  </button>
-                </div>
-              </article>
-            );
-          }}
-        </For>
+                  </div>
+                </article>
+              );
+            }}
+          </For>
+        </div>
 
         <For each={receipts()} keyed={(entry) => entry.id}>
           {(receipt) => (
@@ -665,7 +621,7 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
                     class="orchestrator-receipt-link"
                     onClick={() => props.model.openTicketThread(id())}
                   >
-                    Thread ↗
+                    Open thread ›
                   </button>
                 )}
               </Show>
