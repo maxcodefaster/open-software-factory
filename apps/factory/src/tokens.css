@@ -11,6 +11,7 @@
   --touch-target: 44px;
 
   --color-ink: #1d211d;
+  --color-ink-soft: #2a302a;
   --color-ink-muted: #343c34;
   --color-ink-faint: #656d65;
   --color-ink-inverse: #f8f7f2;
@@ -112,6 +113,7 @@
   --space-2: 8px;
   --space-2-5: 10px;
   --space-3: 12px;
+  --space-3-5: 14px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
@@ -140,6 +142,7 @@
   --leading-body: 1.6;
   --tracking-tight: -0.035em;
   --tracking-label: 0.1em;
+  --tracking-wide: 0.06em;
 
   --duration-reduced: 1ms;
   --duration-fast: 140ms;

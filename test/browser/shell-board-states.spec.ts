@@ -137,7 +137,11 @@ for (const touch of [false, true]) {
       await database.client`INSERT INTO factory.ticket(id,project_id,title,state,created_by,trashed_at,trashed_by)
         VALUES(${crypto.randomUUID()},${id},'Removed shell ticket','ready',${userID},now(),${userID})`;
       await openProjectMenu(page);
-      await page.getByRole("button").filter({ hasText: "Toast project" }).click();
+      await page
+        .locator("#project-popover")
+        .getByRole("button")
+        .filter({ hasText: "Toast project" })
+        .click();
       await expect(
         page.getByRole("button", { name: "Toast project, open project menu" }),
       ).toBeVisible();

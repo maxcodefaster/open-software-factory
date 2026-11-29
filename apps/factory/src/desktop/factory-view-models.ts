@@ -245,8 +245,15 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
 
   async function openWikiSpace(beside = false) {
     if (beside && windowState.desktopSpace() !== "wiki") {
+      const currentSpace = windowState.desktopSpace();
+      const keepChat = currentSpace === "chat" || windowState.secondaryPane() === "chat";
+      const keepIDE = currentSpace === "my-ide" || windowState.secondaryPane() === "ide";
+      const keepPreview = currentSpace === "live-app" || windowState.secondaryPane() === "preview";
       await knowledge.open();
-      windowState.setSecondaryPane("chat");
+      if (keepChat) windowState.setSecondaryPane("chat");
+      else if (keepIDE) windowState.setSecondaryPane("ide");
+      else if (keepPreview) windowState.setSecondaryPane("preview");
+      else windowState.setSecondaryPane("board");
       return;
     }
     windowState.setSecondaryPane(null);

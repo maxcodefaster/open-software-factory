@@ -664,7 +664,7 @@ export function ConversationEntryCard(props: {
       : entry.payload["ticketId"]
         ? "Open Spec"
         : "Review & Create Ticket";
-    const visibleCriteria = preview ? preview.checklistItems.slice(0, 4) : [];
+    const visibleCriteria = preview ? preview.checklistItems.slice(0, 3) : [];
     const remainingCriteria = preview
       ? Math.max(0, preview.checklistItems.length - visibleCriteria.length)
       : 0;
@@ -853,9 +853,21 @@ export function ConversationEntryCard(props: {
       id={`conversation-entry-${entry.id}`}
       tabindex="-1"
     >
-      <small class="sr-only">
-        {entry.kind === "answer" ? "Your answer" : entry.actor === "user" ? "You" : "Assistant"}
-      </small>
+      <Show
+        when={entry.actor !== "user" && entry.actor !== "system"}
+        fallback={
+          <small class="sr-only">
+            {entry.kind === "answer" ? "Your answer" : entry.actor === "user" ? "You" : "Assistant"}
+          </small>
+        }
+      >
+        <div class="agent-message-author">
+          <span class="agent-message-avatar" aria-hidden="true">
+            <Icon name="agent" />
+          </span>
+          <span class="agent-message-sender">Orchestrator</span>
+        </div>
+      </Show>
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: The parsed native citation buttons provide keyboard activation; this container only delegates their click events. */}
       <div
         class="markdown-body"

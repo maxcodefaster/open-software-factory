@@ -38,20 +38,25 @@ export function DesktopStage(props: {
   const headerMenu = createContextMenu();
 
   const [dropSide, setDropSide] = createSignal<"left" | "right" | null>(null);
-  let dragDepth = 0;
+  const [dockDragActive, setDockDragActive] = createSignal(false);
 
   function resetDrag() {
-    dragDepth = 0;
+    setDockDragActive(false);
     setDropSide(null);
   }
 
   onSettled(() => {
-    window.addEventListener("dragend", resetDrag);
-    window.addEventListener("drop", resetDrag);
+    const onDragStart = (event: DragEvent) => {
+      if (isDockDrag(event)) setDockDragActive(true);
+    };
+    window.addEventListener("dragstart", onDragStart, true);
+    window.addEventListener("dragend", resetDrag, true);
+    window.addEventListener("drop", resetDrag, false);
     window.addEventListener("blur", resetDrag);
     return () => {
-      window.removeEventListener("dragend", resetDrag);
-      window.removeEventListener("drop", resetDrag);
+      window.removeEventListener("dragstart", onDragStart, true);
+      window.removeEventListener("dragend", resetDrag, true);
+      window.removeEventListener("drop", resetDrag, false);
       window.removeEventListener("blur", resetDrag);
     };
   });
@@ -217,7 +222,9 @@ export function DesktopStage(props: {
 
   function isDockDrag(event: DragEvent): boolean {
     const types = event.dataTransfer?.types;
-    return Boolean(types && Array.from(types).includes(DOCK_DRAG_MIME));
+    return Boolean(
+      types && Array.from(types).some((type) => type.toLowerCase() === DOCK_DRAG_MIME),
+    );
   }
 
   function sideFromPointer(event: DragEvent): "left" | "right" {
@@ -226,29 +233,25 @@ export function DesktopStage(props: {
   }
 
   function handleDragEnter(event: DragEvent) {
-    if (!isDockDrag(event)) return;
+    if (!isDockDrag(event) && !dockDragActive()) return;
     event.preventDefault();
-    dragDepth += 1;
+    setDockDragActive(true);
     setDropSide(sideFromPointer(event));
   }
 
   function handleDragOver(event: DragEvent) {
-    if (!isDockDrag(event)) return;
+    if (!isDockDrag(event) && !dockDragActive()) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
     setDropSide(sideFromPointer(event));
   }
 
   function handleDragLeave(event: DragEvent) {
-    if (!isDockDrag(event)) return;
+    if (!isDockDrag(event) && !dockDragActive()) return;
     const container = event.currentTarget as HTMLElement;
     const related = event.relatedTarget as Node | null;
-    if (!related || !container.contains(related)) {
-      resetDrag();
-      return;
-    }
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) setDropSide(null);
+    if (related && container.contains(related)) return;
+    setDropSide(null);
   }
 
   function positionExistingPane(slot: SplitPaneSlot, side: "left" | "right"): boolean {
@@ -352,6 +355,7 @@ export function DesktopStage(props: {
       class="desktop-stage"
       data-space={space()}
       data-split={layout().split ? "true" : "false"}
+      data-dock-dragging={dockDragActive() || dropSide() ? "true" : undefined}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}

@@ -66,15 +66,15 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-2) var(--space-4) var(--space-3);
+  padding: 0;
 }
 
 .chat-surface-full .chat-reading-frame,
 .stage-pane-chat.is-full-chat .chat-reading-frame {
   width: 100%;
-  max-width: 46rem;
+  max-width: 48rem;
   margin-inline: auto;
-  padding: var(--space-3) var(--space-5) var(--space-4);
+  padding: 0 var(--space-2);
 }
 
 .chat-milestone-pill {
@@ -1636,33 +1636,67 @@
 }
 
 .chat-surface .agent-messages {
-  gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-1) var(--space-3);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-5);
 }
 
 .chat-surface .agent-message {
   animation: chat-message-in var(--duration-fast) var(--ease-enter);
 }
 
+.chat-surface .agent-message-author {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-1);
+}
+
+.chat-surface .agent-message-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--material-accent);
+  color: var(--color-river-deep);
+}
+
+.chat-surface .agent-message-avatar svg {
+  width: 12px;
+  height: 12px;
+}
+
+.chat-surface .agent-message-sender {
+  color: var(--color-ink-muted);
+  font: var(--weight-semibold) var(--text-xs) / 1.2 var(--font-interface);
+  letter-spacing: 0.01em;
+}
+
+.chat-surface .agent-message.assistant {
+  padding-inline: var(--space-0-5);
+}
+
 .chat-surface .agent-messages .markdown-body {
+  font-size: var(--text-sm);
   line-height: 1.62;
 }
 
 .chat-surface .agent-message.user {
-  max-width: 82%;
+  max-width: 84%;
 }
 
 .chat-surface .agent-message.user > .markdown-body {
-  padding: var(--space-2) var(--space-3-5);
+  padding: var(--space-2-5) var(--space-3-5);
   border: 1px solid color-mix(in srgb, var(--color-river-deep) 14%, transparent);
   border-radius: var(--radius-md) var(--radius-md) var(--radius-xs) var(--radius-md);
   background: var(--material-message-user);
   color: var(--color-ink);
+  box-shadow: 0 1px 2px rgb(20 26 22 / 4%);
 }
 
 .chat-surface .agent-message.user + .agent-message.assistant,
 .chat-surface .agent-message.assistant + .agent-message.user {
-  margin-top: var(--space-1-5);
+  margin-top: var(--space-2);
 }
 
 .chat-surface .agent-messages .markdown-body :not(pre) > code {
@@ -1705,11 +1739,12 @@
 }
 
 .chat-surface .agent-input-shell {
+  margin: var(--space-2) var(--space-3-5) var(--space-3-5);
   border: 1px solid var(--line-default);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--material-popover) 92%, transparent);
+  background: color-mix(in srgb, var(--material-popover) 96%, transparent);
   box-shadow:
-    0 2px 12px rgb(25 32 27 / 6%),
+    0 4px 16px rgb(25 32 27 / 7%),
     inset 0 1px rgb(255 255 255 / 72%);
   transition:
     border-color var(--duration-fast) var(--ease-standard),

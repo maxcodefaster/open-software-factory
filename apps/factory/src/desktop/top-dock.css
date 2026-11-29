@@ -147,31 +147,35 @@
 }
 
 .dock-orchestrator-button.has-attention {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-width: 36px;
-  padding: 0 var(--space-2-5);
-  gap: var(--space-1-5);
+  /* Keep the Orchestrator dock trigger a crisp 36x36 circle even with a notification badge. */
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
 }
 
 .dock-orchestrator-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 var(--space-1);
+  border: 2px solid var(--material-window);
   border-radius: var(--radius-pill);
   background: var(--color-warning);
   color: var(--color-ink-inverse);
-  font: var(--weight-semibold) 11px / 1 var(--font-technical);
+  box-shadow: var(--shadow-control);
+  font: var(--weight-semibold) 10px / 1 var(--font-technical);
   letter-spacing: 0;
+  pointer-events: none;
 }
 
 .dock-orchestrator-button[data-active="true"] .dock-orchestrator-badge {
+  border-color: var(--color-river-deep);
   background: var(--color-ink-inverse);
   color: var(--color-river-deep);
 }

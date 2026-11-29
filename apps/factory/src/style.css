@@ -648,6 +648,10 @@ dt {
   }
 }
 
+html[data-background] {
+  background: var(--desktop-art) var(--desktop-art-position) / cover no-repeat fixed;
+}
+
 .factory-desktop::before,
 .factory-desktop::after {
   position: absolute;

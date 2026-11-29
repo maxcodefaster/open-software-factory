@@ -40,16 +40,18 @@ function reviewBadgeLabel(delivery: ChangeGuideDelivery): {
 }
 
 /**
- * Linear-inspired Intent-First Change Guide:
- * Leads with the story of the change and maps acceptance criteria to verified evidence,
- * surfacing meaningful core scope separately from tests/generated files.
+ * Compact, scannable Intent-First Change Guide:
+ * Shows a concise 2-line summary and collapsed acceptance criteria / findings toggles
+ * so the visual review canvas stays front-and-center without a wall of text.
  */
 export function ChangeGuide(props: {
   delivery: ChangeGuideDelivery | undefined;
   requirement: RequirementContent | undefined;
 }) {
   const [filter, setFilter] = createSignal<FindingFilter>("all");
+  const [expandedSummary, setExpandedSummary] = createSignal(false);
   const [expandedCriteria, setExpandedCriteria] = createSignal(false);
+  const [expandedFindings, setExpandedFindings] = createSignal(false);
 
   const hasGuideData = createMemo(() => {
     const d = props.delivery;
@@ -64,6 +66,10 @@ export function ChangeGuide(props: {
   });
 
   const badge = createMemo(() => (props.delivery ? reviewBadgeLabel(props.delivery) : undefined));
+  const summaryText = createMemo(
+    () => props.delivery?.reviewSummary || props.delivery?.verificationSummary || "",
+  );
+  const summaryIsLong = createMemo(() => summaryText().length > 170);
 
   const criteria = createMemo(() =>
     buildCriteriaMatrix(
@@ -127,10 +133,23 @@ export function ChangeGuide(props: {
             </Show>
           </header>
 
-          <Show when={delivery().reviewSummary || delivery().verificationSummary}>
-            <p class="change-guide-story">
-              {delivery().reviewSummary || delivery().verificationSummary}
-            </p>
+          <Show when={summaryText()}>
+            <div class="change-guide-story-wrap">
+              <p
+                class={`change-guide-story${summaryIsLong() && !expandedSummary() ? " is-clamped" : ""}`}
+              >
+                {summaryText()}
+              </p>
+              <Show when={summaryIsLong()}>
+                <button
+                  type="button"
+                  class="change-guide-more-toggle"
+                  onClick={() => setExpandedSummary((open) => !open)}
+                >
+                  {expandedSummary() ? "Show less" : "Read more"}
+                </button>
+              </Show>
+            </div>
           </Show>
 
           <Show when={criteria().length > 0}>
@@ -142,98 +161,118 @@ export function ChangeGuide(props: {
                 onClick={() => setExpandedCriteria((open) => !open)}
               >
                 <span class="change-guide-section-title">
-                  Intent &amp; acceptance criteria ({passedCriteriaCount()}/{criteria().length})
+                  Acceptance criteria · {passedCriteriaCount()}/{criteria().length} verified
                 </span>
                 <Icon name="chevron" />
               </button>
-              <ul class="change-guide-criteria">
-                <For
-                  each={expandedCriteria() ? criteria() : criteria().slice(0, 4)}
-                  keyed={(item) => item.index}
-                >
-                  {(item) => (
-                    <li class="change-guide-criterion" data-status={item().status}>
-                      <span class="change-guide-criterion-mark" aria-hidden="true">
-                        {item().status === "passed" ? "✓" : item().status === "failed" ? "!" : "○"}
-                      </span>
-                      <div class="change-guide-criterion-body">
-                        <span class="change-guide-criterion-text">{item().text}</span>
-                        <Show when={item().evidence}>
-                          {(evidence) => (
-                            <p class="change-guide-criterion-evidence">{evidence()}</p>
-                          )}
-                        </Show>
-                      </div>
-                    </li>
-                  )}
-                </For>
-              </ul>
+              <Show when={expandedCriteria()}>
+                <ul class="change-guide-criteria">
+                  <For each={criteria()} keyed={(item) => item.index}>
+                    {(item) => (
+                      <li class="change-guide-criterion" data-status={item().status}>
+                        <span class="change-guide-criterion-mark" aria-hidden="true">
+                          {item().status === "passed"
+                            ? "✓"
+                            : item().status === "failed"
+                              ? "!"
+                              : "○"}
+                        </span>
+                        <div class="change-guide-criterion-body">
+                          <span class="change-guide-criterion-text">{item().text}</span>
+                          <Show when={item().evidence}>
+                            {(evidence) => (
+                              <details class="change-guide-evidence-details">
+                                <summary>Evidence</summary>
+                                <p class="change-guide-criterion-evidence">{evidence()}</p>
+                              </details>
+                            )}
+                          </Show>
+                        </div>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
             </div>
           </Show>
 
           <Show when={(delivery().reviewFindings?.length ?? 0) > 0}>
             <div class="change-guide-section">
-              <div class="change-guide-findings-bar">
+              <button
+                type="button"
+                class="change-guide-section-toggle"
+                aria-expanded={expandedFindings() ? "true" : "false"}
+                onClick={() => setExpandedFindings((open) => !open)}
+              >
                 <span class="change-guide-section-title">
-                  Review findings ({filteredFindings().length})
+                  Review findings · {delivery().reviewFindings?.length ?? 0}
+                  <Show when={scope().blockingCount > 0}> ({scope().blockingCount} blocking)</Show>
                 </span>
-                <fieldset class="change-guide-filters" aria-label="Filter findings">
-                  <For
-                    each={
-                      [
-                        { id: "all", label: "All" },
-                        { id: "blocking", label: `Blocking (${scope().blockingCount})` },
-                        { id: "advisory", label: `Advisory (${scope().advisoryCount})` },
-                        { id: "core", label: "Core files" },
-                      ] as const
-                    }
-                  >
-                    {(option) => (
-                      <button
-                        type="button"
-                        class="change-guide-filter"
-                        aria-pressed={filter() === option.id ? "true" : "false"}
-                        onClick={() => setFilter(option.id)}
-                      >
-                        {option.label}
-                      </button>
-                    )}
+                <Icon name="chevron" />
+              </button>
+              <Show when={expandedFindings()}>
+                <div class="change-guide-findings-bar">
+                  <fieldset class="change-guide-filters" aria-label="Filter findings">
+                    <For
+                      each={
+                        [
+                          { id: "all", label: "All" },
+                          { id: "blocking", label: `Blocking (${scope().blockingCount})` },
+                          { id: "advisory", label: `Advisory (${scope().advisoryCount})` },
+                          { id: "core", label: "Core files" },
+                        ] as const
+                      }
+                    >
+                      {(option) => (
+                        <button
+                          type="button"
+                          class="change-guide-filter"
+                          aria-pressed={filter() === option.id ? "true" : "false"}
+                          onClick={() => setFilter(option.id)}
+                        >
+                          {option.label}
+                        </button>
+                      )}
+                    </For>
+                  </fieldset>
+                </div>
+                <ul class="change-guide-findings">
+                  <For each={filteredFindings()}>
+                    {(finding) => {
+                      const category = () => classifyReviewPath(finding.path);
+                      return (
+                        <li class="change-guide-finding" data-severity={finding.severity}>
+                          <details open={finding.severity === "blocking"}>
+                            <summary class="change-guide-finding-summary">
+                              <span class="change-guide-finding-badge">{finding.severity}</span>
+                              <strong class="change-guide-finding-title">{finding.title}</strong>
+                              <Show when={finding.path}>
+                                {(path) => (
+                                  <span
+                                    class="change-guide-finding-path"
+                                    data-category={category()}
+                                  >
+                                    {path()}
+                                    <Show when={finding.line}>:{finding.line}</Show>
+                                  </span>
+                                )}
+                              </Show>
+                            </summary>
+                            <div class="change-guide-finding-body">
+                              <p>{finding.explanation}</p>
+                              <Show when={finding.reproduction}>
+                                <p class="change-guide-finding-repro">
+                                  <strong>Check:</strong> {finding.reproduction}
+                                </p>
+                              </Show>
+                            </div>
+                          </details>
+                        </li>
+                      );
+                    }}
                   </For>
-                </fieldset>
-              </div>
-              <ul class="change-guide-findings">
-                <For each={filteredFindings()}>
-                  {(finding) => {
-                    const category = () => classifyReviewPath(finding.path);
-                    return (
-                      <li class="change-guide-finding" data-severity={finding.severity}>
-                        <details open={finding.severity === "blocking"}>
-                          <summary class="change-guide-finding-summary">
-                            <span class="change-guide-finding-badge">{finding.severity}</span>
-                            <strong class="change-guide-finding-title">{finding.title}</strong>
-                            <Show when={finding.path}>
-                              {(path) => (
-                                <span class="change-guide-finding-path" data-category={category()}>
-                                  {path()}
-                                  <Show when={finding.line}>:{finding.line}</Show>
-                                </span>
-                              )}
-                            </Show>
-                          </summary>
-                          <div class="change-guide-finding-body">
-                            <p>{finding.explanation}</p>
-                            <Show when={finding.reproduction}>
-                              <p class="change-guide-finding-repro">
-                                <strong>Check:</strong> {finding.reproduction}
-                              </p>
-                            </Show>
-                          </div>
-                        </details>
-                      </li>
-                    );
-                  }}
-                </For>
-              </ul>
+                </ul>
+              </Show>
             </div>
           </Show>
         </section>

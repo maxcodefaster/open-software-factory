@@ -9,6 +9,11 @@ import { bindPopoverKeyboard } from "../popover-keyboard";
 import { createWindowPresence } from "../window-presence";
 import { workspacePanelID, workspaceTabElementID } from "../workspace-tabbar";
 import { type ProjectWorkspaceState, selectedWorkspaceTab } from "../workspace-tabs";
+import {
+  projectIDFromPathname,
+  readCachedDesktopBackground,
+  writeCachedDesktopBackground,
+} from "./background-cache";
 import type { DesktopProject } from "./contracts";
 import {
   type RuntimeSplitMode,
@@ -341,7 +346,25 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
   );
 
   const desktopBackgroundKey = () =>
-    dependencies.selectedProject()?.desktopBackgroundKey ?? dependencies.defaultBackgroundKey();
+    dependencies.selectedProject()?.desktopBackgroundKey ??
+    readCachedDesktopBackground(
+      dependencies.selectedProjectID() ??
+        (typeof window !== "undefined"
+          ? projectIDFromPathname(window.location.pathname)
+          : undefined),
+    ) ??
+    dependencies.defaultBackgroundKey();
+
+  createEffect(
+    () =>
+      [
+        dependencies.selectedProject()?.id,
+        dependencies.selectedProject()?.desktopBackgroundKey,
+      ] as const,
+    ([projectID, key]) => {
+      if (key) writeCachedDesktopBackground(key, projectID);
+    },
+  );
   const [backgroundSaves, setBackgroundSaves] = createSignal<Record<string, boolean>>({});
   const [backgroundPicker, setBackgroundPicker] = createSignal(
     createBackgroundPickerState(untrack(dependencies.defaultBackgroundKey)),
@@ -368,6 +391,7 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
     if (!project || !client || !dependencies.canManageProject() || backgroundSaves()[project.id])
       return;
     if (key === project.desktopBackgroundKey) return;
+    writeCachedDesktopBackground(key, project.id);
     setBackgroundSaves((current) => ({ ...current, [project.id]: true }));
     try {
       await commitZeroMutation(

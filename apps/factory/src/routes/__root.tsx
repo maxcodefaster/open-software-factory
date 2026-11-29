@@ -33,11 +33,14 @@ export const Route = createRootRoute({
   shellComponent: Document,
 });
 
+const PREPAINT_BACKGROUND_SCRIPT = `(function(){try{var p=/^\\/projects\\/([^/]+)/.exec(location.pathname);var id=p&&p[1]?decodeURIComponent(p[1]):"";var k=(id&&localStorage.getItem("factory:bg:project:"+id))||localStorage.getItem("factory:bg:last");if(k&&/^[a-z-]+$/.test(k))document.documentElement.dataset.background=k;}catch(e){}})();`;
+
 function Document(props: { children: JSX.Element }) {
   return (
     <html lang="en">
       <head>
         <HeadContent />
+        <script innerHTML={PREPAINT_BACKGROUND_SCRIPT} />
       </head>
       <body>
         {props.children}
