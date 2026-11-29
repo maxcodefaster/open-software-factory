@@ -53,7 +53,10 @@ export function TicketBoardContents(props: {
   const needsYouByTicketID = createMemo(() => {
     const map = new Map<string, InboxItem>();
     for (const item of props.needsYouItems ?? []) {
-      if (item.ticketId && !map.has(item.ticketId)) {
+      if (!item.ticketId) continue;
+      const existing = map.get(item.ticketId);
+      // Prioritize review CTA for review items so cards in REVIEW show "Review →".
+      if (!existing || (existing.target !== "review" && item.target === "review")) {
         map.set(item.ticketId, item);
       }
     }

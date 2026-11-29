@@ -683,13 +683,17 @@ test("fresh concurrent initialization and repeated startup preserve the native s
       SELECT schemaname,tablename FROM pg_publication_tables
       WHERE pubname='factory_zero_publication' ORDER BY schemaname,tablename`;
     expect(publications.map((table) => `${table.schemaname}.${table.tablename}`)).toEqual([
+      "factory.change",
+      "factory.conversation_entry",
       "factory.epic",
       "factory.knowledge_page",
       "factory.knowledge_page_outline",
       "factory.project",
       "factory.project_membership",
       "factory.read_version",
+      "factory.requirement_revision",
       "factory.ticket",
+      "factory.ticket_conversation",
       "factory.ticket_dependency",
     ]);
     const modeledColumns: string[] = [];

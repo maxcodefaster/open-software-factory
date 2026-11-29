@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { AgentBlockers } from "../agent/configuration";
 import { buildAgentHint, buildAgentStatus } from "../agent-view-state";
 import { composerKeyDown, resizeComposer } from "../assistant-interaction";
@@ -11,8 +11,50 @@ import { ChatSkillPicker } from "../skills/chat-picker";
 import { CopyButton } from "../ui/feedback";
 import { insertDictatedText, VoiceInputButton } from "../ui/voice-input";
 import type { AssistantPanelModel, InterviewReplyTarget } from "./assistant-panel-model";
+import { RunningTasksFooter } from "./orchestrator-chrome";
 import { ChatObjectPicker, insertTicketIntoComposer } from "./orchestrator-objects";
 import { DOCK_DRAG_MIME, readDockDragPayload } from "./top-dock";
+
+const OUTBOX_STORAGE_KEY = "factory:chat-outbox:v1";
+
+type QueuedMap = Record<string, ReadonlyArray<{ id: string; text: string }>>;
+
+function readPersistedOutbox(): QueuedMap {
+  try {
+    const raw = localStorage.getItem(OUTBOX_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: QueuedMap = {};
+    for (const [key, list] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!Array.isArray(list)) continue;
+      const valid = list.filter(
+        (item): item is { id: string; text: string } =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof (item as { id?: unknown }).id === "string" &&
+          typeof (item as { text?: unknown }).text === "string",
+      );
+      if (valid.length > 0) out[key] = valid;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function persistOutbox(map: QueuedMap): void {
+  try {
+    const cleaned: QueuedMap = {};
+    for (const [key, list] of Object.entries(map)) {
+      if (list.length > 0) cleaned[key] = list;
+    }
+    if (Object.keys(cleaned).length === 0) localStorage.removeItem(OUTBOX_STORAGE_KEY);
+    else localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(cleaned));
+  } catch {
+    /* Outbox remains active in memory. */
+  }
+}
 
 function hasDockDragType(event: DragEvent): boolean {
   const types = event.dataTransfer?.types;
@@ -320,10 +362,26 @@ function ConversationComposerForm(props: {
 }) {
   const drop = createComposerTicketDrop(props.model);
   let chatTextarea: HTMLTextAreaElement | undefined;
-  const [queuedByThread, setQueuedByThread] = createSignal<
-    Record<string, ReadonlyArray<{ id: string; text: string }>>
-  >({});
+  const [queuedByThread, setQueuedByThread] = createSignal<QueuedMap>(readPersistedOutbox());
+  const [browserOnline, setBrowserOnline] = createSignal(
+    typeof navigator === "undefined" ? true : navigator.onLine !== false,
+  );
   let dispatchingQueue = false;
+
+  if (typeof window !== "undefined") {
+    const onOnline = () => setBrowserOnline(true);
+    const onOffline = () => setBrowserOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    onCleanup(() => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    });
+  }
+
+  createEffect(queuedByThread, (map) => {
+    persistOutbox(map);
+  });
 
   const threadKey = () => props.model.assistantKey();
   const queuedMessages = () => queuedByThread()[threadKey()] ?? [];
@@ -336,17 +394,25 @@ function ConversationComposerForm(props: {
     }));
   }
 
-  // Linear immediacy: automatically flush the next queued message as soon as the active turn settles.
+  // Offline-first outbox & Linear immediacy: flush the next queued message as soon as online and idle.
   createEffect(
     () =>
       [
+        browserOnline(),
         props.model.assistantPending(),
         props.model.assistantContextLoading(),
         threadKey(),
         queuedMessages().length,
       ] as const,
-    ([pending, loading, key, count]) => {
-      if (pending || loading || count === 0 || dispatchingQueue || !props.model.sendProjectMessage)
+    ([online, pending, loading, key, count]) => {
+      if (
+        !online ||
+        pending ||
+        loading ||
+        count === 0 ||
+        dispatchingQueue ||
+        !props.model.sendProjectMessage
+      )
         return;
       const next = (queuedByThread()[key] ?? [])[0];
       if (!next) return;
@@ -358,7 +424,7 @@ function ConversationComposerForm(props: {
       void props.model
         .sendProjectMessage(next.text)
         .catch(() => {
-          // Restore at front of queue if dispatch failed before admission.
+          // Restore at front of outbox if dispatch failed before admission.
           setQueuedByThread((previous) => ({
             ...previous,
             [key]: [next, ...(previous[key] ?? [])],
@@ -378,7 +444,7 @@ function ConversationComposerForm(props: {
   async function handleSubmit(event: SubmitEvent) {
     const target = props.replyTarget;
     if (!target) {
-      if (props.model.assistantPending() && props.model.sendProjectMessage) {
+      if ((!browserOnline() || props.model.assistantPending()) && props.model.sendProjectMessage) {
         event.preventDefault();
         const form = event.currentTarget as HTMLFormElement;
         const input = form.querySelector<HTMLTextAreaElement>('textarea[name="message"]');
@@ -413,7 +479,9 @@ function ConversationComposerForm(props: {
     <>
       <Show when={queuedMessages().length > 0}>
         <div class="chat-queued-strip" role="status" aria-label="Queued messages">
-          <span class="chat-queued-badge">Queued · sends next</span>
+          <span class="chat-queued-badge">
+            {browserOnline() ? "Queued · sends next" : "Offline · sends when back online"}
+          </span>
           <ul class="chat-queued-list">
             <For each={queuedMessages()} keyed={(item) => item.id}>
               {(item) => (
@@ -476,7 +544,7 @@ function ConversationComposerForm(props: {
               props.replyTarget
                 ? props.replyTarget.question.type === "free-text"
                   ? props.replyTarget.question.placeholder || "Write your answer…"
-                  : "Write your custom answer…"
+                  : "Or type a custom answer or question…"
                 : props.model.assistantPending()
                   ? "Queue your next message while the Agent responds…"
                   : props.model.conversationPlaceholder()
@@ -531,14 +599,14 @@ export function AssistantComposer(props: {
   replyTarget?: InterviewReplyTarget | undefined;
   onClearReplyTarget?: () => void;
 }) {
-  // Automatically bind free-text interview questions to the ONE bottom composer.
+  // Seamlessly bind ANY open interview question to the ONE bottom composer (zero Pause/mode switch).
   const activeReplyTarget = createMemo<InterviewReplyTarget | undefined>(() => {
     if (props.replyTarget) return props.replyTarget;
     if (!props.model.pendingInterview()) return undefined;
     const entry = props.model.currentInterviewQuestion();
     if (!entry) return undefined;
     const question = conversationQuestion(entry);
-    if (question?.type !== "free-text") return undefined;
+    if (!question) return undefined;
     const ticketID = props.model.assistantTicketID();
     return {
       entryID: entry.id,
@@ -579,12 +647,12 @@ export function AssistantComposer(props: {
         <HistoricalCodingNotice model={props.model} />
       </Show>
       <Show when={!props.model.historicalCoding()}>
-        {/* Single calm contextual row above the unified composer (never stacks multiple bars) */}
-        <Show when={activeReplyTarget()}>
+        {/* Only show explicit reply banner if user explicitly triggered custom reply with selections */}
+        <Show when={props.replyTarget}>
           {(target) => (
             <div class="chat-composer-context-strip is-reply" role="status">
               <span class="chat-composer-context-label">{target().label}</span>
-              <Show when={props.replyTarget && props.onClearReplyTarget}>
+              <Show when={props.onClearReplyTarget}>
                 <button
                   type="button"
                   class="chat-composer-context-action"
@@ -598,7 +666,7 @@ export function AssistantComposer(props: {
           )}
         </Show>
 
-        <Show when={!activeReplyTarget() && viewingOtherTicket()}>
+        <Show when={!props.replyTarget && viewingOtherTicket()}>
           {(ticket) => (
             <div class="chat-composer-context-strip is-viewing" role="status">
               <span class="chat-composer-context-label">
@@ -679,6 +747,14 @@ export function AssistantComposer(props: {
           />
         </Show>
       </Show>
+      <RunningTasksFooter
+        projectID={props.model.selectedProjectID()}
+        changes={props.model.changes()}
+        tickets={props.model.ticketList()}
+        excludeTicketID={props.model.assistantTicketID()}
+        variant="chat"
+        onOpenThread={(ticketID) => props.model.openTicketThread(ticketID)}
+      />
     </div>
   );
 }

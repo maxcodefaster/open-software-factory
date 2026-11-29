@@ -94,25 +94,15 @@ export function AssistantPanel(props: {
                   <Icon name="agent" />
                 </span>
                 <span class="chat-header-title">Orchestrator</span>
-                <Show when={model.needsYouItems().length + model.runningBuildCount() > 0}>
-                  <span class="chat-header-threads-summary">
-                    <span
-                      class={`chat-thread-dot ${
-                        model.needsYouItems().some((item) => item.target !== "review")
-                          ? "is-amber"
-                          : model.needsYouItems().some((item) => item.target === "review")
-                            ? "is-ready"
-                            : "is-running"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {model.needsYouItems().length + model.runningBuildCount()}{" "}
-                      {model.needsYouItems().length + model.runningBuildCount() === 1
-                        ? "thread"
-                        : "threads"}
-                    </span>
-                  </span>
+                <Show when={model.needsYouItems().length > 0}>
+                  <span
+                    class={`chat-thread-dot ${
+                      model.needsYouItems().some((item) => item.target !== "review")
+                        ? "is-amber"
+                        : "is-ready"
+                    }`}
+                    aria-hidden="true"
+                  />
                 </Show>
                 <span class="chat-header-chevron" aria-hidden="true">
                   <Icon name="chevron" />

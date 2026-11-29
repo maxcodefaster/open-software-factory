@@ -1,4 +1,10 @@
 export {
+  broadcastWorkerGateForChangeIn,
+  broadcastWorkerGateIn,
+  type WorkerBroadcastPayload,
+  type WorkerGateKind,
+} from "./broadcast";
+export {
   activateCodingContextIn,
   archiveContextIn,
   contextCommandIn,

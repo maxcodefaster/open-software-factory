@@ -12,13 +12,6 @@ interface CompletedReceipt {
   readonly label: string;
 }
 
-function inboxActionLabel(item: InboxItem): string {
-  if (item.target === "review") return "Review";
-  if (item.target === "coding") return "Open build";
-  if (item.target === "conversation") return "Open thread";
-  return "Open";
-}
-
 function inboxKindTag(item: InboxItem): string {
   if (item.target === "review") return "Ready for review";
   if (item.target === "coding") return "Build needs you";
@@ -511,114 +504,78 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
     return localReceipts();
   });
 
-  const runningBuilds = createMemo(() => {
-    const projectID = props.model.selectedProjectID();
-    const tickets = props.model.ticketList();
-    return props.model
-      .changes()
-      .filter((change) => isRunningChange(change, projectID))
-      .map((change) => ({
-        change,
-        ticket: tickets.find((candidate) => candidate.id === change.ticketId),
-      }));
+  // Exclude any waiting Ticket that already has a persisted workerBroadcast message in the stream.
+  const persistedBroadcastTicketIDs = createMemo(() => {
+    const ids = new Set<string>();
+    for (const entry of props.model.conversation()?.entries ?? []) {
+      const broadcast = entry.payload?.["workerBroadcast"] as
+        | { ticketId?: unknown; gate?: unknown }
+        | undefined;
+      if (broadcast && typeof broadcast.ticketId === "string" && broadcast.gate !== "delivered") {
+        ids.add(broadcast.ticketId);
+      }
+    }
+    return ids;
   });
 
-  const visibleItems = () => props.model.needsYouItems().slice(0, 4);
+  const visibleItems = createMemo(() =>
+    props.model
+      .needsYouItems()
+      .filter((item) => !item.ticketId || !persistedBroadcastTicketIDs().has(item.ticketId))
+      .slice(0, 4),
+  );
   const overflowCount = () => Math.max(0, props.model.needsYouItems().length - 4);
-  const hasAnything = () =>
-    visibleItems().length > 0 || runningBuilds().length > 0 || receipts().length > 0;
-
-  const activeThreadCount = () => visibleItems().length + runningBuilds().length;
+  const hasAnything = () => visibleItems().length > 0 || receipts().length > 0;
 
   return (
     <Show when={!props.model.assistantTicketID() && hasAnything()}>
-      <section class="orchestrator-action-stream discord-thread-feed" aria-label="Active threads">
-        <Show when={activeThreadCount() > 0}>
-          <div class="agent-message assistant discord-thread-group-msg">
-            <div class="msg-avatar-col" aria-hidden="true">
-              <span class="agent-message-avatar">
-                <Icon name="agent" />
-              </span>
-            </div>
-            <div class="msg-main-col">
-              <div class="msg-meta-row">
-                <strong class="agent-message-sender">Orchestrator</strong>
-                <span class="discord-thread-subtitle">
-                  {activeThreadCount()} active {activeThreadCount() === 1 ? "thread" : "threads"}
+      <section
+        class="orchestrator-action-stream orchestrator-broadcast-stream"
+        aria-label="Thread updates"
+      >
+        <For each={visibleItems()} keyed={(item) => item.id}>
+          {(item) => {
+            const ticketID = () => item().ticketId ?? undefined;
+            const title = () => item().ticketTitle || item().title;
+            const isReview = () => item().target === "review";
+            const ctaLabel = () => (isReview() ? "Review →" : "Reply →");
+            const openAction = () => {
+              const id = ticketID();
+              if (id && (item().target === "conversation" || item().target === "coding")) {
+                props.model.openTicketThread(id);
+                return;
+              }
+              void props.model.openInboxItem(item(), false);
+            };
+            return (
+              <button
+                type="button"
+                class={`agent-message assistant orchestrator-broadcast-bubble${isReview() ? " is-ready" : " is-attention"}`}
+                onClick={openAction}
+              >
+                <span class="orchestrator-broadcast-eyebrow">
+                  <span
+                    class={`chat-thread-dot ${isReview() ? "is-ready" : "is-amber"}`}
+                    aria-hidden="true"
+                  />
+                  <Show when={ticketID()}>
+                    {(id) => (
+                      <span class="orchestrator-broadcast-ref">{ticketReference(id())}</span>
+                    )}
+                  </Show>
+                  <span class="orchestrator-broadcast-state">{inboxKindTag(item())}</span>
                 </span>
-              </div>
-              <div class="discord-thread-stack">
-                <For each={visibleItems()} keyed={(item) => item.id}>
-                  {(item) => {
-                    const ticketID = () => item().ticketId ?? undefined;
-                    const title = () => item().ticketTitle || item().title;
-                    const isReview = () => item().target === "review";
-                    const openAction = () => {
-                      const id = ticketID();
-                      if (id && (item().target === "conversation" || item().target === "coding")) {
-                        props.model.openTicketThread(id);
-                        return;
-                      }
-                      void props.model.openInboxItem(item(), false);
-                    };
-                    return (
-                      <article class="orchestrator-action-card discord-thread-card is-attention">
-                        <div class="discord-thread-card-top">
-                          <span
-                            class={`chat-thread-dot ${isReview() ? "is-ready" : "is-amber"}`}
-                            aria-hidden="true"
-                          />
-                          <Show when={ticketID()}>
-                            {(id) => (
-                              <span class="discord-thread-ref">{ticketReference(id())}</span>
-                            )}
-                          </Show>
-                          <span class="discord-thread-title">{title()}</span>
-                        </div>
-                        <div class="discord-thread-card-bottom">
-                          <span class="discord-thread-state">{inboxKindTag(item())}</span>
-                          <button type="button" class="discord-thread-open" onClick={openAction}>
-                            {inboxActionLabel(item())}
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  }}
-                </For>
+                <span class="orchestrator-broadcast-body">{title()}</span>
+                <span class="orchestrator-broadcast-cta">{ctaLabel()}</span>
+              </button>
+            );
+          }}
+        </For>
 
-                <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
-                  {(entry) => {
-                    const refCode = () => ticketReference(entry().change.ticketId);
-                    return (
-                      <article class="orchestrator-action-card discord-thread-card is-running">
-                        <div class="discord-thread-card-top">
-                          <span class="chat-thread-dot is-running" aria-hidden="true" />
-                          <span class="discord-thread-ref">{refCode()}</span>
-                          <span class="discord-thread-title">
-                            {entry().ticket?.title ?? "Ticket implementation"}
-                          </span>
-                        </div>
-                        <div class="discord-thread-card-bottom">
-                          <span class="discord-thread-state">Working</span>
-                          <button
-                            type="button"
-                            class="discord-thread-open"
-                            onClick={() => props.model.openTicketThread(entry().change.ticketId)}
-                          >
-                            Open thread
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  }}
-                </For>
-
-                <Show when={overflowCount() > 0}>
-                  <p class="discord-thread-overflow">+{overflowCount()} more in Threads menu</p>
-                </Show>
-              </div>
-            </div>
-          </div>
+        <Show when={overflowCount() > 0}>
+          <p class="orchestrator-broadcast-overflow">
+            +{overflowCount()} more in Orchestrator menu
+          </p>
         </Show>
 
         <For each={receipts()} keyed={(entry) => entry.id}>
@@ -643,6 +600,145 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
           )}
         </For>
       </section>
+    </Show>
+  );
+}
+
+export interface RunningTaskEntry {
+  readonly id: string;
+  readonly ticketId: string;
+  readonly ref: string;
+  readonly title: string;
+  readonly summary: string;
+}
+
+/**
+ * Quiet Claude-Code / Codex-style Running Tasks footer docked BELOW the composer
+ * (used under both the Chat Composer and the Home Brain-Dump Composer).
+ * Hidden completely when idle; excludes the currently open thread to prevent double spinners.
+ */
+export function RunningTasksFooter(props: {
+  projectID: string | undefined;
+  changes: readonly Change[];
+  tickets: readonly Ticket[];
+  excludeTicketID?: string | undefined;
+  variant?: "chat" | "home";
+  onOpenThread: (ticketID: string) => void;
+}) {
+  const [expanded, setExpanded] = createSignal(false);
+  let containerRef: HTMLDivElement | undefined;
+
+  const runningTasks = createMemo<RunningTaskEntry[]>(() => {
+    const projectID = props.projectID;
+    if (!projectID) return [];
+    const excluded = props.excludeTicketID;
+    return props.changes
+      .filter((change) => isRunningChange(change, projectID) && change.ticketId !== excluded)
+      .map((change) => {
+        const ticket = props.tickets.find((candidate) => candidate.id === change.ticketId);
+        return {
+          id: change.id,
+          ticketId: change.ticketId,
+          ref: ticketReference(change.ticketId),
+          title: ticket?.title ?? "Ticket implementation",
+          summary: buildStatusSummary(change),
+        };
+      });
+  });
+
+  createEffect(
+    () => [expanded(), runningTasks().length] as const,
+    ([isOpen, count]) => {
+      if (count === 0 && isOpen) {
+        setExpanded(false);
+        return;
+      }
+      if (!isOpen) return;
+      const handlePointerDown = (event: PointerEvent) => {
+        if (containerRef && event.target instanceof Node && !containerRef.contains(event.target)) {
+          setExpanded(false);
+        }
+      };
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          setExpanded(false);
+        }
+      };
+      window.addEventListener("pointerdown", handlePointerDown);
+      window.addEventListener("keydown", handleKeyDown, true);
+      return () => {
+        window.removeEventListener("pointerdown", handlePointerDown);
+        window.removeEventListener("keydown", handleKeyDown, true);
+      };
+    },
+  );
+
+  const label = () => {
+    const tasks = runningTasks();
+    if (tasks.length === 0) return "";
+    if (tasks.length === 1) {
+      const first = tasks[0];
+      return first ? `${first.ref} · ${first.summary}` : "1 task running";
+    }
+    return props.excludeTicketID
+      ? `+${tasks.length} other tasks running`
+      : `${tasks.length} tasks running`;
+  };
+
+  return (
+    <Show when={runningTasks().length > 0}>
+      <div
+        ref={(el) => {
+          containerRef = el;
+        }}
+        class={`running-tasks-footer${props.variant === "home" ? " is-home" : ""}`}
+        data-open={expanded() ? "true" : "false"}
+      >
+        <Show when={expanded()}>
+          <section class="running-tasks-popover" aria-label="Running background tasks">
+            <For each={runningTasks()} keyed={(task) => task.id}>
+              {(task) => (
+                <button
+                  type="button"
+                  class="running-tasks-row"
+                  onClick={() => {
+                    setExpanded(false);
+                    props.onOpenThread(task().ticketId);
+                  }}
+                >
+                  <span class="chat-thread-dot is-running" aria-hidden="true" />
+                  <span class="running-tasks-ref">{task().ref}</span>
+                  <span class="running-tasks-title">{task().title}</span>
+                  <span class="running-tasks-status">{task().summary}</span>
+                </button>
+              )}
+            </For>
+          </section>
+        </Show>
+
+        <button
+          type="button"
+          class="running-tasks-trigger"
+          aria-expanded={expanded() ? "true" : "false"}
+          onClick={() => {
+            const tasks = runningTasks();
+            if (tasks.length === 1 && tasks[0] && !expanded()) {
+              props.onOpenThread(tasks[0].ticketId);
+              return;
+            }
+            setExpanded((open) => !open);
+          }}
+        >
+          <span class="chat-thread-dot is-running" aria-hidden="true" />
+          <span class="running-tasks-label">{label()}</span>
+          <Show when={runningTasks().length > 1}>
+            <span class="running-tasks-chevron" aria-hidden="true">
+              <Icon name="chevron" />
+            </span>
+          </Show>
+        </button>
+      </div>
     </Show>
   );
 }

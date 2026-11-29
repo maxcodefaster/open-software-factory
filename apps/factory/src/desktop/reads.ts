@@ -2,7 +2,7 @@ import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import type { AgentView } from "../agent/contracts";
 import { observeAgentActivity } from "../agent-activity-stream";
-import type { Change } from "../change/contracts";
+import type { Change, RequirementRevision, Ticket } from "../change/contracts";
 import { plainErrorMessage } from "../command-error";
 import type { DeliveryView } from "../delivery/contracts";
 import type { createKnowledgeState } from "../knowledge/state";
@@ -18,12 +18,21 @@ import { getTicketDetail } from "../server-functions/tickets";
 import type { createWorkspaceState } from "../workspace/state";
 import type { WorkspaceTab } from "../workspace-tabs";
 import { createInvalidatedRead } from "../zero/invalidated-read";
+import {
+  useZeroConversation,
+  useZeroProjectChanges,
+  useZeroTicketRequirement,
+} from "../zero/offline-reads";
 import { observeFactoryRead } from "../zero/reads";
 import type { TicketDetail } from "./contracts";
 import type { createConversationState } from "./conversation-state";
 
 interface DesktopReadsDependencies {
+  userID?: () => string | undefined;
   selectedProjectID: SourceAccessor<string | undefined>;
+  ticketList?: Accessor<Ticket[]>;
+  conversation?: Accessor<ConversationView | undefined>;
+  changes?: Accessor<Change[]>;
   setChanges: Setter<Change[]>;
   setAttempts: Setter<RuntimeAttempt[]>;
   setAppPreviews: Setter<AppPreview[]>;
@@ -68,6 +77,141 @@ interface DesktopReadsDependencies {
 }
 
 export function createDesktopReads(dependencies: DesktopReadsDependencies) {
+  // True 0ms offline-first Zero reads for Conversations, Ticket Specs, and live Change status.
+  const zeroConversation = useZeroConversation(
+    () => (dependencies.agentOpen() ? dependencies.selectedProjectID() : undefined),
+    () => dependencies.assistantTicketID(),
+    () => dependencies.userID?.(),
+  );
+
+  const zeroRequirement = useZeroTicketRequirement(() => dependencies.selectedTicketID());
+
+  const zeroChanges = useZeroProjectChanges(() => dependencies.selectedProjectID());
+
+  createEffect(
+    () =>
+      [
+        zeroConversation.conversation(),
+        zeroConversation.entries(),
+        dependencies.selectedConversation(),
+        dependencies.agentOpen(),
+      ] as const,
+    ([zeroConv, zeroEntries, selection, open]) => {
+      if (!open || !zeroConv) return;
+      if (selection && selection !== "original") return;
+      const current = untrack(() => dependencies.conversation?.());
+      const sameConv = current?.id === zeroConv.id;
+      const citationsById = new Map(
+        sameConv ? current.entries.map((entry) => [entry.id, entry.citations] as const) : [],
+      );
+      const mergedEntries = zeroEntries.map((entry) => {
+        const existingCitations = citationsById.get(entry.id);
+        return existingCitations && existingCitations.length > 0
+          ? { ...entry, citations: existingCitations }
+          : entry;
+      });
+      // Avoid regressing to an empty Zero snapshot while HTTP already holds entries for this conversation.
+      if (sameConv && mergedEntries.length === 0 && current.entries.length > 0) return;
+      // Avoid redundant publish when entry IDs & bodies are identical to what is already rendered.
+      if (
+        sameConv &&
+        current.version >= zeroConv.version &&
+        current.entries.length === mergedEntries.length &&
+        current.entries.every(
+          (existing, index) =>
+            existing.id === mergedEntries[index]?.id &&
+            existing.body === mergedEntries[index]?.body,
+        )
+      ) {
+        return;
+      }
+      const next: ConversationView = {
+        id: zeroConv.id,
+        projectId: zeroConv.projectId,
+        ...(zeroConv.ticketId ? { ticketId: zeroConv.ticketId } : {}),
+        mode: zeroConv.mode,
+        version: Math.max(zeroConv.version, sameConv ? current.version : 0),
+        contextId: sameConv ? current.contextId : null,
+        activeCodingContextId: zeroConv.activeCodingContextId,
+        isActiveCoding: sameConv ? current.isActiveCoding : true,
+        contexts: sameConv ? current.contexts : [],
+        codingHistory: sameConv ? current.codingHistory : null,
+        entries: mergedEntries,
+        ...(sameConv && current.turn ? { turn: current.turn } : {}),
+      };
+      dependencies.publishConversation(next);
+    },
+  );
+
+  createEffect(
+    () => [dependencies.selectedTicketID(), zeroRequirement.revisions()] as const,
+    ([ticketID, zeroRevisions]) => {
+      if (!ticketID || zeroRevisions.length === 0) return;
+      const existing = untrack(() => dependencies.detail());
+      if (existing?.ticket.id === ticketID && existing.revisions.length > 0) return;
+      const zeroTicket = untrack(() =>
+        dependencies.ticketList?.().find((candidate) => candidate.id === ticketID),
+      );
+      if (!zeroTicket) return;
+      const revisions: RequirementRevision[] = zeroRevisions.map((rev) => ({
+        id: rev.id,
+        ordinal: rev.ordinal,
+        canonicalContent: rev.canonicalContent,
+        contentDigest: rev.contentDigest,
+        createdAt: rev.createdAt,
+      }));
+      dependencies.setDetail({
+        ticket: zeroTicket,
+        revisions,
+        documentRevisions: [],
+        origin: null,
+        followUps: [],
+      });
+    },
+  );
+
+  createEffect(
+    () => [dependencies.selectedProjectID(), zeroChanges.changes()] as const,
+    ([projectID, syncedChanges]) => {
+      if (!projectID || syncedChanges.length === 0) return;
+      dependencies.setChanges((previous) => {
+        const previousById = new Map(previous.map((item) => [item.id, item] as const));
+        let changed = previous.length === 0;
+        const merged: Change[] = syncedChanges.map((item) => {
+          const existing = previousById.get(item.id);
+          const failure = item.failure ?? undefined;
+          if (existing) {
+            const nextState =
+              item.state === "delivering" ||
+              item.state === "delivered" ||
+              item.state === "failed" ||
+              item.state === "cancelled"
+                ? item.state
+                : existing.state;
+            if (existing.state !== nextState || existing.failure !== failure) {
+              changed = true;
+              return { ...existing, state: nextState, ...(failure ? { failure } : {}) };
+            }
+            return existing;
+          }
+          changed = true;
+          return {
+            id: item.id,
+            projectId: item.projectId,
+            ticketId: item.ticketId,
+            branchName: "",
+            baseSha: "",
+            state: item.state,
+            branchState: "",
+            version: item.version,
+            ...(failure ? { failure } : {}),
+          };
+        });
+        return changed ? merged : previous;
+      });
+    },
+  );
+
   async function readLifecycleState(signal: AbortSignal) {
     const projectID = dependencies.selectedProjectID();
     if (!projectID) return;

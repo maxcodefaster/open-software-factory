@@ -4,7 +4,7 @@ import type { DesktopBackgroundKey } from "#interface-domain/background";
 import type { BoardStage } from "#interface-domain/ticket-board";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
 import type { DesktopBackground } from "../artworks";
-import type { PersonalTicketDraft, Ticket } from "../change/contracts";
+import type { Change, PersonalTicketDraft, Ticket } from "../change/contracts";
 import { Icon } from "../icon";
 import type { InboxItem } from "../inbox/contracts";
 import type { Epic } from "../projects/contracts";
@@ -54,6 +54,7 @@ export interface ProjectBoardModel {
   ) => void;
   openTicketBeside: (ticketID: string) => void;
   openTicketThread?: (ticketID: string) => void;
+  changes?: () => readonly Change[];
   trashTicket: (ticket: Ticket) => Promise<void>;
   needsYouItems: () => readonly InboxItem[];
   openInboxItem: (item: InboxItem, beside?: boolean) => Promise<void>;
@@ -348,10 +349,15 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
               projectName={model.selectedProject()?.name}
               busy={model.pending()}
               tickets={model.scopedTickets()}
+              changes={model.changes?.()}
               needsYouCount={model.needsYouItems().length}
               onOpenOrchestrator={model.openOrchestrator}
               onOpenTicket={(ticketID, beside) => {
                 if (beside) model.openTicketBeside(ticketID);
+                else model.selectTicket(ticketID);
+              }}
+              onOpenThread={(ticketID) => {
+                if (model.openTicketThread) model.openTicketThread(ticketID);
                 else model.selectTicket(ticketID);
               }}
               onAskOrchestrator={model.askFromHome}

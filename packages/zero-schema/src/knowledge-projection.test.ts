@@ -1,19 +1,25 @@
 import { expect, test } from "bun:test";
 import type { TableSchema } from "@rocicorp/zero";
+import { addContextToQuery, asQueryInternals } from "@rocicorp/zero/bindings";
 import { createZeroTableBuilder } from "drizzle-zero";
 import {
+  change,
+  conversationEntry,
   epic,
   knowledgePage,
   knowledgePageOutline,
   project,
   projectMembership,
   readVersion,
+  requirementRevision,
   ticket,
+  ticketConversation,
   ticketDependency,
 } from "#db/schema";
+import { zeroQueries } from "./index";
 import { zeroSchema } from "./schema";
 
-test("Zero includes exactly the eight planning tables with Drizzle column identities and keys", () => {
+test("Zero includes exactly the twelve allowed tables with Drizzle column identities and keys", () => {
   const models = {
     project,
     projectMembership,
@@ -23,6 +29,10 @@ test("Zero includes exactly the eight planning tables with Drizzle column identi
     knowledgePage,
     knowledgePageOutline,
     readVersion,
+    ticketConversation,
+    conversationEntry,
+    requirementRevision,
+    change,
   };
   expect(Object.keys(zeroSchema.tables).sort()).toEqual(Object.keys(models).sort());
   for (const [name, model] of Object.entries(models)) {
@@ -31,16 +41,16 @@ test("Zero includes exactly the eight planning tables with Drizzle column identi
       .schema as TableSchema;
     expect(generated.serverName).toBe(native.serverName);
     expect(generated.primaryKey).toEqual(native.primaryKey);
-    for (const [name, column] of Object.entries(generated.columns)) {
-      const source = native.columns[name];
-      if (!source) throw new Error(`Projected column is absent from Drizzle: ${name}`);
+    for (const [columnName, column] of Object.entries(generated.columns)) {
+      const source = native.columns[columnName];
+      if (!source) throw new Error(`Projected column is absent from Drizzle: ${columnName}`);
       expect(column.type).toBe(source.type);
-      expect(column.serverName ?? name).toBe(source.serverName ?? name);
+      expect(column.serverName ?? columnName).toBe(source.serverName ?? columnName);
     }
   }
 });
 
-test("shared Wiki projections contain no technical source provenance", () => {
+test("shared Wiki, conversation, requirement and change projections exclude provenance and runtime secrets", () => {
   expect(zeroSchema.tables.knowledgePage.columns).not.toHaveProperty("sourceCommitSha");
   expect(zeroSchema.tables.knowledgePage.columns).not.toHaveProperty("citations");
   expect(zeroSchema.tables.knowledgePage.columns).not.toHaveProperty("generatedBody");
@@ -54,4 +64,186 @@ test("shared Wiki projections contain no technical source provenance", () => {
     "revision",
     "scope",
   ]);
+
+  expect(zeroSchema.tables.conversationEntry.columns).not.toHaveProperty("citations");
+  expect(Object.keys(zeroSchema.tables.conversationEntry.columns).sort()).toEqual([
+    "actor",
+    "body",
+    "conversationId",
+    "createdAt",
+    "createdBy",
+    "id",
+    "inReplyToEntryId",
+    "kind",
+    "mode",
+    "ordinal",
+    "payload",
+    "requirementRevisionId",
+  ]);
+
+  expect(Object.keys(zeroSchema.tables.ticketConversation.columns).sort()).toEqual([
+    "activeCodingContextId",
+    "createdAt",
+    "createdBy",
+    "id",
+    "mode",
+    "projectId",
+    "ticketId",
+    "updatedAt",
+    "version",
+  ]);
+
+  expect(Object.keys(zeroSchema.tables.requirementRevision.columns).sort()).toEqual([
+    "canonicalContent",
+    "contentDigest",
+    "createdAt",
+    "createdBy",
+    "id",
+    "ordinal",
+    "ticketId",
+  ]);
+
+  for (const forbidden of [
+    "baseSha",
+    "branchName",
+    "runtimeAttemptId",
+    "deliveryWaitingSha",
+    "deliveryWaitingPolicyId",
+    "requirementApprovalId",
+  ]) {
+    expect(zeroSchema.tables.change.columns).not.toHaveProperty(forbidden);
+  }
+  expect(Object.keys(zeroSchema.tables.change.columns).sort()).toEqual([
+    "cancelRequestedAt",
+    "cancelledAt",
+    "createdAt",
+    "createdBy",
+    "failure",
+    "id",
+    "projectId",
+    "state",
+    "ticketId",
+    "version",
+  ]);
+
+  for (const table of Object.values(zeroSchema.tables)) {
+    for (const forbidden of [
+      "citations",
+      "sourceCommitSha",
+      "generatedBody",
+      "baseSha",
+      "branchName",
+      "runtimeAttemptId",
+    ]) {
+      expect(table.columns).not.toHaveProperty(forbidden);
+    }
+  }
+});
+
+test("offline Zero queries enforce project membership and private draft conversation ownership", () => {
+  const projectId = "00000000-0000-4000-8000-000000000001";
+  const conversationId = "00000000-0000-4000-8000-000000000002";
+  const ticketId = "00000000-0000-4000-8000-000000000003";
+  const userId = "00000000-0000-4000-8000-000000000004";
+
+  const memberConversations = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.conversations.byProject({ projectId }), {
+        userId,
+        systemManager: false,
+      }),
+    ).ast,
+  );
+  expect(memberConversations).toContain("projectMembership");
+  expect(memberConversations).toContain(projectId);
+  expect(memberConversations).toContain(userId);
+  expect(memberConversations).toContain('"name":"ticketId"');
+  expect(memberConversations).toContain('"name":"createdBy"');
+
+  const managerConversations = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.conversations.byProject({ projectId }), {
+        userId,
+        systemManager: true,
+      }),
+    ).ast,
+  );
+  expect(managerConversations).not.toContain("projectMembership");
+  expect(managerConversations).toContain('"name":"ticketId"');
+  expect(managerConversations).toContain('"name":"createdBy"');
+  expect(managerConversations).toContain(userId);
+
+  const memberEntries = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.conversations.entries({ conversationId }), {
+        userId,
+        systemManager: false,
+      }),
+    ).ast,
+  );
+  expect(memberEntries).toContain("ticketConversation");
+  expect(memberEntries).toContain("projectMembership");
+  expect(memberEntries).toContain(conversationId);
+  expect(memberEntries).toContain(userId);
+  expect(memberEntries).toContain('"ordinal","asc"');
+
+  const managerEntries = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.conversations.entries({ conversationId }), {
+        userId,
+        systemManager: true,
+      }),
+    ).ast,
+  );
+  expect(managerEntries).toContain("ticketConversation");
+  expect(managerEntries).not.toContain("projectMembership");
+  expect(managerEntries).toContain('"name":"createdBy"');
+
+  const memberRequirements = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.requirements.byTicket({ ticketId }), {
+        userId,
+        systemManager: false,
+      }),
+    ).ast,
+  );
+  expect(memberRequirements).toContain('"table":"ticket"');
+  expect(memberRequirements).toContain("projectMembership");
+  expect(memberRequirements).toContain(ticketId);
+  expect(memberRequirements).toContain(userId);
+  expect(memberRequirements).toContain('"ordinal","desc"');
+
+  const managerRequirements = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.requirements.byTicket({ ticketId }), {
+        userId,
+        systemManager: true,
+      }),
+    ).ast,
+  );
+  expect(managerRequirements).not.toContain("projectMembership");
+  expect(managerRequirements).toContain('"ordinal","desc"');
+
+  const memberChanges = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.changes.byProject({ projectId }), {
+        userId,
+        systemManager: false,
+      }),
+    ).ast,
+  );
+  expect(memberChanges).toContain("projectMembership");
+  expect(memberChanges).toContain(projectId);
+  expect(memberChanges).toContain(userId);
+  expect(memberChanges).toContain('"createdAt","desc"');
+
+  const managerChanges = JSON.stringify(
+    asQueryInternals(
+      addContextToQuery(zeroQueries.changes.byProject({ projectId }), {
+        userId,
+        systemManager: true,
+      }),
+    ).ast,
+  );
+  expect(managerChanges).not.toContain("projectMembership");
 });

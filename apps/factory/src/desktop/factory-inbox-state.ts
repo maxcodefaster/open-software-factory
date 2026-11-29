@@ -88,6 +88,7 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
       await new Promise<void>((resolve) => onSettled(resolve));
       if (switching.signal.aborted || dependencies.selectedProjectID() !== item.projectId) return;
     }
+    const conversationTarget = item.target === "conversation" || item.target === "coding";
     if (item.target === "inputs")
       dependencies.openWorkspaceTab({
         id: `inbox-inputs:${item.projectId}:${item.targetId}`,
@@ -96,8 +97,9 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
         settingsProject: { id: item.projectId, name: item.projectName },
         settingsSelection: { scope: "project", category: "monitoring" },
       });
-    else if (item.ticketId) dependencies.selectTicket(item.ticketId, true, true, true, "document");
-    else
+    else if (item.ticketId && !conversationTarget)
+      dependencies.selectTicket(item.ticketId, true, true, true, "document");
+    else if (!item.ticketId)
       dependencies.openWorkspaceTab(
         { id: `chat:${item.projectId}`, view: "chat", label: "Chat" },
         false,
@@ -105,7 +107,6 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
     const navigation = new AbortController();
     inboxNavigation = navigation;
     try {
-      const conversationTarget = item.target === "conversation" || item.target === "coding";
       if (conversationTarget) {
         dependencies.setChatThreadTicketID(item.ticketId ?? undefined);
         dependencies.setConversationSelections((previous) => ({

@@ -8,6 +8,7 @@ import { type createDatabase, drizzleTransaction } from "#db/client";
 import { changeAgentSession, runtimeAttempt, verification as verificationTable } from "#db/schema";
 import type { ForgeRepository } from "#forge/contracts";
 import type { createForgejoClient } from "#forge/forge";
+import { broadcastWorkerGateForChangeIn } from "../conversations/api";
 import { reportFailure } from "../failure-log";
 import type { RuntimeAttemptView } from "../runtime/types";
 
@@ -277,6 +278,18 @@ export function createDeliveryVerification(
           ),
         )
         .returning({ diagnosis: verificationTable.diagnosis });
+      if (succeeded && recorded) {
+        await database.client
+          .begin((tx) =>
+            broadcastWorkerGateForChangeIn(tx, {
+              changeId: change.id,
+              gate: "ready-for-review",
+              gateKey: `ready-for-review:${change.id}:${verification.id}`,
+              summary: "Checks passed — ready for review.",
+            }),
+          )
+          .catch((cause) => reportFailure("delivery.broadcast-review", cause));
+      }
       if (!succeeded) {
         // A competing reconciler may have saved another observed attempt.
         // The correction must use the saved packet, never this process's later read.
@@ -305,10 +318,22 @@ export function createDeliveryVerification(
           .from(changeAgentSession)
           .where(eq(changeAgentSession.changeId, change.id));
         if (sessions[0]?.state !== "committed") return;
-        if ((await failedCorrections(change.id)) >= 3)
+        if ((await failedCorrections(change.id)) >= 3) {
+          await database.client
+            .begin((tx) =>
+              broadcastWorkerGateForChangeIn(tx, {
+                changeId: change.id,
+                gate: "blocked",
+                gateKey: `blocked:${change.id}:${verification.id}`,
+                summary:
+                  "Verification failed 3 times. Review the failures and resume Build manually.",
+              }),
+            )
+            .catch((cause) => reportFailure("delivery.broadcast-blocked", cause));
           throw new Error(
             "Automatic repair paused after three failed Verifications. Review the failures and resume Build manually.",
           );
+        }
         await agent.prompt(
           change.id,
           verificationRepairInstructions({

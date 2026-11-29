@@ -361,75 +361,25 @@ export function OrchestratorTicketCard(props: {
   const refCode = () => ticketReference(props.ticket.id);
 
   return (
-    <article
-      class={`orchestrator-ticket-card${props.selected ? " is-selected" : ""}${props.compact ? " is-compact" : ""}`}
+    <button
+      type="button"
+      class={`orchestrator-ticket-card orchestrator-ticket-chip${props.selected ? " is-selected" : ""}${props.compact ? " is-compact" : ""}`}
       data-stage={stageInfo().stage}
       draggable="true"
+      title={`${refCode()} · ${props.ticket.title} (click to open, drag to split)`}
       onDragStart={(event) =>
         writeDockDragPayload(event, { kind: "ticket", ticketID: props.ticket.id })
       }
+      onClick={(event) => props.onOpen(props.ticket.id, event.altKey)}
     >
-      <button
-        type="button"
-        class="orchestrator-ticket-body"
-        title={`${refCode()} · ${props.ticket.title} (drag to split or drop into chat)`}
-        onClick={(event) => props.onOpen(props.ticket.id, event.altKey)}
-      >
-        <div class="orchestrator-ticket-meta">
-          <span class="orchestrator-stage-dot" data-stage={stageInfo().stage} aria-hidden="true" />
-          <span class="orchestrator-ticket-ref">{refCode()}</span>
-          <span class="orchestrator-ticket-stage">{stageInfo().label}</span>
-        </div>
-        <strong class="orchestrator-ticket-title">{props.ticket.title}</strong>
-      </button>
-
-      <div class="orchestrator-ticket-actions">
-        <Show when={props.onOpenThread}>
-          {(onOpenThread) => (
-            <button
-              type="button"
-              class="orchestrator-ticket-action"
-              aria-label={`Open ${refCode()} thread`}
-              title={`Open ${refCode()} thread`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpenThread()(props.ticket.id);
-              }}
-            >
-              Thread
-            </button>
-          )}
-        </Show>
-        <Show when={props.onAsk}>
-          {(onAsk) => (
-            <button
-              type="button"
-              class="orchestrator-ticket-action"
-              aria-label={`Ask about ${refCode()}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onAsk()(props.ticket);
-              }}
-            >
-              Ask
-            </button>
-          )}
-        </Show>
-        <button
-          type="button"
-          class="orchestrator-ticket-action orchestrator-ticket-open"
-          aria-label={`Open ${refCode()}`}
-          title={`Open ${refCode()} (drag card to split)`}
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onOpen(props.ticket.id, true);
-          }}
-        >
-          <span>Open</span>
-          <span aria-hidden="true">↗</span>
-        </button>
-      </div>
-    </article>
+      <span class="orchestrator-stage-dot" data-stage={stageInfo().stage} aria-hidden="true" />
+      <span class="orchestrator-ticket-ref">{refCode()}</span>
+      <span class="orchestrator-ticket-title">{props.ticket.title}</span>
+      <span class="orchestrator-ticket-stage">{stageInfo().label}</span>
+      <span class="orchestrator-ticket-arrow" aria-hidden="true">
+        ↗
+      </span>
+    </button>
   );
 }
 

@@ -627,6 +627,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     selectTicket: workspaceActions.selectTicket,
     openTicketBeside,
     openTicketThread: (ticketID: string) => void openTicketThread(ticketID),
+    changes: dependencies.changes,
     trashTicket: async (ticket) => {
       await ticketCommands.ticketTrashCommand(ticket.id, "trash");
     },

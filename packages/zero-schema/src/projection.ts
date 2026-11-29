@@ -1,13 +1,17 @@
-import { boolean, enumeration, number, string } from "@rocicorp/zero";
+import { boolean, enumeration, json, number, string } from "@rocicorp/zero";
 import { drizzleZeroConfig } from "drizzle-zero";
 import {
+  change,
+  conversationEntry,
   epic,
   knowledgePage,
   knowledgePageOutline,
   project,
   projectMembership,
   readVersion,
+  requirementRevision,
   ticket,
+  ticketConversation,
   ticketDependency,
 } from "#db/schema";
 import type { DesktopBackgroundKey } from "#interface-domain/background";
@@ -23,6 +27,10 @@ const tables = drizzleZeroConfig(
     knowledgePage,
     knowledgePageOutline,
     readVersion,
+    ticketConversation,
+    conversationEntry,
+    requirementRevision,
+    change,
   },
   {
     suppressDefaultsWarning: true,
@@ -126,6 +134,63 @@ const tables = drizzleZeroConfig(
         resourceId: true,
         revision: string(),
       },
+      ticketConversation: {
+        id: true,
+        projectId: true,
+        ticketId: true,
+        mode: enumeration<"investigate" | "plan" | "build">(),
+        version: number(),
+        createdBy: true,
+        createdAt: number().from("created_at"),
+        updatedAt: number().from("updated_at"),
+        activeCodingContextId: true,
+      },
+      conversationEntry: {
+        id: true,
+        conversationId: true,
+        ordinal: number(),
+        kind: enumeration<
+          "user-message" | "agent-message" | "question" | "answer" | "requirement" | "mode-change"
+        >(),
+        actor: enumeration<"user" | "project-agent" | "change-agent" | "system">(),
+        mode: enumeration<"investigate" | "plan" | "build">(),
+        body: true,
+        payload: json(),
+        inReplyToEntryId: true,
+        requirementRevisionId: true,
+        createdBy: true,
+        createdAt: number().from("created_at"),
+      },
+      requirementRevision: {
+        id: true,
+        ticketId: true,
+        ordinal: number(),
+        canonicalContent: true,
+        contentDigest: true,
+        createdBy: true,
+        createdAt: number().from("created_at"),
+      },
+      change: {
+        id: true,
+        projectId: true,
+        ticketId: true,
+        state: enumeration<
+          | "branch-pending"
+          | "starting"
+          | "active"
+          | "cancelling"
+          | "cancelled"
+          | "failed"
+          | "delivering"
+          | "delivered"
+        >(),
+        version: number(),
+        createdBy: true,
+        createdAt: number().from("created_at"),
+        cancelRequestedAt: true,
+        cancelledAt: true,
+        failure: true,
+      },
     },
   },
 );
@@ -160,5 +225,37 @@ export const schema = {
     knowledgePage: { members },
     knowledgePageOutline: { members },
     readVersion: { members },
+    ticketConversation: {
+      members,
+      entries: [
+        {
+          sourceField: ["id"],
+          destField: ["conversationId"],
+          destSchema: "conversationEntry",
+          cardinality: "many",
+        },
+      ],
+    },
+    conversationEntry: {
+      conversation: [
+        {
+          sourceField: ["conversationId"],
+          destField: ["id"],
+          destSchema: "ticketConversation",
+          cardinality: "one",
+        },
+      ],
+    },
+    requirementRevision: {
+      ticket: [
+        {
+          sourceField: ["ticketId"],
+          destField: ["id"],
+          destSchema: "ticket",
+          cardinality: "one",
+        },
+      ],
+    },
+    change: { members },
   },
 } as const;

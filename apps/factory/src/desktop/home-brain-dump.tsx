@@ -1,8 +1,9 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { TextareaAttachments } from "../attachments/ui";
-import type { Ticket } from "../change/contracts";
+import type { Change, Ticket } from "../change/contracts";
 import { ticketReference } from "../projects/ticket-content";
 import { insertDictatedText, VoiceInputButton } from "../ui/voice-input";
+import { RunningTasksFooter } from "./orchestrator-chrome";
 import "./home-overlay.css";
 
 export interface HomeBrainDumpProps {
@@ -10,9 +11,11 @@ export interface HomeBrainDumpProps {
   projectName: string | undefined;
   busy: boolean;
   tickets: readonly Ticket[];
-  needsYouCount?: number;
-  onOpenOrchestrator?: () => void;
+  changes?: readonly Change[] | undefined;
+  needsYouCount?: number | undefined;
+  onOpenOrchestrator?: (() => void) | undefined;
   onOpenTicket: (ticketID: string, beside?: boolean) => void;
+  onOpenThread?: ((ticketID: string) => void) | undefined;
   onAskOrchestrator: (message: string) => Promise<void>;
 }
 
@@ -240,6 +243,18 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
           </div>
         </div>
       </form>
+      <Show when={props.changes && props.changes.length > 0}>
+        <RunningTasksFooter
+          projectID={props.projectID}
+          changes={props.changes ?? []}
+          tickets={props.tickets}
+          variant="home"
+          onOpenThread={(ticketID) => {
+            if (props.onOpenThread) props.onOpenThread(ticketID);
+            else props.onOpenTicket(ticketID);
+          }}
+        />
+      </Show>
     </div>
   );
 }

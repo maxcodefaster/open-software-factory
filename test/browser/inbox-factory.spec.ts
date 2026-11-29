@@ -96,11 +96,11 @@ test("the Home Needs you strip surfaces questions and archives receipts without 
 
     await expect(page.locator(".dock-orchestrator-badge")).toHaveText("1");
     await page.locator(".dock-orchestrator-button").click();
-    const card = page
-      .locator(".orchestrator-action-card")
+    const bubble = page
+      .locator(".orchestrator-broadcast-bubble")
       .filter({ hasText: "Clarify invoice flow 1" });
-    await expect(card).toBeVisible();
-    await card.getByRole("button", { name: "Open thread", exact: true }).click();
+    await expect(bubble).toBeVisible();
+    await bubble.click();
     const question = page.locator(`#conversation-entry-${questions[0]}`);
     await expect(question).toBeVisible();
     await expect(question).toContainText("Which customer flow for Project 1?");

@@ -3712,9 +3712,13 @@ CREATE VIEW factory.current_promotion WITH (security_invoker='true') AS
   ORDER BY scope_id, (payload->>'ordinal')::integer DESC;
 
 -- Native 71-zero-publication.sql.
--- Run after all Drizzle tables. Only these eight relations belong to Zero replication.
+-- Run after all Drizzle tables. Only these twelve relations belong to Zero replication.
 
 CREATE PUBLICATION factory_zero_publication WITH (publish = 'insert, update, delete, truncate');
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.change;
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.conversation_entry;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.epic;
 
@@ -3728,7 +3732,11 @@ ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.project_member
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.read_version;
 
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.requirement_revision;
+
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.ticket;
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.ticket_conversation;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.ticket_dependency;
 
@@ -3743,5 +3751,5 @@ INSERT INTO factory.operation(id,kind,scope_type,scope_id,idempotency_key,state,
 VALUES(gen_random_uuid(),'attachment.storage','installation','00000000-0000-0000-0000-000000000000','attachment.storage:singleton','ready','{}'::jsonb);
 
 -- Baseline registration.
-INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'b39a54aea49ecfb42f2bfc4b4092aca6df839df208580aa6ec2ecaf1bd46f520');
+INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'313a580aecb4691a7605a94199c7f86ac6dc091983d55a5643e1d1eda06786e2');
 COMMIT;

@@ -273,6 +273,87 @@ export function AssistantThread(props: {
                       props.model.ticketList(),
                       props.model.assistantTicketID(),
                     );
+                  const broadcastPayload = () => {
+                    const raw = entry().payload?.["workerBroadcast"] as
+                      | { ticketId?: unknown; gate?: unknown; summary?: unknown }
+                      | undefined;
+                    if (!raw || typeof raw.ticketId !== "string" || typeof raw.gate !== "string") {
+                      return undefined;
+                    }
+                    return {
+                      ticketId: raw.ticketId,
+                      gate: raw.gate as
+                        | "needs-reply"
+                        | "ready-for-review"
+                        | "blocked"
+                        | "delivered",
+                      summary: typeof raw.summary === "string" ? raw.summary : entry().body,
+                    };
+                  };
+                  const broadcastStatus = () => {
+                    const payload = broadcastPayload();
+                    if (!payload) return undefined;
+                    const ticket = props.model
+                      .ticketList()
+                      .find((candidate) => candidate.id === payload.ticketId);
+                    const pendingInbox = props.model
+                      .needsYouItems()
+                      .find((item) => item.ticketId === payload.ticketId);
+                    if (payload.gate === "delivered" || ticket?.state === "done") {
+                      return {
+                        tone: "is-done",
+                        dot: "is-ready",
+                        tag: "Delivered",
+                        cta: "Open ↗",
+                        resolved: true,
+                        onClick: () => props.model.selectTicket(payload.ticketId),
+                      };
+                    }
+                    if (payload.gate === "ready-for-review") {
+                      const active =
+                        pendingInbox?.target === "review" || ticket?.state === "in-progress";
+                      return {
+                        tone: active ? "is-ready" : "is-done",
+                        dot: "is-ready",
+                        tag: active ? "Ready for review" : "Reviewed",
+                        cta: active ? "Review →" : "Open ↗",
+                        resolved: !active,
+                        onClick: () => {
+                          if (pendingInbox && pendingInbox.target === "review") {
+                            void props.model.openInboxItem(pendingInbox, false);
+                            return;
+                          }
+                          props.model.selectTicket(payload.ticketId);
+                        },
+                      };
+                    }
+                    if (payload.gate === "blocked") {
+                      const active = Boolean(pendingInbox);
+                      return {
+                        tone: active ? "is-attention" : "is-done",
+                        dot: active ? "is-amber" : "is-ready",
+                        tag: active ? "Needs attention" : "Resolved",
+                        cta: active ? "Check build →" : "Open thread",
+                        resolved: !active,
+                        onClick: () => props.model.openTicketThread(payload.ticketId),
+                      };
+                    }
+                    // needs-reply
+                    const stillWaiting = Boolean(pendingInbox && pendingInbox.target !== "review");
+                    return {
+                      tone: stillWaiting ? "is-attention" : "is-done",
+                      dot: stillWaiting ? "is-amber" : "is-ready",
+                      tag: stillWaiting ? "Needs your reply" : "Answered",
+                      cta: stillWaiting ? "Reply →" : "Thread",
+                      resolved: !stillWaiting,
+                      onClick: () => props.model.openTicketThread(payload.ticketId),
+                    };
+                  };
+                  const broadcastData = () => {
+                    const payload = broadcastPayload();
+                    const status = broadcastStatus();
+                    return payload && status ? { payload, status } : undefined;
+                  };
                   return (
                     <Show
                       when={!milestone()}
@@ -282,73 +363,104 @@ export function AssistantThread(props: {
                         </div>
                       }
                     >
-                      <ConversationEntryCard
-                        entry={entry()}
-                        grouped={entryItem().grouped}
-                        answered={
-                          props.model.answeredQuestionIDs().has(entry().id) ||
-                          Boolean(props.model.answerSummary(entry().id))
-                        }
-                        answerSummary={props.model.answerSummary(entry().id)}
-                        requirementCurrent={
-                          props.model.latestRevision()?.id === entry().requirementRevisionId
-                        }
-                        previousRequirement={previousRequirementByEntryID().get(entry().id)}
-                        requirementApproved={Boolean(
-                          props.model
-                            .detail()
-                            ?.revisions.find(
-                              (revision) => revision.id === entry().requirementRevisionId,
-                            )?.approvalId,
-                        )}
-                        requirementVisible={
-                          props.model.workspaceView() === "ticket" &&
-                          Boolean(props.model.assistantTicketID())
-                        }
-                        pending={props.model.assistantPending()}
-                        initialAnswer={props.model.restoredInterviewAnswer(entry().id)}
-                        answerStorageKey={`interview-answer:${props.model.bootstrap.session.user.id}:${entry().id}`}
-                        canAnswer={
-                          props.model.pendingInterview() &&
-                          props.model.currentInterviewQuestion()?.id === entry().id
-                        }
-                        onPause={() => props.model.pauseClarification(true)}
-                        onResume={() => {
-                          props.model.pauseClarification(false);
-                          props.model.setAgentOpen(true);
-                        }}
-                        onAnswer={(event, question) =>
-                          void props.model.answerInterview(event, entry().id, question)
-                        }
-                        onQuickAnswer={(question, answer) =>
-                          void props.model.submitInterviewAnswer(entry().id, question, answer)
-                        }
-                        onRequestCustomReply={
-                          props.onRequestCustomReply
-                            ? (question, selectedOptionIds) => {
-                                const ticketID = props.model.assistantTicketID();
-                                props.onRequestCustomReply?.({
-                                  entryID: entry().id,
-                                  question,
-                                  selectedOptionIds,
-                                  label: ticketID
-                                    ? `Replying to ${ticketReference(ticketID)} question`
-                                    : "Replying to question",
-                                });
+                      <Show
+                        when={broadcastData()}
+                        fallback={
+                          <>
+                            <ConversationEntryCard
+                              entry={entry()}
+                              grouped={entryItem().grouped}
+                              answered={
+                                props.model.answeredQuestionIDs().has(entry().id) ||
+                                Boolean(props.model.answerSummary(entry().id))
                               }
-                            : undefined
+                              answerSummary={props.model.answerSummary(entry().id)}
+                              requirementCurrent={
+                                props.model.latestRevision()?.id === entry().requirementRevisionId
+                              }
+                              previousRequirement={previousRequirementByEntryID().get(entry().id)}
+                              requirementApproved={Boolean(
+                                props.model
+                                  .detail()
+                                  ?.revisions.find(
+                                    (revision) => revision.id === entry().requirementRevisionId,
+                                  )?.approvalId,
+                              )}
+                              requirementVisible={
+                                props.model.workspaceView() === "ticket" &&
+                                Boolean(props.model.assistantTicketID())
+                              }
+                              pending={props.model.assistantPending()}
+                              initialAnswer={props.model.restoredInterviewAnswer(entry().id)}
+                              answerStorageKey={`interview-answer:${props.model.bootstrap.session.user.id}:${entry().id}`}
+                              canAnswer={
+                                props.model.pendingInterview() &&
+                                props.model.currentInterviewQuestion()?.id === entry().id
+                              }
+                              onPause={() => props.model.pauseClarification(true)}
+                              onResume={() => {
+                                props.model.pauseClarification(false);
+                                props.model.setAgentOpen(true);
+                              }}
+                              onAnswer={(event, question) =>
+                                void props.model.answerInterview(event, entry().id, question)
+                              }
+                              onQuickAnswer={(question, answer) =>
+                                void props.model.submitInterviewAnswer(entry().id, question, answer)
+                              }
+                              onRequestCustomReply={
+                                props.onRequestCustomReply
+                                  ? (question, selectedOptionIds) => {
+                                      const ticketID = props.model.assistantTicketID();
+                                      props.onRequestCustomReply?.({
+                                        entryID: entry().id,
+                                        question,
+                                        selectedOptionIds,
+                                        label: ticketID
+                                          ? `Replying to ${ticketReference(ticketID)} question`
+                                          : "Replying to question",
+                                      });
+                                    }
+                                  : undefined
+                              }
+                              onReviewRequirements={() => reviewRequirements(props.model, entry())}
+                              onCitation={(citation) => openCitation(props.model, citation)}
+                            />
+                            <Show when={referencedTickets().length > 0}>
+                              <OrchestratorTicketCardRow
+                                tickets={referencedTickets()}
+                                reviewTicketID={reviewTicketID()}
+                                selectedTicketID={props.model.selectedTicketID()}
+                                onOpen={(ticketID) => props.model.selectTicket(ticketID)}
+                                onOpenThread={(ticketID) => props.model.openTicketThread(ticketID)}
+                              />
+                            </Show>
+                          </>
                         }
-                        onReviewRequirements={() => reviewRequirements(props.model, entry())}
-                        onCitation={(citation) => openCitation(props.model, citation)}
-                      />
-                      <Show when={referencedTickets().length > 0}>
-                        <OrchestratorTicketCardRow
-                          tickets={referencedTickets()}
-                          reviewTicketID={reviewTicketID()}
-                          selectedTicketID={props.model.selectedTicketID()}
-                          onOpen={(ticketID) => props.model.selectTicket(ticketID)}
-                          onOpenThread={(ticketID) => props.model.openTicketThread(ticketID)}
-                        />
+                      >
+                        {(data) => (
+                          <button
+                            type="button"
+                            id={`conversation-entry-${entry().id}`}
+                            class={`agent-message assistant orchestrator-broadcast-bubble ${data().status.tone}${data().status.resolved ? " is-resolved" : ""}`}
+                            onClick={data().status.onClick}
+                          >
+                            <span class="orchestrator-broadcast-eyebrow">
+                              <span
+                                class={`chat-thread-dot ${data().status.dot}`}
+                                aria-hidden="true"
+                              />
+                              <span class="orchestrator-broadcast-ref">
+                                {ticketReference(data().payload.ticketId)}
+                              </span>
+                              <span class="orchestrator-broadcast-state">{data().status.tag}</span>
+                            </span>
+                            <span class="orchestrator-broadcast-body">
+                              {data().payload.summary}
+                            </span>
+                            <span class="orchestrator-broadcast-cta">{data().status.cta}</span>
+                          </button>
+                        )}
                       </Show>
                     </Show>
                   );
@@ -371,20 +483,41 @@ export function AssistantThread(props: {
           />
         </article>
       </Show>
-      <Show when={props.model.assistantPending() && !props.model.streamedAnswer()}>
-        <section
-          class="assistant-reply-placeholder"
+      <Show
+        when={
+          (props.model.assistantPending() && !props.model.streamedAnswer()) ||
+          Boolean(
+            props.model.assistantTicketID() &&
+              props.model.threadChange() &&
+              (props.model.threadChange()?.buildTurnState === "running" ||
+                props.model.threadChange()?.buildTurnState === "queued" ||
+                props.model.threadChange()?.state === "working" ||
+                props.model.threadChange()?.state === "verifying" ||
+                props.model.threadChange()?.state === "delivering"),
+          )
+        }
+      >
+        <article
+          class="agent-message assistant is-working-bubble"
           role="status"
-          aria-label="Assistant responding"
+          aria-label="Assistant working"
           aria-busy="true"
         >
-          <span>{replyProgressLabel(props.model)}</span>
-          <div class="assistant-skeleton" aria-hidden="true">
+          <span class="chat-working-dots" aria-hidden="true">
             <span />
             <span />
             <span />
-          </div>
-        </section>
+          </span>
+          <span class="chat-working-label">
+            {props.model.assistantPending()
+              ? replyProgressLabel(props.model)
+              : props.model.threadChange()?.state === "verifying"
+                ? "Verifying branch…"
+                : props.model.threadChange()?.state === "delivering"
+                  ? "Delivering changes…"
+                  : "Coding Agent working…"}
+          </span>
+        </article>
       </Show>
       <Show
         when={

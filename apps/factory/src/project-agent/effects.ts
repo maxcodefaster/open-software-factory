@@ -6,7 +6,11 @@ import { conversationEntry, ticket } from "#db/schema";
 import type { TechnicalPlanningBase } from "#requirement-domain/technical-design";
 import type { AgentTurnRecord } from "../agent/turn-record";
 import { CommandError } from "../command-error";
-import { appendConversationEntry, lockConversation } from "../conversations/api";
+import {
+  appendConversationEntry,
+  broadcastWorkerGateIn,
+  lockConversation,
+} from "../conversations/api";
 import { saveTechnicalDesignIn } from "../technical-design/api";
 
 export async function persistProjectOutput(
@@ -118,7 +122,7 @@ export async function persistProjectOutput(
   if (output.kind === "round") {
     const question = output.questions[0];
     if (!question) throw new Error("An Interview Round needs a question");
-    await appendConversationEntry(transaction, current.id, {
+    const created = await appendConversationEntry(transaction, current.id, {
       kind: "question",
       actor: "project-agent",
       mode: current.mode,
@@ -136,10 +140,19 @@ export async function persistProjectOutput(
       requirementRevisionId: null,
       ...(command.contextId ? { contextId: command.contextId } : {}),
     });
+    if (current.ticketId) {
+      await broadcastWorkerGateIn(transaction, {
+        projectId: command.projectId,
+        ticketId: current.ticketId,
+        gate: "needs-reply",
+        gateKey: `needs-reply:${current.ticketId}:${created.id}`,
+        summary: question.prompt,
+      });
+    }
     return;
   }
   // A model response is a proposal, never authority to replace an authored document.
-  await appendConversationEntry(transaction, current.id, {
+  const created = await appendConversationEntry(transaction, current.id, {
     kind:
       output.kind === "question"
         ? "question"
@@ -175,4 +188,13 @@ export async function persistProjectOutput(
     requirementRevisionId: null,
     ...(command.contextId ? { contextId: command.contextId } : {}),
   });
+  if (output.kind === "question" && current.ticketId) {
+    await broadcastWorkerGateIn(transaction, {
+      projectId: command.projectId,
+      ticketId: current.ticketId,
+      gate: "needs-reply",
+      gateKey: `needs-reply:${current.ticketId}:${created.id}`,
+      summary: output.question.prompt,
+    });
+  }
 }

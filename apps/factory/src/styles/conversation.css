@@ -1592,20 +1592,9 @@
   :is(.agent-message, .conversation-question, .conversation-requirement) > .agent-message-actions {
     position: absolute;
     z-index: 2;
-    inset-block-start: var(--space-1);
-    inset-inline-end: var(--space-1);
+    inset-block-start: calc(var(--space-2) * -1);
+    inset-inline-end: var(--space-2);
     pointer-events: none;
-  }
-
-  .agent-message.user > .agent-message-actions {
-    inset-block-start: var(--space-1);
-    inset-inline-end: var(--space-1-5);
-  }
-
-  .conversation-question > .agent-message-actions {
-    inset-block-start: auto;
-    inset-block-end: var(--space-2-5);
-    inset-inline-end: var(--space-3);
   }
 
   :is(.agent-message, .conversation-question, .conversation-requirement)
@@ -1642,7 +1631,7 @@
   }
 }
 
-/* Clean modern Messenger layout: crisp right-aligned user bubbles + left-aligned Orchestrator turns */
+/* Model A: Symmetrical, calm Messenger bubbles (User right <=80%, Assistant left <=84%, zero avatar/header noise) */
 .chat-surface .agent-messages {
   gap: var(--space-1-5);
   padding: var(--space-3-5) var(--space-4) var(--space-5);
@@ -1656,15 +1645,18 @@
 }
 
 .chat-surface .agent-message.assistant {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: start;
-  gap: 0 var(--space-2);
-  width: 100%;
-  max-width: 100%;
-  align-self: stretch;
+  display: block;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 84%;
+  align-self: flex-start;
   margin: var(--space-2) 0 0;
-  padding: 0;
+  padding: var(--space-2-5) var(--space-3-5);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) var(--radius-xs);
+  background: color-mix(in srgb, var(--material-card) 94%, transparent);
+  color: var(--color-ink);
+  box-shadow: 0 1px 2px rgb(20 26 22 / 4%);
 }
 
 .chat-surface .agent-message.assistant:first-child {
@@ -1675,59 +1667,24 @@
   margin-top: var(--space-0-5);
 }
 
-.chat-surface .msg-avatar-col {
-  display: flex;
-  justify-content: center;
-  padding-top: var(--space-0-5);
-}
-
-.chat-surface .msg-main-col {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-1);
-}
-
-.chat-surface .msg-meta-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.chat-surface .agent-message-avatar {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--material-accent);
-  color: var(--color-river-deep);
-}
-
-.chat-surface .agent-message-avatar > svg {
-  width: 13px;
-  height: 13px;
-}
-
-.chat-surface .agent-message-sender {
-  color: var(--color-ink-soft);
-  font: var(--weight-semibold) var(--text-xs) / 1.25 var(--font-interface);
-}
-
-.chat-surface .msg-time {
-  color: var(--color-ink-faint);
-  font: var(--weight-regular) 11px / 1.2 var(--font-technical);
-}
-
 .chat-surface .agent-messages .markdown-body {
   font-size: var(--text-sm);
-  line-height: 1.56;
+  line-height: 1.54;
   color: var(--color-ink);
   overflow-wrap: anywhere;
 }
 
+.chat-surface .agent-messages .markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.chat-surface .agent-messages .markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
 .chat-surface .agent-message.user {
   display: block;
+  box-sizing: border-box;
   width: fit-content;
   max-width: 80%;
   align-self: flex-end;
@@ -1735,8 +1692,9 @@
   padding: 0;
 }
 
-.chat-surface .agent-message.user.is-grouped {
-  margin-top: var(--space-0-5);
+.chat-surface .agent-message.user.is-grouped,
+.chat-surface .agent-message.user.is-poll-answer {
+  margin-top: var(--space-1);
 }
 
 .chat-surface .agent-message.user > .markdown-body {
@@ -1764,28 +1722,96 @@
   overflow-x: auto;
 }
 
-.chat-surface .conversation-question {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  margin: var(--space-1-5) 0 0;
+/* Telegram-Poll style Interview Bubble (lives inside the exact same left-aligned assistant bubble grammar) */
+.chat-surface .agent-message.assistant.conversation-question {
+  display: grid;
+  gap: var(--space-2);
+  width: 86%;
+  max-width: 86%;
   padding: var(--space-3) var(--space-3-5);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--material-card) 92%, transparent);
 }
 
-.chat-surface .answered-question {
-  box-sizing: border-box;
+.chat-surface .agent-message.assistant.conversation-question.is-answered {
   width: fit-content;
-  max-width: 100%;
-  margin: var(--space-1) 0 0;
-  padding: var(--space-1) var(--space-2-5);
-  border-left: 2px solid var(--line-default);
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-  background: transparent;
+  max-width: 84%;
+  background: color-mix(in srgb, var(--material-card) 74%, transparent);
+}
+
+.chat-surface .interview-poll-frozen {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-0-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-surface .interview-poll-frozen-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  font-size: var(--text-xs);
+  color: var(--color-ink-faint);
+}
+
+.chat-surface .interview-poll-frozen-item.is-chosen {
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+}
+
+.chat-surface .interview-poll-check {
+  flex: none;
+  color: var(--color-river-deep);
+  font-size: var(--text-xs);
+}
+
+/* Calm in-thread Working / Thinking Bubble (replaces heavy skeleton block) */
+@keyframes chat-working-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 0.95;
+    transform: translateY(-2px);
+  }
+}
+
+.chat-surface .agent-message.assistant.is-working-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   color: var(--color-ink-muted);
   font-size: var(--text-xs);
+}
+
+.chat-working-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chat-working-dots > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-river-deep);
+  animation: chat-working-dot 1.2s infinite ease-in-out;
+}
+
+.chat-working-dots > span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.chat-working-dots > span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.chat-working-label {
+  color: var(--color-ink-muted);
+  font-weight: var(--weight-medium);
 }
 
 .chat-surface .chat-chapter-divider {
@@ -1812,10 +1838,10 @@
 }
 
 .chat-surface .agent-input-shell:has(textarea:focus-visible) {
-  border-color: var(--color-river-deep);
+  border-color: color-mix(in srgb, var(--color-river-deep) 34%, var(--line-default));
   box-shadow:
-    var(--shadow-focus),
-    0 4px 18px rgb(25 32 27 / 9%);
+    0 0 0 2px color-mix(in srgb, var(--color-river-deep) 10%, transparent),
+    0 4px 16px rgb(25 32 27 / 8%);
 }
 
 .chat-surface .agent-composer {
@@ -1893,17 +1919,18 @@
   border-color: var(--line-default);
 }
 
-/* Compact Discord-style left-accent embeds for Spec / Epic Proposals */
-.conversation-requirement.spec-proposal-card {
-  border: 0;
-  background: transparent;
+/* Rich Spec / Epic Proposal Bubble (same left-aligned bubble family) */
+.chat-surface .agent-message.assistant.conversation-requirement.spec-proposal-card {
+  width: 88%;
+  max-width: 88%;
+  padding: var(--space-2-5) var(--space-3);
 }
 
 .spec-proposal-commentary {
   color: var(--color-ink);
   font-size: var(--text-sm);
-  line-height: 1.56;
-  margin-bottom: var(--space-1);
+  line-height: 1.54;
+  margin-bottom: var(--space-2);
 }
 
 .spec-proposal-sheet {
@@ -1911,10 +1938,10 @@
   gap: var(--space-2);
   padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--line-subtle);
-  border-left: 3px solid var(--color-river-deep);
+  border-left: 2px solid var(--color-river-deep);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
-  background: color-mix(in srgb, var(--material-card) 86%, transparent);
+  background: color-mix(in srgb, var(--material-window) 68%, transparent);
   transition: border-color var(--duration-fast) var(--ease-standard);
 }
 

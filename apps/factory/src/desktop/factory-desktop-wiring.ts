@@ -152,7 +152,11 @@ export function createFactoryDesktopWiring(dependencies: FactoryDesktopWiringDep
   });
 
   const reads = createDesktopReads({
+    userID: () => dependencies.userID,
     selectedProjectID: dependencies.selectedProjectID,
+    ticketList: board.ticketList,
+    conversation: conversationState.current,
+    changes: dependencies.changes,
     setChanges: dependencies.setChanges,
     setAttempts: dependencies.setAttempts,
     setAppPreviews: dependencies.setAppPreviews,

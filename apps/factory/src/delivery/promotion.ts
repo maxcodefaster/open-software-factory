@@ -10,6 +10,7 @@ import {
 } from "#db/schema";
 import type { ForgeRepository } from "#forge/contracts";
 import type { createForgejoClient } from "#forge/forge";
+import { broadcastWorkerGateIn } from "../conversations/api";
 import type { RuntimeAttemptView } from "../runtime/types";
 
 type PromotionChange = {
@@ -79,6 +80,17 @@ export function createDeliveryPromotion(
         .where(
           and(eq(operationTable.id, promotion.id), eq(operationTable.kind, "delivery.promotion")),
         );
+      await database.client
+        .begin((tx) =>
+          broadcastWorkerGateIn(tx, {
+            projectId: change.projectID,
+            ticketId: change.ticketID,
+            gate: "blocked",
+            gateKey: `blocked-promotion:${change.id}:${promotion.id}`,
+            summary: "Replacement Staging failed before readiness.",
+          }),
+        )
+        .catch(() => {});
       return;
     }
     if (promotion.replacementState !== "ready") return;
@@ -138,6 +150,12 @@ export function createDeliveryPromotion(
         .update(ticket)
         .set({ state: "done", version: query`${ticket.version} + 1`, updatedAt: query`now()` })
         .where(eq(ticket.id, change.ticketID));
+      await broadcastWorkerGateIn(transaction, {
+        projectId: change.projectID,
+        ticketId: change.ticketID,
+        gate: "delivered",
+        gateKey: `delivered:${change.id}`,
+      });
     });
     await cleanupDelivery(change, repository, promotion);
   }

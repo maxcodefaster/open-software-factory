@@ -152,10 +152,10 @@ test("end-to-end Orchestrator UX: single composer, decoupled threads, DB state p
   await page.locator(".dock-orchestrator-button").click();
   await expect(page.locator(".stage-pane-chat")).toBeVisible();
   await expect(page.locator(".home-bottom-composer-dock")).toHaveCount(0);
-  await expect(page.locator(".orchestrator-action-card.is-attention")).toHaveCount(1);
-  // Needs-action cards must NOT show a broken dismiss button that triggers HTTP 409
+  await expect(page.locator(".orchestrator-broadcast-bubble.is-attention")).toHaveCount(1);
+  // Needs-action broadcasts must NOT show a broken dismiss button that triggers HTTP 409
   await expect(
-    page.locator(".orchestrator-action-card.is-attention .orchestrator-action-dismiss"),
+    page.locator(".orchestrator-broadcast-bubble.is-attention .orchestrator-action-dismiss"),
   ).toHaveCount(0);
 
   // 3. Decoupled Ticket click with Chat CLOSED keeps Chat CLOSED
@@ -176,13 +176,18 @@ test("end-to-end Orchestrator UX: single composer, decoupled threads, DB state p
   await expect(page.locator(".chat-header-back")).toBeVisible();
   await expect(page.locator(".chat-header-spec-link")).toBeVisible();
 
-  // Unified Interview Reply Flow: 1-click option buttons + custom reply via ONE bottom composer (zero custom textarea!)
-  await expect(page.locator(".conversation-question")).toContainText(
+  // Unified Interview Reply Flow (Model A Telegram-Poll bubble + zero Pause clutter + direct typing in ONE bottom composer)
+  await expect(page.locator(".agent-message.assistant.conversation-question")).toContainText(
     "When should invoices generate?",
   );
   await expect(page.locator('.conversation-question textarea[name="custom"]')).toHaveCount(0);
-  await page.getByRole("button", { name: /Write custom answer/i }).click();
-  await expect(page.locator(".chat-composer-context-strip.is-reply")).toBeVisible();
+  await expect(
+    page.locator(".conversation-question").getByRole("button", { name: /^Pause$/i }),
+  ).toHaveCount(0);
+  await expect(page.locator('.agent-panel textarea[name="message"]')).toHaveAttribute(
+    "placeholder",
+    /custom answer or question/i,
+  );
   await expect(page.locator(".agent-panel textarea:visible")).toHaveCount(1);
 
   // 5. DB persistence across full reload (factory.user_desktop_state)
