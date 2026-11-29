@@ -114,6 +114,10 @@ export interface DocumentWindowModel {
   pending: () => boolean;
   confirmEpicWork: (entryID: string, proposal: EpicProposal) => Promise<boolean>;
   personalDrafts: Map<string, PersonalTicketDraft>;
+  openTicketDraft?:
+    | ((proposed?: PersonalTicketDraft, stage?: "inbox" | "ready") => void)
+    | undefined;
+  scopedTickets?: (() => Ticket[]) | undefined;
   selectedProjectID: SourceAccessor<string | undefined>;
   publishTicketDraft: (
     draft: PersonalTicketDraft,

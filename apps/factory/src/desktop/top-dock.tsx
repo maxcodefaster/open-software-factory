@@ -90,6 +90,7 @@ export interface TopDockModel {
     scope: "personal" | "project" | "system";
     category: "people" | "security" | "monitoring";
   }) => void;
+  openShortcuts?: () => void;
   setError: (message: string) => void;
 }
 
@@ -112,7 +113,10 @@ function userAvatarUrl(user: FactoryDesktopProps["session"]["user"]): string | u
   return trimmed ? trimmed : undefined;
 }
 
-export function TopDock(props: { model: TopDockModel }) {
+export function TopDock(props: {
+  model: TopDockModel;
+  onOpenShortcuts?: (() => void) | undefined;
+}) {
   const model = untrack(() => props.model);
   const [signingOut, setSigningOut] = createSignal(false);
   const [avatarFailed, setAvatarFailed] = createSignal(false);
@@ -142,6 +146,8 @@ export function TopDock(props: { model: TopDockModel }) {
   const dockApps: ReadonlyArray<{
     id: "home" | "wiki" | "ide" | "preview";
     label: string;
+    tooltip: string;
+    kbd: string;
     icon: IconName;
     active: () => boolean;
     disabled: () => boolean;
@@ -151,6 +157,8 @@ export function TopDock(props: { model: TopDockModel }) {
     {
       id: "home",
       label: "Home",
+      tooltip: "Home board",
+      kbd: "G,H",
       icon: "home",
       active: () => model.space() === "board",
       disabled: () => false,
@@ -159,6 +167,8 @@ export function TopDock(props: { model: TopDockModel }) {
     {
       id: "wiki",
       label: "Wiki",
+      tooltip: "Wiki (⌥-click to split)",
+      kbd: "G,W",
       icon: "knowledge",
       active: () => model.space() === "wiki",
       disabled: () => !model.selectedProject(),
@@ -168,6 +178,8 @@ export function TopDock(props: { model: TopDockModel }) {
     {
       id: "ide",
       label: "IDE",
+      tooltip: "IDE (⌥-click to split)",
+      kbd: "G,I",
       icon: "ide",
       active: () => model.activeSlots().includes("ide"),
       disabled: () => !model.selectedProject() || !model.canDevelopProject(),
@@ -177,6 +189,8 @@ export function TopDock(props: { model: TopDockModel }) {
     {
       id: "preview",
       label: "Preview",
+      tooltip: "Preview (⌥-click to split)",
+      kbd: "G,P",
       icon: "preview",
       active: () => model.activeSlots().includes("preview"),
       disabled: () => !model.selectedProject() || !model.hasLiveApp(),
@@ -199,11 +213,15 @@ export function TopDock(props: { model: TopDockModel }) {
           }
           aria-pressed={model.orchestratorActive() ? "true" : "false"}
           data-active={model.orchestratorActive() ? "true" : "false"}
-          title={
+          data-tip={
             model.needsYouCount() > 0
-              ? `Factory Assistant (⌘J) · ${model.needsYouCount()} waiting`
-              : "Factory Assistant (⌘J)"
+              ? `Orchestrator · ${model.needsYouCount()} waiting`
+              : model.orchestratorActive()
+                ? "Hide Orchestrator"
+                : "Open Orchestrator"
           }
+          data-tip-kbd="⌘J"
+          data-tip-speed={model.needsYouCount() > 0 ? "quick" : "normal"}
           disabled={!model.selectedProject()}
           draggable="false"
           onClick={() => model.openOrchestrator(true)}
@@ -236,7 +254,7 @@ export function TopDock(props: { model: TopDockModel }) {
             aria-expanded={model.activeMenu() === "project-menu" ? "true" : "false"}
             aria-controls="project-popover"
             data-active={model.activeMenu() === "project-menu" ? "true" : "false"}
-            title={model.selectedProject()?.name ?? "Choose project"}
+            data-tip="Switch project"
             onClick={() => model.toggleMenu("project-menu")}
           >
             <span class="dock-project-name">
@@ -341,9 +359,8 @@ export function TopDock(props: { model: TopDockModel }) {
                 aria-current={app.active() ? "page" : undefined}
                 data-active={app.active() ? "true" : "false"}
                 disabled={app.disabled()}
-                title={
-                  app.drag ? `${app.label} (drag to split, ⌥-click to open beside)` : app.label
-                }
+                data-tip={app.tooltip}
+                data-tip-kbd={app.kbd}
                 draggable={app.drag && !app.disabled() ? "true" : "false"}
                 onDragStart={(event) => {
                   if (app.drag) writeDockDragPayload(event, app.drag);
@@ -369,7 +386,7 @@ export function TopDock(props: { model: TopDockModel }) {
                       onDragStart={(event) =>
                         writeDockDragPayload(event, { kind: "ticket", ticketID: pill().ticketID })
                       }
-                      title={`${pill().ref} · ${pill().title} (drag to split)`}
+                      data-tip={`${pill().ref} · ${pill().title}`}
                       aria-current={pill().active ? "page" : undefined}
                       onClick={(event) => model.openTicketPill(pill().ticketID, event.altKey)}
                     >
@@ -420,7 +437,8 @@ export function TopDock(props: { model: TopDockModel }) {
                 ? "true"
                 : "false"
             }
-            title={`${currentUser().name} · Settings (⌘,)`}
+            data-tip={currentUser().name}
+            data-tip-kbd="⌘,"
             onClick={() => {
               model.toggleMenu("profile-menu");
             }}
@@ -479,6 +497,22 @@ export function TopDock(props: { model: TopDockModel }) {
                     <span class="dock-attention-badge">{model.settingsAlertCount()}</span>
                   </Show>
                 </button>
+                <Show when={props.onOpenShortcuts ?? model.openShortcuts}>
+                  {(openShortcuts) => (
+                    <button
+                      type="button"
+                      class="dock-account-item"
+                      onClick={() => {
+                        model.closeMenus();
+                        openShortcuts()();
+                      }}
+                    >
+                      <Icon name="search" />
+                      <span class="dock-account-label">Keyboard shortcuts</span>
+                      <kbd class="dock-account-kbd">?</kbd>
+                    </button>
+                  )}
+                </Show>
               </div>
               <button
                 type="button"

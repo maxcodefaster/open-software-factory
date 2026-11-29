@@ -21,6 +21,34 @@ const KnowledgeWorkspace = lazy(async () => ({
 export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
   const model = untrack(() => props.model);
 
+  const optimisticTicket = () => {
+    if (model.workspaceView() !== "ticket" || model.detail()) return undefined;
+    const id = model.activeWorkspaceTab()?.ticketID;
+    if (!id) return undefined;
+    return model.scopedTickets?.().find((candidate) => candidate.id === id);
+  };
+
+  function createTicketFromWikiSelection(selectedText: string, pageTitle?: string) {
+    if (!model.openTicketDraft) return;
+    const lines = selectedText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const firstLine = (lines[0] ?? selectedText.trim())
+      .replace(/^[-*•#>\d.\s[\]xX]+/, "")
+      .trim()
+      .slice(0, 140);
+    const title = firstLine || "Follow-up from Wiki";
+    const body = pageTitle
+      ? `${selectedText.trim()}\n\n_Created from Wiki: ${pageTitle}_`
+      : selectedText.trim();
+    model.openTicketDraft({
+      id: crypto.randomUUID(),
+      title,
+      description: body.slice(0, 10_000),
+    });
+  }
+
   async function moveKnowledgePage(input: {
     pageId: string;
     parentId: string | null;
@@ -214,6 +242,29 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
             />
           )}
         </Match>
+        <Match when={optimisticTicket()}>
+          {(cached) => (
+            <section
+              class="ticket-workspace ticket-optimistic-shell"
+              aria-label="Ticket preview"
+              aria-busy="true"
+            >
+              <div class="ticket-editor-frame">
+                <article class="ticket-document" aria-label="Ticket document">
+                  <header class="ticket-document-heading workspace-heading">
+                    <div class="ticket-eyebrow">
+                      <span class="ticket-reference-pill">{ticketReference(cached().id)}</span>
+                    </div>
+                    <h1 class="ticket-title workspace-heading-title">{cached().title}</h1>
+                  </header>
+                  <Show when={cached().description.trim()}>
+                    <p class="ticket-description">{cached().description}</p>
+                  </Show>
+                </article>
+              </div>
+            </section>
+          )}
+        </Match>
         <Match when={model.workspaceView() === "knowledge"}>
           <KnowledgeWorkspace
             projectID={model.selectedProjectID() ?? ""}
@@ -251,6 +302,9 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
             onArchive={() => void model.archiveKnowledgePage()}
             onMove={moveKnowledgePage}
             onIcon={updateKnowledgePageIcon}
+            onCreateTicketFromSelection={
+              model.openTicketDraft ? createTicketFromWikiSelection : undefined
+            }
           />
         </Match>
         <Match when={model.workspaceView() === "inbox"}>

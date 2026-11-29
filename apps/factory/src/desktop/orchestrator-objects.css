@@ -761,7 +761,36 @@
   backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
   text-transform: none;
   letter-spacing: normal;
-  animation: menu-in var(--duration-fast) var(--ease-enter);
+  transform-origin: top left;
+  animation: thread-switcher-in 140ms var(--ease-enter);
+}
+
+@keyframes thread-switcher-in {
+  from {
+    opacity: 0;
+    transform: translate(-3px, -5px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+.chat-thread-filter input {
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-2-5);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--material-input);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+}
+
+.chat-thread-filter input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+  border-color: var(--line-accent);
 }
 
 .chat-thread-group {

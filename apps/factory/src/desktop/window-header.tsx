@@ -75,7 +75,8 @@ export function WindowHeader(props: WindowHeaderProps) {
             type="button"
             class="bare-icon window-utility-button"
             aria-label="Swap left and right panes"
-            title="Swap Left ↔ Right (or drag titlebar)"
+            data-tip="Swap left & right panes"
+            data-tip-speed="quick"
             onClick={() => props.onSwap?.()}
           >
             <span aria-hidden="true">⇄</span>
@@ -86,7 +87,7 @@ export function WindowHeader(props: WindowHeaderProps) {
             type="button"
             class="bare-icon window-close-button"
             aria-label={props.closeLabel ?? `Close ${props.title}`}
-            title={props.closeLabel ?? "Close"}
+            data-tip={props.closeLabel ?? "Close"}
             onClick={() => props.onClose?.()}
           >
             <Icon name="close" />

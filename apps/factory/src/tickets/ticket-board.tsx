@@ -293,7 +293,9 @@ export function TicketBoardContents(props: {
                         type="button"
                         class="lane-add-ticket"
                         aria-label="New ticket"
-                        title="New ticket (N)"
+                        data-tip="New ticket"
+                        data-tip-kbd="N"
+                        data-tip-speed="quick"
                         disabled={props.pending}
                         onClick={() => props.onCreateTicket?.()}
                       >

@@ -104,7 +104,8 @@ export function AssistantPanel(props: {
                     type="button"
                     class="chat-header-status-pill is-waiting"
                     aria-label={`${model.needsYouItems().length} waiting on you`}
-                    title="Show items waiting on you"
+                    data-tip="Items waiting on you"
+                    data-tip-speed="quick"
                     onClick={() => setSwitcherOpen((open) => !open)}
                   >
                     <span class="chat-thread-dot is-amber" aria-hidden="true" />
@@ -116,7 +117,8 @@ export function AssistantPanel(props: {
                     type="button"
                     class="chat-header-status-pill is-running"
                     aria-label={`${model.runningBuildCount()} builds running`}
-                    title="Show running builds"
+                    data-tip="Active Coding Agents"
+                    data-tip-speed="quick"
                     onClick={() => setSwitcherOpen((open) => !open)}
                   >
                     <span class="chat-thread-dot is-running" aria-hidden="true" />
@@ -131,7 +133,8 @@ export function AssistantPanel(props: {
                 <button
                   type="button"
                   class="chat-header-back"
-                  title="Back to Orchestrator"
+                  data-tip="Back to Orchestrator"
+                  data-tip-speed="quick"
                   onClick={() => {
                     setSwitcherOpen(false);
                     model.returnToOrchestrator();
@@ -143,7 +146,8 @@ export function AssistantPanel(props: {
                 <button
                   type="button"
                   class="chat-header-spec-link"
-                  title={threadTicket()?.title ?? "Open Ticket spec"}
+                  data-tip={threadTicket()?.title ?? "Open Ticket specification"}
+                  data-tip-speed="quick"
                   onClick={() => model.selectTicket(id())}
                 >
                   <span>Spec</span>
@@ -161,7 +165,8 @@ export function AssistantPanel(props: {
                 type="button"
                 class="bare-icon window-utility-button"
                 aria-label={props.split ? "Expand chat to full width" : "Dock chat as side panel"}
-                title={props.split ? "Expand to full width" : "Dock as side panel"}
+                data-tip={props.split ? "Expand to full width" : "Dock as side panel"}
+                data-tip-speed="quick"
                 onClick={() => onToggleExpand()()}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -179,7 +184,8 @@ export function AssistantPanel(props: {
             type="button"
             class="bare-icon window-utility-button"
             aria-label="Close Assistant"
-            title="Close Assistant"
+            data-tip="Close Assistant"
+            data-tip-kbd="⌘J"
             onClick={() => {
               if (props.onCloseWindow) props.onCloseWindow();
               else model.collapseTicketChat();

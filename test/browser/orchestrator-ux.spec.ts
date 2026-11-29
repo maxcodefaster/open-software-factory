@@ -305,3 +305,140 @@ test("end-to-end Orchestrator UX: single composer, decoupled threads, DB state p
 
   expect(errors).toEqual([]);
 });
+
+test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimistic Ticket paint, thread switcher arrows, and Wiki selection-to-ticket", async ({
+  page,
+}) => {
+  if (!database) throw new Error("Database not initialized");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await mockFactoryFunctions(page, {
+    workspaces: {
+      ensurePersonalSource: async () => {
+        throw new CommandError("unavailable", "Owned craft fixture has no runtime");
+      },
+      ensureEditor: async () => {
+        throw new CommandError("unavailable", "Owned craft fixture has no runtime");
+      },
+    },
+  });
+
+  const projectID = crypto.randomUUID();
+  createdProjects.push(projectID);
+  const slug = `linear-craft-${projectID.slice(0, 8)}`;
+  const ticketID = crypto.randomUUID();
+  const wikiPageID = crypto.randomUUID();
+  const commit = "b".repeat(40);
+
+  await database.client.begin(async (sql) => {
+    await sql`
+      INSERT INTO factory.project(
+        id, slug, name, repository_url, default_branch, actor_template_path, created_by, desktop_background_key
+      ) VALUES (
+        ${projectID}, ${slug}, 'Linear Craft Studio',
+        'https://example.invalid/craft.git', 'main', '.factory/actor-template.json', ${userID}, 'river-landscape'
+      )
+    `;
+    await sql`
+      INSERT INTO factory.ticket(id, project_id, title, description, state, created_by)
+      VALUES (${ticketID}, ${projectID}, 'Instant optimistic ticket paint', 'Rendered straight from local Zero cache.', 'ready', ${userID})
+    `;
+    await sql`
+      INSERT INTO factory.knowledge_page(id, project_id, slug, title, current_body, generated_body, source_commit_sha, created_by)
+      VALUES (${wikiPageID}, ${projectID}, 'architecture-notes', 'Architecture Notes', 'Improve retry jitter for webhook delivery.', 'Improve retry jitter for webhook delivery.', ${commit}, ${userID})
+    `;
+  });
+
+  await openProjectMenu(page);
+  await page.getByRole("button").filter({ hasText: slug }).click();
+  await expect(page.getByRole("region", { name: "Ticket board" })).toBeVisible();
+
+  // 1. OS-grade Smart Tooltip with warm-up intent transfer (0ms on adjacent hover) + <kbd> chips
+  await page.locator(".dock-orchestrator-button").hover();
+  const tooltip = page.locator(".factory-smart-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("⌘J");
+
+  // Moving immediately to Home button transfers tooltip with data-instant="true" and G H chips
+  await page.getByRole("button", { name: "Home", exact: true }).hover();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveAttribute("data-instant", "true");
+  await expect(tooltip).toContainText("Home board");
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toHaveCount(0);
+
+  // 2. Keyboard shortcuts dialog (?) and G -> W / G -> H chords
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
+
+  // G -> W navigates directly to Wiki
+  await page.keyboard.press("g");
+  await page.keyboard.press("w");
+  await expect(page.locator(".workspace-window-knowledge")).toBeVisible();
+
+  // 3. Wiki Selection-to-Ticket (+ Ticket inside floating Selection Toolbar)
+  await page.getByRole("button", { name: "Architecture Notes", exact: true }).click();
+  await expect(page.locator(".knowledge-article")).toContainText("Improve retry jitter");
+  await page.locator(".knowledge-article").click();
+  const wikiEditable = page.locator('.markdown-editor [contenteditable="true"]').first();
+  await expect(wikiEditable).toBeVisible();
+  await wikiEditable.locator("p").first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  const createFromWiki = page.locator(".selection-toolbar").getByRole("button", {
+    name: "Create ticket",
+    exact: true,
+  });
+  await expect(createFromWiki).toBeVisible();
+  await createFromWiki.click();
+  await expect(page.locator(".ticket-draft-workspace")).toBeVisible();
+  await expect(page.getByLabel("Ticket title", { exact: true })).toHaveValue(
+    "Improve retry jitter for webhook delivery.",
+  );
+
+  // 4. G -> H returns to Home cleanly
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Ticket board" })).toBeVisible();
+
+  // 5. Thread Switcher keyboard navigation & focus return to trigger on Escape
+  await page.locator(".dock-orchestrator-button").click();
+  await page.locator(".chat-header-switcher-trigger").click();
+  await expect(page.locator(".chat-thread-switcher")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".chat-thread-switcher")).toHaveCount(0);
+  await expect(page.locator(".chat-header-switcher-trigger")).toBeFocused();
+
+  // 6. Zero-latency optimistic Ticket canvas while getTicketDetail is slow
+  await page.locator(".dock-orchestrator-button").click();
+  let releaseTicketRead: (() => void) | undefined;
+  const ticketReadHeld = new Promise<void>((resolve) => {
+    releaseTicketRead = resolve;
+  });
+  await page.route("**/_server/**", async (route) => {
+    const body = route.request().postData() ?? "";
+    if (body.includes(ticketID)) {
+      await ticketReadHeld;
+    }
+    await route.continue();
+  });
+  await page
+    .getByRole("region", { name: "Ticket board" })
+    .getByRole("button", { name: /Instant optimistic ticket paint/ })
+    .click();
+  // Title & description appear immediately from local Zero cache while server detail is still held!
+  await expect(page.locator(".ticket-optimistic-shell")).toContainText(
+    "Instant optimistic ticket paint",
+  );
+  await expect(page.locator(".ticket-optimistic-shell")).toContainText(
+    "Rendered straight from local Zero cache.",
+  );
+  releaseTicketRead?.();
+  await expect(page.locator(".ticket-optimistic-shell")).toHaveCount(0);
+  await expect(page.getByRole("article", { name: "Ticket document", exact: true })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});

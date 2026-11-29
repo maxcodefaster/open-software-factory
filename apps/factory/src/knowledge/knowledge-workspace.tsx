@@ -63,6 +63,7 @@ export function KnowledgeWorkspace(props: {
   onMove(move: PageMove): Promise<void>;
   onIcon(icon: (typeof knowledgeIcons)[number]): Promise<void>;
   onOpenIDE(): void;
+  onCreateTicketFromSelection?: ((selectedText: string, pageTitle?: string) => void) | undefined;
   onRestore(pageID: string, revisionID: string, expectedVersion: number): Promise<KnowledgeSave>;
 }) {
   const draftStore = untrack(() => props.drafts);
@@ -534,6 +535,7 @@ export function KnowledgeWorkspace(props: {
               onIcon={props.onIcon}
               onOpenIDE={props.onOpenIDE}
               onNavigate={navigateWiki}
+              onCreateTicketFromSelection={props.onCreateTicketFromSelection}
             />
           </Show>
         </div>

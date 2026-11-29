@@ -54,33 +54,11 @@ export function OrchestratorThreadSwitcher(props: {
   onClose: () => void;
 }) {
   let panelRef: HTMLDivElement | undefined;
-
-  createEffect(
-    () => props.open,
-    (isOpen) => {
-      if (!isOpen || typeof window === "undefined") return;
-      const onPointerDown = (event: PointerEvent) => {
-        const target = event.target as HTMLElement | null;
-        if (
-          target &&
-          (panelRef?.contains(target) || target.closest(".chat-header-switcher-anchor"))
-        )
-          return;
-        props.onClose();
-      };
-      const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        props.onClose();
-      };
-      document.addEventListener("pointerdown", onPointerDown, true);
-      window.addEventListener("keydown", onKeyDown);
-      return () => {
-        document.removeEventListener("pointerdown", onPointerDown, true);
-        window.removeEventListener("keydown", onKeyDown);
-      };
-    },
-  );
+  let filterRef: HTMLInputElement | undefined;
+  const [filterQuery, setFilterQuery] = createSignal("");
+  // Linear stable-order principle: snapshot row order when opened so live background
+  // sync never shifts items out from under the user's cursor while selecting.
+  const [frozenTicketOrder, setFrozenTicketOrder] = createSignal<readonly string[]>([]);
 
   const runningBuilds = createMemo(() => {
     const projectID = props.model.selectedProjectID();
@@ -94,7 +72,7 @@ export function OrchestratorThreadSwitcher(props: {
       }));
   });
 
-  const ticketThreads = createMemo<Ticket[]>(() => {
+  const allTicketThreads = createMemo<Ticket[]>(() => {
     const runningIDs = new Set(runningBuilds().map((entry) => entry.change.ticketId));
     const needsIDs = new Set(
       props.model
@@ -102,7 +80,7 @@ export function OrchestratorThreadSwitcher(props: {
         .map((item) => item.ticketId)
         .filter((id): id is string => Boolean(id)),
     );
-    return props.model
+    const list = props.model
       .ticketList()
       .filter(
         (ticket) =>
@@ -112,9 +90,126 @@ export function OrchestratorThreadSwitcher(props: {
           ticket.state !== "cancelled" &&
           !runningIDs.has(ticket.id) &&
           !needsIDs.has(ticket.id),
-      )
-      .slice(0, 8);
+      );
+    const order = frozenTicketOrder();
+    if (order.length === 0) return list.slice(0, 12);
+    const rank = new Map(order.map((id, idx) => [id, idx]));
+    return [...list].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999)).slice(0, 12);
   });
+
+  const showFilter = createMemo(
+    () =>
+      props.model.needsYouItems().length + runningBuilds().length + allTicketThreads().length > 4,
+  );
+
+  const normalizedFilter = () => filterQuery().trim().toLowerCase();
+
+  const matchesFilter = (title: string, ticketID?: string | null) => {
+    const needle = normalizedFilter();
+    if (!needle) return true;
+    const ref = ticketID ? ticketReference(ticketID).toLowerCase() : "";
+    return title.toLowerCase().includes(needle) || ref.includes(needle);
+  };
+
+  const filteredNeedsYou = createMemo(() =>
+    props.model
+      .needsYouItems()
+      .filter((item) => matchesFilter(item.ticketTitle || item.title, item.ticketId))
+      .slice(0, 6),
+  );
+
+  const filteredRunning = createMemo(() =>
+    runningBuilds().filter((entry) =>
+      matchesFilter(entry.ticket?.title ?? "Active build", entry.change.ticketId),
+    ),
+  );
+
+  const ticketThreads = createMemo<Ticket[]>(() =>
+    allTicketThreads()
+      .filter((ticket) => matchesFilter(ticket.title, ticket.id))
+      .slice(0, 8),
+  );
+
+  createEffect(
+    () => props.open,
+    (isOpen) => {
+      if (!isOpen || typeof window === "undefined") {
+        setFilterQuery("");
+        setFrozenTicketOrder([]);
+        return;
+      }
+      setFrozenTicketOrder(allTicketThreads().map((ticket) => ticket.id));
+      queueMicrotask(() => {
+        if (showFilter() && filterRef?.isConnected) {
+          filterRef.focus({ preventScroll: true });
+        } else {
+          panelRef
+            ?.querySelector<HTMLButtonElement>(".chat-thread-row")
+            ?.focus({ preventScroll: true });
+        }
+      });
+      const onPointerDown = (event: PointerEvent) => {
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (panelRef?.contains(target) || target.closest(".chat-header-switcher-anchor"))
+        )
+          return;
+        props.onClose();
+      };
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          const trigger = panelRef?.parentElement?.querySelector<HTMLButtonElement>(
+            ".chat-header-switcher-trigger",
+          );
+          props.onClose();
+          queueMicrotask(() => trigger?.focus({ preventScroll: true }));
+          return;
+        }
+        if (!panelRef) return;
+        const rows = [...panelRef.querySelectorAll<HTMLButtonElement>(".chat-thread-row")];
+        if (rows.length === 0) return;
+        const active = document.activeElement;
+        if (active === filterRef) {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            rows[0]?.focus({ preventScroll: true });
+          } else if (event.key === "Enter" && rows.length > 0) {
+            event.preventDefault();
+            rows[0]?.click();
+          }
+          return;
+        }
+        const index = rows.indexOf(active as HTMLButtonElement);
+        if (index < 0) return;
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          rows[(index + 1) % rows.length]?.focus({ preventScroll: true });
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          if (index === 0 && filterRef?.isConnected) {
+            filterRef.focus({ preventScroll: true });
+          } else {
+            rows[(index - 1 + rows.length) % rows.length]?.focus({ preventScroll: true });
+          }
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          rows[0]?.focus({ preventScroll: true });
+        } else if (event.key === "End") {
+          event.preventDefault();
+          rows.at(-1)?.focus({ preventScroll: true });
+        }
+      };
+      document.addEventListener("pointerdown", onPointerDown, true);
+      window.addEventListener("keydown", onKeyDown, true);
+      return () => {
+        document.removeEventListener("pointerdown", onPointerDown, true);
+        window.removeEventListener("keydown", onKeyDown, true);
+      };
+    },
+  );
 
   return (
     <Show when={props.open}>
@@ -124,35 +219,50 @@ export function OrchestratorThreadSwitcher(props: {
         role="dialog"
         aria-label="Threads and notifications"
       >
-        <button
-          type="button"
-          class="chat-thread-row is-main"
-          data-active={!props.model.assistantTicketID() ? "true" : "false"}
-          onClick={() => {
-            props.model.returnToOrchestrator();
-            props.onClose();
-          }}
-        >
-          <span class="chat-thread-icon" aria-hidden="true">
-            <Icon name="agent" />
-          </span>
-          <span class="chat-thread-meta">
-            <strong>Orchestrator</strong>
-            <small>{props.model.selectedProject()?.name ?? "Project router"}</small>
-          </span>
-          <Show when={!props.model.assistantTicketID()}>
-            <span class="chat-thread-check" aria-hidden="true">
-              <Icon name="check" />
-            </span>
-          </Show>
-        </button>
+        <Show when={showFilter()}>
+          <div class="chat-thread-filter">
+            <input
+              ref={filterRef}
+              type="search"
+              aria-label="Filter threads"
+              placeholder="Filter threads…"
+              value={filterQuery()}
+              onInput={(event) => setFilterQuery(event.currentTarget.value)}
+            />
+          </div>
+        </Show>
 
-        <Show when={props.model.needsYouItems().length > 0}>
+        <Show when={!normalizedFilter() || "orchestrator".includes(normalizedFilter())}>
+          <button
+            type="button"
+            class="chat-thread-row is-main"
+            data-active={!props.model.assistantTicketID() ? "true" : "false"}
+            onClick={() => {
+              props.model.returnToOrchestrator();
+              props.onClose();
+            }}
+          >
+            <span class="chat-thread-icon" aria-hidden="true">
+              <Icon name="agent" />
+            </span>
+            <span class="chat-thread-meta">
+              <strong>Orchestrator</strong>
+              <small>{props.model.selectedProject()?.name ?? "Project router"}</small>
+            </span>
+            <Show when={!props.model.assistantTicketID()}>
+              <span class="chat-thread-check" aria-hidden="true">
+                <Icon name="check" />
+              </span>
+            </Show>
+          </button>
+        </Show>
+
+        <Show when={filteredNeedsYou().length > 0}>
           <div class="chat-thread-group">
             <div class="chat-thread-group-label is-attention">
-              Needs you · {props.model.needsYouItems().length}
+              Needs you · {filteredNeedsYou().length}
             </div>
-            <For each={props.model.needsYouItems().slice(0, 6)} keyed={(item) => item.id}>
+            <For each={filteredNeedsYou()} keyed={(item) => item.id}>
               {(item) => {
                 const refCode = () => {
                   const id = item().ticketId;
@@ -213,10 +323,10 @@ export function OrchestratorThreadSwitcher(props: {
           </div>
         </Show>
 
-        <Show when={runningBuilds().length > 0}>
+        <Show when={filteredRunning().length > 0}>
           <div class="chat-thread-group">
             <div class="chat-thread-group-label">Running</div>
-            <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
+            <For each={filteredRunning()} keyed={(entry) => entry.change.id}>
               {(entry) => (
                 <button
                   type="button"

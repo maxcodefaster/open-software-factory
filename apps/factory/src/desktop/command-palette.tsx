@@ -41,6 +41,7 @@ export interface CommandPaletteProps {
   onToggleHistory: () => void;
   onOpenWallpaper: () => void;
   onOpenTrash: () => void;
+  onOpenShortcuts?: (() => void) | undefined;
 }
 
 const isMac = () =>
@@ -74,8 +75,9 @@ export function CommandPalette(props: CommandPaletteProps) {
         {
           id: "action:new-ticket",
           group: "Actions",
-          label: "New idea on Home",
+          label: "New ticket",
           meta: project.name,
+          shortcut: "N",
           icon: "plus",
           keywords: "new ticket idea brain dump create issue feature bug request",
           run: props.onNewTicket,
@@ -107,6 +109,20 @@ export function CommandPalette(props: CommandPaletteProps) {
           keywords: "trash deleted restore tickets bin",
           run: props.onOpenTrash,
         },
+        ...(props.onOpenShortcuts
+          ? [
+              {
+                id: "action:shortcuts",
+                group: "Actions" as const,
+                label: "Keyboard shortcuts",
+                meta: "Help",
+                shortcut: "?",
+                icon: "search" as const,
+                keywords: "keyboard shortcuts hotkeys keys help reference",
+                run: props.onOpenShortcuts,
+              },
+            ]
+          : []),
       );
     }
 

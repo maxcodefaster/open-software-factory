@@ -9,6 +9,7 @@ import { unavailableLink } from "../navigation/desktop";
 import type { FactoryNavigation } from "../navigation/router";
 import type { createProjectPlanning } from "../projects/planning";
 import type { createProjectSetupInteraction } from "../setup/panel";
+import { SmartTooltipHost } from "../ui/tooltip";
 import type { createWorkspaceState } from "../workspace/state";
 import type { AssistantPanelModel } from "./assistant-panel";
 import { CommandPalette } from "./command-palette";
@@ -20,6 +21,7 @@ import type { ImplementationPreparation } from "./factory-agent-state";
 import { DesktopMenuBackdrop, DesktopNotices } from "./factory-modals";
 import type { createFactoryUrlSync } from "./factory-url-sync";
 import type { createFactoryWindowState } from "./factory-window-state";
+import { KeyboardShortcutsDialog } from "./keyboard-shortcuts";
 import type { ProjectBoardModel } from "./project-board";
 import { SkipToBoard } from "./skip-to-board";
 import { TopDock, type TopDockModel } from "./top-dock";
@@ -85,26 +87,101 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
     (urlSync.missingWikiLink() ? unavailableLink : undefined);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false);
+  const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
 
   createEffect(
     () => true,
     () => {
+      let pendingChord: "g" | undefined;
+      let chordTimer: ReturnType<typeof setTimeout> | undefined;
+      const clearChord = () => {
+        pendingChord = undefined;
+        if (chordTimer) {
+          clearTimeout(chordTimer);
+          chordTimer = undefined;
+        }
+      };
+      const isEditableTarget = (target: EventTarget | null) => {
+        if (!(target instanceof HTMLElement)) return false;
+        return (
+          target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable
+        );
+      };
       const onKeyDown = (event: KeyboardEvent) => {
-        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        if (event.defaultPrevented || event.isComposing) return;
         const key = event.key.toLowerCase();
-        if (key === "k" && !event.shiftKey) {
+        if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+          if (key === "k" && !event.shiftKey) {
+            event.preventDefault();
+            clearChord();
+            setShortcutsOpen(false);
+            setCommandPaletteOpen((open) => !open);
+          } else if (key === "j" && !event.shiftKey) {
+            event.preventDefault();
+            clearChord();
+            shell.topDockModel.openOrchestrator(true);
+          } else if (key === "," && !event.shiftKey) {
+            event.preventDefault();
+            clearChord();
+            shell.topDockModel.openSettings();
+          }
+          return;
+        }
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        if (isEditableTarget(event.target)) return;
+        if (commandPaletteOpen() || shortcutsOpen() || windowState.activeMenu() !== "none") return;
+        if (document.querySelector("dialog[open]")) return;
+
+        if (event.key === "?") {
           event.preventDefault();
-          setCommandPaletteOpen((open) => !open);
-        } else if (key === "j" && !event.shiftKey) {
-          event.preventDefault();
-          shell.topDockModel.openOrchestrator(true);
-        } else if (key === "," && !event.shiftKey) {
-          event.preventDefault();
-          shell.topDockModel.openSettings();
+          clearChord();
+          setShortcutsOpen(true);
+          return;
+        }
+
+        // Linear-style G + <key> navigation chords
+        if (pendingChord === "g") {
+          clearChord();
+          if (key === "h") {
+            event.preventDefault();
+            shell.topDockModel.openHome();
+          } else if (key === "w" && shell.topDockModel.selectedProject()) {
+            event.preventDefault();
+            shell.topDockModel.openWiki(false);
+          } else if (
+            key === "i" &&
+            shell.topDockModel.selectedProject() &&
+            shell.topDockModel.canDevelopProject()
+          ) {
+            event.preventDefault();
+            shell.topDockModel.openIDE(false);
+          } else if (
+            key === "p" &&
+            shell.topDockModel.selectedProject() &&
+            shell.topDockModel.hasLiveApp()
+          ) {
+            event.preventDefault();
+            shell.topDockModel.openPreview(false);
+          } else if (key === "s") {
+            event.preventDefault();
+            shell.topDockModel.openSettings();
+          }
+          return;
+        }
+
+        if (key === "g" && !event.shiftKey) {
+          pendingChord = "g";
+          chordTimer = setTimeout(clearChord, 750);
         }
       };
       window.addEventListener("keydown", onKeyDown);
-      onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+      onCleanup(() => {
+        clearChord();
+        window.removeEventListener("keydown", onKeyDown);
+      });
     },
   );
 
@@ -145,7 +222,7 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
           onRetrySync={shell.refreshServerState}
         />
 
-        <TopDock model={shell.topDockModel} />
+        <TopDock model={shell.topDockModel} onOpenShortcuts={() => setShortcutsOpen(true)} />
 
         <DesktopStage
           projectBoardModel={shell.projectBoardModel}
@@ -173,7 +250,8 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
           onOpenIDE={() => shell.topDockModel.openIDE(false)}
           onOpenSettings={() => shell.topDockModel.openSettings()}
           onNewChat={() => shell.topDockModel.openOrchestrator(true)}
-          onNewTicket={shell.topDockModel.openHome}
+          onNewTicket={() => shell.projectBoardModel.openTicketDraft()}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
           onToggleHistory={() => {
             shell.topDockModel.openHome();
             shell.projectBoardModel.setBoardHistoryOpen((open) => !open);
@@ -209,6 +287,9 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
           blockersFor={shell.blockersFor}
           onImplement={shell.implementTicket}
         />
+
+        <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        <SmartTooltipHost />
       </main>
     </AttachmentProvider>
   );

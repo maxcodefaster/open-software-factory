@@ -353,6 +353,8 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     pending: dependencies.pending,
     confirmEpicWork: ticketCommands.confirmEpicWork,
     personalDrafts: dependencies.personalDrafts,
+    openTicketDraft: projectCommands.openTicketDraft,
+    scopedTickets: board.scopedTickets,
     selectedProjectID: dependencies.selectedProjectID,
     publishTicketDraft: projectCommands.publishTicketDraft,
     updateWorkspaceTab: workspaces.update,

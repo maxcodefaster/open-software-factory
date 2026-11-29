@@ -56,6 +56,7 @@ export function WorkspaceDocument(props: {
   onIcon(icon: (typeof knowledgeIcons)[number]): Promise<void>;
   onOpenIDE(): void;
   onNavigate(href: string): boolean;
+  onCreateTicketFromSelection?: ((selectedText: string, pageTitle?: string) => void) | undefined;
 }) {
   const [compareOpen, setCompareOpen] = createSignal(false);
   const [pageMenuOpen, setPageMenuOpen] = createSignal(false);
@@ -462,6 +463,12 @@ export function WorkspaceDocument(props: {
           attachmentScopeKey={`wiki:${props.selectedPage?.id}`}
           value={draftBody()}
           onChange={(value) => props.onChangeDraft("body", value)}
+          onCreateTicket={
+            props.onCreateTicketFromSelection
+              ? (selectedText) =>
+                  props.onCreateTicketFromSelection?.(selectedText, props.selectedPage?.title)
+              : undefined
+          }
         />
       </Show>
     </div>

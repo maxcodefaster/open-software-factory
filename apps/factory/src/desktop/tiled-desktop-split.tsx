@@ -127,6 +127,8 @@ export function TiledDesktopSplit(props: TiledDesktopSplitProps) {
             class="tiled-split-divider"
             aria-orientation="vertical"
             aria-label={`Resize ${props.primaryLabel} and ${props.secondaryLabel}`}
+            data-tip="Drag to resize · Double-click to reset"
+            data-tip-speed="quick"
             aria-valuenow={Math.round(currentRatio())}
             aria-valuemin={20}
             aria-valuemax={80}

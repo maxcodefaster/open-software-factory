@@ -25,6 +25,7 @@ export function MarkdownEditor(props: {
   onChange(value: string): void;
   label?: string;
   attachmentScopeKey?: string | undefined;
+  onCreateTicket?: ((selectedText: string) => void) | undefined;
 }) {
   let editor: DocumentEditor | undefined;
   let root: HTMLDivElement | undefined;
@@ -336,6 +337,26 @@ export function MarkdownEditor(props: {
                       onTranscript={(transcript) => applyToolbarVoice(transcript, current().range)}
                     />
                   </span>
+                  <Show when={props.onCreateTicket}>
+                    {(onCreateTicket) => (
+                      <>
+                        <span class="selection-toolbar-divider" aria-hidden="true" />
+                        <button
+                          type="button"
+                          aria-label="Create ticket"
+                          data-tip="Create ticket from selection"
+                          data-tip-speed="quick"
+                          onClick={() => {
+                            const text = current().range.toString().trim();
+                            setMenu(undefined);
+                            if (text) onCreateTicket()(text);
+                          }}
+                        >
+                          + Ticket
+                        </button>
+                      </>
+                    )}
+                  </Show>
                 </Show>
               </div>
             }
