@@ -1635,68 +1635,116 @@
   }
 }
 
+/* Unified Discord/Slack-grade 2-column Messenger anatomy */
 .chat-surface .agent-messages {
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-4) var(--space-5);
+  gap: var(--space-0-5);
+  padding: var(--space-3) var(--space-3) var(--space-5);
 }
 
 .chat-surface .agent-message {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 var(--space-2-5);
+  width: 100%;
+  max-width: 100%;
+  align-self: stretch;
+  margin: var(--space-2-5) 0 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
   animation: chat-message-in var(--duration-fast) var(--ease-enter);
+  transition: background var(--duration-fast) var(--ease-standard);
 }
 
-.chat-surface .agent-message-author {
+.chat-surface .agent-message:first-child {
+  margin-top: 0;
+}
+
+.chat-surface .agent-message.is-grouped {
+  margin-top: 0;
+  padding-block: var(--space-0-5);
+}
+
+.chat-surface .agent-message:hover {
+  background: color-mix(in srgb, var(--color-ink) 3%, transparent);
+}
+
+.chat-surface .msg-avatar-col {
   display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  margin-bottom: var(--space-1);
+  justify-content: center;
+  padding-top: var(--space-0-5);
+}
+
+.chat-surface .msg-main-col {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.chat-surface .msg-meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .chat-surface .agent-message-avatar {
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--material-accent);
   color: var(--color-river-deep);
+  font: var(--weight-semibold) 11px / 1 var(--font-interface);
 }
 
-.chat-surface .agent-message-avatar svg {
-  width: 12px;
-  height: 12px;
+.chat-surface .agent-message-avatar.is-user {
+  background: color-mix(in srgb, var(--color-ink) 10%, var(--material-card));
+  color: var(--color-ink-soft);
+}
+
+.chat-surface .agent-message-avatar-img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.chat-surface .agent-message-avatar > svg {
+  width: 14px;
+  height: 14px;
 }
 
 .chat-surface .agent-message-sender {
-  color: var(--color-ink-muted);
-  font: var(--weight-semibold) var(--text-xs) / 1.2 var(--font-interface);
-  letter-spacing: 0.01em;
+  color: var(--color-ink);
+  font: var(--weight-semibold) var(--text-sm) / 1.25 var(--font-interface);
 }
 
-.chat-surface .agent-message.assistant {
-  padding-inline: var(--space-0-5);
+.chat-surface .msg-time {
+  color: var(--color-ink-faint);
+  font: var(--weight-regular) 11px / 1.2 var(--font-technical);
 }
 
 .chat-surface .agent-messages .markdown-body {
   font-size: var(--text-sm);
-  line-height: 1.62;
+  line-height: 1.56;
+  color: var(--color-ink);
 }
 
 .chat-surface .agent-message.user {
-  max-width: 84%;
+  max-width: 100%;
+  align-self: stretch;
 }
 
-.chat-surface .agent-message.user > .markdown-body {
-  padding: var(--space-2-5) var(--space-3-5);
-  border: 1px solid color-mix(in srgb, var(--color-river-deep) 14%, transparent);
-  border-radius: var(--radius-md) var(--radius-md) var(--radius-xs) var(--radius-md);
-  background: var(--material-message-user);
+.chat-surface .agent-message.user .markdown-body {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--color-ink);
-  box-shadow: 0 1px 2px rgb(20 26 22 / 4%);
-}
-
-.chat-surface .agent-message.user + .agent-message.assistant,
-.chat-surface .agent-message.assistant + .agent-message.user {
-  margin-top: var(--space-2);
 }
 
 .chat-surface .agent-messages .markdown-body :not(pre) > code {
@@ -1714,17 +1762,21 @@
   background: var(--material-code);
 }
 
-.chat-surface .conversation-question,
-.chat-surface .conversation-requirement {
+.chat-surface .conversation-question {
+  margin-top: var(--space-2);
+  margin-left: calc(var(--space-8) + var(--space-2-5));
   padding: var(--space-3) var(--space-3-5);
   border-radius: var(--radius-sm);
 }
 
 .chat-surface .answered-question {
-  padding: var(--space-1-5) var(--space-3);
-  border-left: 2px solid var(--line-accent);
+  margin-top: var(--space-1);
+  margin-left: calc(var(--space-8) + var(--space-2-5));
+  padding: var(--space-1) var(--space-2-5);
+  border-left: 2px solid var(--line-default);
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-  background: color-mix(in srgb, var(--material-card) 55%, transparent);
+  background: transparent;
+  color: var(--color-ink-muted);
   font-size: var(--text-xs);
 }
 
@@ -1833,69 +1885,103 @@
   border-color: var(--line-default);
 }
 
-/* 1:1 Glass Spec / Epic Proposal Cards */
+/* Compact Discord-style left-accent embeds for Spec / Epic Proposals */
 .conversation-requirement.spec-proposal-card {
-  gap: var(--space-2);
-  padding: 0;
   border: 0;
-  border-radius: 0;
   background: transparent;
-}
-
-.chat-surface .conversation-requirement.spec-proposal-card {
-  padding: 0;
-  border-radius: 0;
 }
 
 .spec-proposal-commentary {
   color: var(--color-ink);
-  font-size: var(--text-md);
-  line-height: 1.6;
+  font-size: var(--text-sm);
+  line-height: 1.56;
+  margin-bottom: var(--space-1);
 }
 
 .spec-proposal-sheet {
   display: grid;
-  gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-3-5);
-  border: 1px solid var(--line-accent);
-  border-radius: var(--radius-md);
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--line-subtle);
+  border-left: 3px solid var(--color-river-deep);
+  border-radius: var(--radius-sm);
   color: var(--color-ink);
-  background: var(--material-window);
-  box-shadow:
-    var(--shadow-card),
-    0 4px 18px rgb(25 32 27 / 5%);
-  backdrop-filter: blur(var(--blur-chrome)) saturate(var(--frost-saturation-chrome));
-  transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+  background: color-mix(in srgb, var(--material-card) 86%, transparent);
+  transition: border-color var(--duration-fast) var(--ease-standard);
 }
 
 .spec-proposal-sheet:hover {
-  border-color: color-mix(in srgb, var(--color-river-deep) 36%, transparent);
-  box-shadow: var(--shadow-control-active), var(--shadow-card);
+  border-color: var(--line-default);
+  border-left-color: var(--color-river-deep);
 }
 
 .spec-proposal-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1-5) var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-1) var(--space-2);
 }
 
 .spec-proposal-badge {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-2);
-  border-radius: var(--radius-pill);
   color: var(--color-river-deep);
-  background: var(--material-accent);
-  font: var(--weight-semibold) 10.5px / 1.3 var(--font-technical);
+  font: var(--weight-semibold) 10.5px / 1.2 var(--font-technical);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.spec-proposal-title {
+  flex: 1 1 100%;
+  margin: var(--space-0-5) 0 0;
+  color: var(--color-ink);
+  font-family: var(--font-interface);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.35;
+}
+
+.spec-proposal-summary {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1.48;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.spec-proposal-criterion-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+
+.spec-proposal-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2-5);
+  border: 1px solid var(--line-accent);
+  border-radius: var(--radius-xs);
+  background: var(--material-accent);
+  color: var(--color-river-deep);
+  font: var(--weight-semibold) var(--text-xs) / 1.3 var(--font-interface);
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.spec-proposal-cta:hover:not(:disabled) {
+  background: var(--color-river-deep);
+  color: var(--color-ink-inverse);
 }
 
 .conversation-requirement.spec-proposal-card .spec-proposal-badge > svg {

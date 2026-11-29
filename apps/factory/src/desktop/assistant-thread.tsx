@@ -143,7 +143,7 @@ export function AssistantThread(props: {
     const isTicket = Boolean(props.model.assistantTicketID());
     let lastChapter: TicketNarrativeStage | undefined;
     let seenImplementation = false;
-    return items.map((item) => {
+    return items.map((item, idx) => {
       const chapter = isTicket
         ? resolveTimelineItemChapter(
             item.kind === "conversation"
@@ -155,7 +155,16 @@ export function AssistantThread(props: {
       if (chapter === "Implementation") seenImplementation = true;
       const divider = chapter && chapter !== lastChapter ? chapter : undefined;
       if (chapter) lastChapter = chapter;
-      return { item, divider };
+      const prev = idx > 0 ? items[idx - 1] : undefined;
+      const grouped =
+        !divider &&
+        item.kind === "conversation" &&
+        prev?.kind === "conversation" &&
+        prev.entry.actor === item.entry.actor &&
+        prev.entry.kind !== "question" &&
+        item.entry.kind !== "question" &&
+        item.entry.kind !== "mode-change";
+      return { item, divider, grouped };
     });
   });
 
@@ -271,6 +280,15 @@ export function AssistantThread(props: {
                     >
                       <ConversationEntryCard
                         entry={entry()}
+                        grouped={entryItem().grouped}
+                        userName={props.model.bootstrap.session.user.name}
+                        userAvatarUrl={
+                          typeof (props.model.bootstrap.session.user as { image?: unknown })
+                            .image === "string"
+                            ? ((props.model.bootstrap.session.user as { image?: string }).image ??
+                              undefined)
+                            : undefined
+                        }
                         answered={
                           props.model.answeredQuestionIDs().has(entry().id) ||
                           Boolean(props.model.answerSummary(entry().id))

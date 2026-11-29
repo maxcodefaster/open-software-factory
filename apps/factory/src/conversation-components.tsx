@@ -559,8 +559,25 @@ export function ChangeAgentActivityGroup(props: {
   );
 }
 
+function formatChatClock(iso: string | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function chatInitials(name: string | undefined): string {
+  const parts = (name ?? "You").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return (parts[0] ?? "U").slice(0, 2).toUpperCase();
+  return `${parts[0]?.[0] ?? ""}${parts.at(-1)?.[0] ?? ""}`.toUpperCase();
+}
+
 export function ConversationEntryCard(props: {
   entry: ConversationEntry;
+  grouped?: boolean | undefined;
+  userName?: string | undefined;
+  userAvatarUrl?: string | undefined;
   answered: boolean;
   answerSummary: string | undefined;
   requirementApproved: boolean;
@@ -664,7 +681,7 @@ export function ConversationEntryCard(props: {
       : entry.payload["ticketId"]
         ? "Open Spec"
         : "Review & Create Ticket";
-    const visibleCriteria = preview ? preview.checklistItems.slice(0, 3) : [];
+    const visibleCriteria = preview ? preview.checklistItems.slice(0, 2) : [];
     const remainingCriteria = preview
       ? Math.max(0, preview.checklistItems.length - visibleCriteria.length)
       : 0;
@@ -680,151 +697,166 @@ export function ConversationEntryCard(props: {
 
     return (
       <article
-        class={`conversation-requirement spec-proposal-card${isEpic ? " is-epic" : ""}`}
+        class={`agent-message assistant conversation-requirement spec-proposal-card${isEpic ? " is-epic" : ""}${props.grouped ? " is-grouped" : ""}`}
         id={`conversation-entry-${entry.id}`}
         tabindex="-1"
       >
-        <MessageCopy text={entry.body} scope={entry.id} />
-
-        <Show when={preview?.showBodyNote}>
-          <div
-            class="spec-proposal-commentary markdown-body"
-            innerHTML={markdownHTML(entry.body)}
-          />
-        </Show>
-
-        <div class="spec-proposal-sheet">
-          <header class="spec-proposal-top">
-            <span class="spec-proposal-badge" data-kind={isEpic ? "epic" : "spec"}>
-              <Icon name={isEpic ? "epic" : "ticket"} />
-              <span>{preview?.badge ?? (isEpic ? "Epic Proposal" : "Spec Proposal")}</span>
+        <div class="msg-avatar-col" aria-hidden="true">
+          <Show when={!props.grouped}>
+            <span class="agent-message-avatar">
+              <Icon name="agent" />
             </span>
-            <Show when={proposalDiff()?.hasDiff}>
-              {(hasDiff) => (
-                <Show when={hasDiff()}>
-                  <button
-                    type="button"
-                    class="spec-proposal-diff-toggle"
-                    aria-pressed={showDiff() ? "true" : "false"}
-                    onClick={() => setShowDiff((open) => !open)}
-                  >
-                    {showDiff() ? "Diff" : "View diff"}
-                    <Show when={(proposalDiff()?.addedCount ?? 0) > 0}>
-                      <span class="is-added">+{proposalDiff()?.addedCount}</span>
-                    </Show>
-                    <Show when={(proposalDiff()?.removedCount ?? 0) > 0}>
-                      <span class="is-removed">-{proposalDiff()?.removedCount}</span>
-                    </Show>
-                  </button>
-                </Show>
-              )}
-            </Show>
-            <Show when={preview?.memberCount}>
-              {(count) => (
-                <span class="spec-proposal-count">
-                  {count()} {count() === 1 ? "Ticket" : "Tickets"}
-                </span>
-              )}
-            </Show>
-            <Show when={preview?.title}>
-              {(title) => <h3 class="spec-proposal-title">{title()}</h3>}
-            </Show>
-          </header>
+          </Show>
+        </div>
+        <div class="msg-main-col">
+          <Show when={!props.grouped}>
+            <div class="msg-meta-row">
+              <strong class="agent-message-sender">Orchestrator</strong>
+              <Show when={formatChatClock(entry.createdAt)}>
+                {(clock) => <time class="msg-time">{clock()}</time>}
+              </Show>
+            </div>
+          </Show>
+          <MessageCopy text={entry.body} scope={entry.id} />
 
-          <Show
-            when={preview}
-            fallback={<div class="markdown-body" innerHTML={markdownHTML(entry.body)} />}
-          >
-            {(card) => (
-              <Show
-                when={proposalDiff()?.hasDiff && showDiff()}
-                fallback={
-                  <>
-                    <Show when={card().summary}>
-                      {(summary) => <p class="spec-proposal-summary">{summary()}</p>}
-                    </Show>
+          <Show when={preview?.showBodyNote}>
+            <div
+              class="spec-proposal-commentary markdown-body"
+              innerHTML={markdownHTML(entry.body)}
+            />
+          </Show>
 
-                    <Show when={visibleCriteria.length > 0}>
-                      <div class="spec-proposal-checklist-block">
-                        <span class="spec-proposal-checklist-label">{card().checklistLabel}</span>
+          <div class="spec-proposal-sheet">
+            <header class="spec-proposal-top">
+              <span class="spec-proposal-badge" data-kind={isEpic ? "epic" : "spec"}>
+                <Icon name={isEpic ? "epic" : "ticket"} />
+                <span>{preview?.badge ?? (isEpic ? "Epic Proposal" : "Spec Proposal")}</span>
+              </span>
+              <Show when={proposalDiff()?.hasDiff}>
+                {(hasDiff) => (
+                  <Show when={hasDiff()}>
+                    <button
+                      type="button"
+                      class="spec-proposal-diff-toggle"
+                      aria-pressed={showDiff() ? "true" : "false"}
+                      onClick={() => setShowDiff((open) => !open)}
+                    >
+                      {showDiff() ? "Diff" : "View diff"}
+                      <Show when={(proposalDiff()?.addedCount ?? 0) > 0}>
+                        <span class="is-added">+{proposalDiff()?.addedCount}</span>
+                      </Show>
+                      <Show when={(proposalDiff()?.removedCount ?? 0) > 0}>
+                        <span class="is-removed">-{proposalDiff()?.removedCount}</span>
+                      </Show>
+                    </button>
+                  </Show>
+                )}
+              </Show>
+              <Show when={preview?.memberCount}>
+                {(count) => (
+                  <span class="spec-proposal-count">
+                    {count()} {count() === 1 ? "Ticket" : "Tickets"}
+                  </span>
+                )}
+              </Show>
+              <Show when={preview?.title}>
+                {(title) => <h3 class="spec-proposal-title">{title()}</h3>}
+              </Show>
+            </header>
+
+            <Show
+              when={preview}
+              fallback={<div class="markdown-body" innerHTML={markdownHTML(entry.body)} />}
+            >
+              {(card) => (
+                <Show
+                  when={proposalDiff()?.hasDiff && showDiff()}
+                  fallback={
+                    <>
+                      <Show when={card().summary}>
+                        {(summary) => <p class="spec-proposal-summary">{summary()}</p>}
+                      </Show>
+
+                      <Show when={visibleCriteria.length > 0}>
                         <ul class="spec-proposal-checklist">
                           <For each={visibleCriteria}>
                             {(criterion) => (
                               <li class="spec-proposal-checklist-item">
                                 <span class="spec-proposal-checkbox" aria-hidden="true" />
-                                <span>
+                                <span class="spec-proposal-criterion-text">
                                   <InlineCodeText text={criterion} />
                                 </span>
                               </li>
                             )}
                           </For>
                           <Show when={remainingCriteria > 0}>
-                            <li class="spec-proposal-more">+{remainingCriteria} more</li>
+                            <li class="spec-proposal-more">+{remainingCriteria} more criteria</li>
                           </Show>
                         </ul>
-                      </div>
+                      </Show>
+                    </>
+                  }
+                >
+                  <section class="spec-proposal-diff" aria-label="Specification changes">
+                    <Show when={proposalDiff()?.titleChange}>
+                      {(change) => (
+                        <div class="spec-diff-block">
+                          <p class="spec-diff-line is-removed">− {change().before}</p>
+                          <p class="spec-diff-line is-added">+ {change().after}</p>
+                        </div>
+                      )}
                     </Show>
-                  </>
-                }
-              >
-                <section class="spec-proposal-diff" aria-label="Specification changes">
-                  <Show when={proposalDiff()?.titleChange}>
-                    {(change) => (
-                      <div class="spec-diff-block">
-                        <p class="spec-diff-line is-removed">− {change().before}</p>
-                        <p class="spec-diff-line is-added">+ {change().after}</p>
-                      </div>
-                    )}
-                  </Show>
-                  <Show when={proposalDiff()?.summaryChange}>
-                    {(change) => (
-                      <div class="spec-diff-block">
-                        <p class="spec-diff-line is-removed">− {change().before}</p>
-                        <p class="spec-diff-line is-added">+ {change().after}</p>
-                      </div>
-                    )}
-                  </Show>
-                  <Show when={(proposalDiff()?.criteria.length ?? 0) > 0}>
-                    <ul class="spec-diff-criteria">
-                      <For each={proposalDiff()?.criteria ?? []}>
-                        {(line) => (
-                          <li class={`spec-diff-line is-${line.kind}`}>
-                            <span class="spec-diff-sign" aria-hidden="true">
-                              {line.kind === "added" ? "+" : line.kind === "removed" ? "−" : "·"}
-                            </span>
-                            <span>
-                              <InlineCodeText text={line.text} />
-                            </span>
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </Show>
-                </section>
-              </Show>
-            )}
-          </Show>
-
-          <footer class="spec-proposal-footer">
-            <div class="spec-proposal-meta">
-              <Show when={props.requirementApproved}>
-                <span class="approved">Approved</span>
-              </Show>
-              <Show when={entry.requirementRevisionId && !props.requirementCurrent}>
-                <small class="spec-proposal-superseded">Superseded by a newer revision</small>
-              </Show>
-            </div>
-            <Show when={isEpic || !props.requirementVisible}>
-              <button
-                type="button"
-                class="primary-button spec-proposal-cta"
-                disabled={props.pending}
-                onClick={props.onReviewRequirements}
-              >
-                {actionLabel}
-              </button>
+                    <Show when={proposalDiff()?.summaryChange}>
+                      {(change) => (
+                        <div class="spec-diff-block">
+                          <p class="spec-diff-line is-removed">− {change().before}</p>
+                          <p class="spec-diff-line is-added">+ {change().after}</p>
+                        </div>
+                      )}
+                    </Show>
+                    <Show when={(proposalDiff()?.criteria.length ?? 0) > 0}>
+                      <ul class="spec-diff-criteria">
+                        <For each={proposalDiff()?.criteria ?? []}>
+                          {(line) => (
+                            <li class={`spec-diff-line is-${line.kind}`}>
+                              <span class="spec-diff-sign" aria-hidden="true">
+                                {line.kind === "added" ? "+" : line.kind === "removed" ? "−" : "·"}
+                              </span>
+                              <span>
+                                <InlineCodeText text={line.text} />
+                              </span>
+                            </li>
+                          )}
+                        </For>
+                      </ul>
+                    </Show>
+                  </section>
+                </Show>
+              )}
             </Show>
-          </footer>
+
+            <footer class="spec-proposal-footer">
+              <div class="spec-proposal-meta">
+                <Show when={props.requirementApproved}>
+                  <span class="approved">Approved</span>
+                </Show>
+                <Show when={entry.requirementRevisionId && !props.requirementCurrent}>
+                  <small class="spec-proposal-superseded">Superseded by a newer revision</small>
+                </Show>
+              </div>
+              <Show when={isEpic || !props.requirementVisible}>
+                <button
+                  type="button"
+                  class="spec-proposal-cta"
+                  disabled={props.pending}
+                  onClick={props.onReviewRequirements}
+                >
+                  <span>{actionLabel}</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </Show>
+            </footer>
+          </div>
         </div>
       </article>
     );
@@ -847,61 +879,87 @@ export function ConversationEntryCard(props: {
       })),
     ),
   );
+  const isUser = entry.actor === "user";
+  const senderLabel = isUser
+    ? props.userName || "You"
+    : entry.actor === "system"
+      ? "System"
+      : "Orchestrator";
+  const clock = formatChatClock(entry.createdAt);
   return (
     <article
-      class={`agent-message ${entry.actor === "user" ? "user" : "assistant"}`}
+      class={`agent-message ${isUser ? "user" : "assistant"}${props.grouped ? " is-grouped" : ""}`}
       id={`conversation-entry-${entry.id}`}
       tabindex="-1"
     >
-      <Show
-        when={entry.actor !== "user" && entry.actor !== "system"}
-        fallback={
-          <small class="sr-only">
-            {entry.kind === "answer" ? "Your answer" : entry.actor === "user" ? "You" : "Assistant"}
-          </small>
-        }
-      >
-        <div class="agent-message-author">
-          <span class="agent-message-avatar" aria-hidden="true">
-            <Icon name="agent" />
-          </span>
-          <span class="agent-message-sender">Orchestrator</span>
-        </div>
-      </Show>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: The parsed native citation buttons provide keyboard activation; this container only delegates their click events. */}
-      <div
-        class="markdown-body"
-        innerHTML={rendered()}
-        onClick={(event) => {
-          if (!(event.target instanceof Element)) return;
-          const button = event.target.closest<HTMLButtonElement>("button[data-citation]");
-          if (!button || !event.currentTarget.contains(button)) return;
-          const reference = Number(button.dataset["citation"]);
-          const citation = entry.citations.find(
-            (value, index) => (value.reference ?? index + 1) === reference,
-          );
-          if (citation) props.onCitation(citation);
-        }}
-      />
-      <Show when={entry.actor !== "system"}>
-        <MessageCopy text={entry.body} scope={entry.id} user={entry.actor === "user"} />
-      </Show>
-      <Show when={entry.citations.length && !rendered().includes('class="inline-citation"')}>
-        <details class="conversation-sources">
-          <summary>Sources</summary>
-          <For each={entry.citations}>
-            {(citation) => (
-              <button
-                type="button"
-                title={citation.label}
-                onClick={() => props.onCitation(citation)}
-              >
-                {citation.label}
-              </button>
-            )}
-          </For>
-        </details>
-      </Show>
+      <div class="msg-avatar-col" aria-hidden="true">
+        <Show when={!props.grouped}>
+          <Show
+            when={isUser}
+            fallback={
+              <span class="agent-message-avatar">
+                <Icon name="agent" />
+              </span>
+            }
+          >
+            <Show
+              when={props.userAvatarUrl}
+              fallback={
+                <span class="agent-message-avatar is-user">{chatInitials(props.userName)}</span>
+              }
+            >
+              {(src) => <img class="agent-message-avatar-img" src={src()} alt="" />}
+            </Show>
+          </Show>
+        </Show>
+      </div>
+      <div class="msg-main-col">
+        <Show when={!props.grouped}>
+          <div class="msg-meta-row">
+            <strong class="agent-message-sender">{senderLabel}</strong>
+            <Show when={clock}>
+              <time class="msg-time">{clock}</time>
+            </Show>
+          </div>
+        </Show>
+        <small class="sr-only">
+          {entry.kind === "answer" ? "Your answer" : isUser ? "You" : "Assistant"}
+        </small>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: The parsed native citation buttons provide keyboard activation; this container only delegates their click events. */}
+        <div
+          class="markdown-body"
+          innerHTML={rendered()}
+          onClick={(event) => {
+            if (!(event.target instanceof Element)) return;
+            const button = event.target.closest<HTMLButtonElement>("button[data-citation]");
+            if (!button || !event.currentTarget.contains(button)) return;
+            const reference = Number(button.dataset["citation"]);
+            const citation = entry.citations.find(
+              (value, index) => (value.reference ?? index + 1) === reference,
+            );
+            if (citation) props.onCitation(citation);
+          }}
+        />
+        <Show when={entry.actor !== "system"}>
+          <MessageCopy text={entry.body} scope={entry.id} user={isUser} />
+        </Show>
+        <Show when={entry.citations.length && !rendered().includes('class="inline-citation"')}>
+          <details class="conversation-sources">
+            <summary>Sources</summary>
+            <For each={entry.citations}>
+              {(citation) => (
+                <button
+                  type="button"
+                  title={citation.label}
+                  onClick={() => props.onCitation(citation)}
+                >
+                  {citation.label}
+                </button>
+              )}
+            </For>
+          </details>
+        </Show>
+      </div>
     </article>
   );
 }

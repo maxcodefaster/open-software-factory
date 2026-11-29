@@ -528,86 +528,97 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
   const hasAnything = () =>
     visibleItems().length > 0 || runningBuilds().length > 0 || receipts().length > 0;
 
+  const activeThreadCount = () => visibleItems().length + runningBuilds().length;
+
   return (
     <Show when={!props.model.assistantTicketID() && hasAnything()}>
       <section class="orchestrator-action-stream discord-thread-feed" aria-label="Active threads">
-        <For each={visibleItems()} keyed={(item) => item.id}>
-          {(item) => {
-            const ticketID = () => item().ticketId ?? undefined;
-            const title = () => item().ticketTitle || item().title;
-            const isReview = () => item().target === "review";
-            const openAction = () => {
-              const id = ticketID();
-              if (id && (item().target === "conversation" || item().target === "coding")) {
-                props.model.openTicketThread(id);
-                return;
-              }
-              void props.model.openInboxItem(item(), false);
-            };
-            return (
-              <article class="agent-message assistant orchestrator-action-card discord-thread-message is-attention">
-                <div class="agent-message-author">
-                  <span class="agent-message-avatar" aria-hidden="true">
-                    <Icon name="agent" />
-                  </span>
-                  <span class="agent-message-sender">Orchestrator</span>
-                  <span class="discord-thread-subtitle">{inboxKindTag(item())}</span>
-                </div>
-                <div class="discord-thread-spine">
-                  <div class="discord-thread-card">
-                    <span
-                      class={`chat-thread-dot ${isReview() ? "is-ready" : "is-amber"}`}
-                      aria-hidden="true"
-                    />
-                    <Show when={ticketID()}>
-                      {(id) => <span class="discord-thread-ref">{ticketReference(id())}</span>}
-                    </Show>
-                    <span class="discord-thread-title">{title()}</span>
-                    <button type="button" class="discord-thread-open" onClick={openAction}>
-                      {inboxActionLabel(item())}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          }}
-        </For>
+        <Show when={activeThreadCount() > 0}>
+          <div class="agent-message assistant discord-thread-group-msg">
+            <div class="msg-avatar-col" aria-hidden="true">
+              <span class="agent-message-avatar">
+                <Icon name="agent" />
+              </span>
+            </div>
+            <div class="msg-main-col">
+              <div class="msg-meta-row">
+                <strong class="agent-message-sender">Orchestrator</strong>
+                <span class="discord-thread-subtitle">
+                  {activeThreadCount()} active {activeThreadCount() === 1 ? "thread" : "threads"}
+                </span>
+              </div>
+              <div class="discord-thread-stack">
+                <For each={visibleItems()} keyed={(item) => item.id}>
+                  {(item) => {
+                    const ticketID = () => item().ticketId ?? undefined;
+                    const title = () => item().ticketTitle || item().title;
+                    const isReview = () => item().target === "review";
+                    const openAction = () => {
+                      const id = ticketID();
+                      if (id && (item().target === "conversation" || item().target === "coding")) {
+                        props.model.openTicketThread(id);
+                        return;
+                      }
+                      void props.model.openInboxItem(item(), false);
+                    };
+                    return (
+                      <article class="orchestrator-action-card discord-thread-card is-attention">
+                        <div class="discord-thread-card-top">
+                          <span
+                            class={`chat-thread-dot ${isReview() ? "is-ready" : "is-amber"}`}
+                            aria-hidden="true"
+                          />
+                          <Show when={ticketID()}>
+                            {(id) => (
+                              <span class="discord-thread-ref">{ticketReference(id())}</span>
+                            )}
+                          </Show>
+                          <span class="discord-thread-title">{title()}</span>
+                        </div>
+                        <div class="discord-thread-card-bottom">
+                          <span class="discord-thread-state">{inboxKindTag(item())}</span>
+                          <button type="button" class="discord-thread-open" onClick={openAction}>
+                            {inboxActionLabel(item())}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  }}
+                </For>
 
-        <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
-          {(entry) => {
-            const refCode = () => ticketReference(entry().change.ticketId);
-            return (
-              <article class="agent-message assistant orchestrator-action-card discord-thread-message is-running">
-                <div class="agent-message-author">
-                  <span class="agent-message-avatar" aria-hidden="true">
-                    <Icon name="agent" />
-                  </span>
-                  <span class="agent-message-sender">Orchestrator</span>
-                  <span class="discord-thread-subtitle">Working in thread</span>
-                </div>
-                <div class="discord-thread-spine">
-                  <div class="discord-thread-card">
-                    <span class="chat-thread-dot is-running" aria-hidden="true" />
-                    <span class="discord-thread-ref">{refCode()}</span>
-                    <span class="discord-thread-title">
-                      {entry().ticket?.title ?? "Ticket implementation"}
-                    </span>
-                    <button
-                      type="button"
-                      class="discord-thread-open"
-                      onClick={() => props.model.openTicketThread(entry().change.ticketId)}
-                    >
-                      Open thread
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          }}
-        </For>
+                <For each={runningBuilds()} keyed={(entry) => entry.change.id}>
+                  {(entry) => {
+                    const refCode = () => ticketReference(entry().change.ticketId);
+                    return (
+                      <article class="orchestrator-action-card discord-thread-card is-running">
+                        <div class="discord-thread-card-top">
+                          <span class="chat-thread-dot is-running" aria-hidden="true" />
+                          <span class="discord-thread-ref">{refCode()}</span>
+                          <span class="discord-thread-title">
+                            {entry().ticket?.title ?? "Ticket implementation"}
+                          </span>
+                        </div>
+                        <div class="discord-thread-card-bottom">
+                          <span class="discord-thread-state">Working</span>
+                          <button
+                            type="button"
+                            class="discord-thread-open"
+                            onClick={() => props.model.openTicketThread(entry().change.ticketId)}
+                          >
+                            Open thread
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  }}
+                </For>
 
-        <Show when={overflowCount() > 0}>
-          <p class="discord-thread-overflow">+{overflowCount()} more in Threads menu</p>
+                <Show when={overflowCount() > 0}>
+                  <p class="discord-thread-overflow">+{overflowCount()} more in Threads menu</p>
+                </Show>
+              </div>
+            </div>
+          </div>
         </Show>
 
         <For each={receipts()} keyed={(entry) => entry.id}>
