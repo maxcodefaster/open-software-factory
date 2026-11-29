@@ -48,7 +48,7 @@ test.each(["complete", "disconnect", "invalid", "revoked"] as const)(
               await release.promise;
               emit(
                 outcome === "invalid"
-                  ? ' world[^1]","citations":[{"source":"knowledge","id":"00000000-0000-4000-8000-000000000000","label":"Unread source","reference":1}]}}'
+                  ? ' world[^1]","citations":[{"source":"knowledge","id":"not-a-uuid","label":"Invalid citation","reference":1}]}}'
                   : ' world","citations":[]}}',
               );
               emit("", true);

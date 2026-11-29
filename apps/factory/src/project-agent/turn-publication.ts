@@ -11,7 +11,7 @@ import {
   modelExecutionBound,
 } from "../models/execution-policy";
 import { renderArchitectureDiagrams } from "../technical-design/diagrams";
-import { validateCitations } from "./citations";
+import { stripUnsupportedCitationReferences, validateCitations } from "./citations";
 import { ProjectContextLimitError } from "./context";
 import { persistProjectOutput } from "./effects";
 import { ProjectAgentOutputError } from "./structured-output";
@@ -152,11 +152,8 @@ export async function publishProjectOutput(
         : undefined;
 
     publicationStep = "citation reference validation";
-    const supported = new Set(output.citations.map((citation) => citation.reference));
-    if (
-      [...output.message.matchAll(/\[\^(\d+)\]/g)].some((match) => !supported.has(Number(match[1])))
-    )
-      throw new ProjectAgentOutputError();
+    output.message = stripUnsupportedCitationReferences(output.message, output.citations);
+    if (!output.message.trim()) throw new ProjectAgentOutputError();
 
     publicationStep = "saving the response";
     const settled = await turns.settle(

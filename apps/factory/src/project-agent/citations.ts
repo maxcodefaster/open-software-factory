@@ -5,6 +5,57 @@ import { readableAttachmentIn } from "../attachments/api";
 import type { Citation } from "../conversations/api";
 import type { ProjectAgentDatabase, ProjectKnowledgeTools } from "./turn-types";
 
+const markdownCodeOrCitation =
+  /(?:^|\n)[ \t]*(?<fence>`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\k<fence>[ \t]*(?=\n|$)|$)|(?<!`)(?<ticks>`+)(?!`)[\s\S]*?(?<!`)\k<ticks>(?!`)|([ \t]*)\[\^(\d+)\]([ \t]*)/g;
+
+/**
+ * Removes inline [^N] footnote markers outside code blocks/spans when N has no
+ * matching validated citation, so valid answers are never discarded because a
+ * citation was filtered out or misnumbered.
+ */
+export function stripUnsupportedCitationReferences(
+  message: string,
+  citations: readonly Pick<Citation, "reference">[],
+): string {
+  const supported = new Set(
+    citations
+      .map((citation) => citation.reference)
+      .filter((reference): reference is number => typeof reference === "number"),
+  );
+  return message.replace(
+    markdownCodeOrCitation,
+    (
+      match,
+      fence: string | undefined,
+      ticks: string | undefined,
+      before: string | undefined,
+      ref: string | undefined,
+      after: string | undefined,
+      offset: number,
+      source: string,
+    ) => {
+      if (fence !== undefined || ticks !== undefined || ref === undefined) return match;
+      if (supported.has(Number(ref))) return match;
+      const lead = before ?? "";
+      const trail = after ?? "";
+      if (lead && trail) return " ";
+      if (lead) {
+        let lookahead = source.slice(offset + match.length);
+        for (;;) {
+          const next = /^\[\^(\d+)\]/.exec(lookahead);
+          if (!next || supported.has(Number(next[1]))) break;
+          lookahead = lookahead.slice(next[0].length);
+        }
+        const nextChar = lookahead[0] ?? "";
+        if (nextChar && !/[\n.,;:!?)\]}]/.test(nextChar)) return lead;
+        return "";
+      }
+      if (trail && (offset === 0 || source[offset - 1] === "\n")) return "";
+      return trail;
+    },
+  );
+}
+
 function citationKey(citation: Citation) {
   return citation.source === "code"
     ? `code:${citation.id}:${citation.commitSha}:${citation.path}`

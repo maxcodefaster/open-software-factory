@@ -229,11 +229,11 @@
   padding: var(--space-2) 0;
   border: 0;
   outline: 0;
+  overflow-y: hidden;
   resize: none;
   background: transparent;
   color: var(--color-ink);
   font: var(--weight-regular) var(--text-md) / 20px var(--font-interface);
-  transition: height var(--duration-fast) var(--ease-spring);
 }
 
 .home-brain-dump[data-expanded="true"] textarea {

@@ -224,16 +224,18 @@ export function VoiceInputButton(props: VoiceInputButtonProps) {
         if ((event as CustomEvent<string>).detail !== instanceID) cancelRecording();
       };
       window.addEventListener(VOICE_CLAIM_EVENT, onClaim);
-      onCleanup(() => {
+      return () => {
         window.removeEventListener("keydown", onKeyDown, true);
         window.removeEventListener(VOICE_CLAIM_EVENT, onClaim);
-      });
+      };
     },
   );
 
   createEffect(
     () => phase() !== "idle",
-    (active) => props.onStateChange?.(active),
+    (active) => {
+      props.onStateChange?.(active);
+    },
   );
 
   function showError(message: string) {

@@ -551,9 +551,10 @@
 }
 
 .desktop-notices {
+  --notices-top: calc(var(--desktop-gutter, 10px) + env(safe-area-inset-top, 0px));
   position: absolute;
   z-index: var(--layer-toast);
-  top: calc(var(--desktop-gutter, 10px) + env(safe-area-inset-top, 0px));
+  top: var(--notices-top);
   left: 50%;
   width: min(var(--notice-max-width), calc(100% - var(--space-8)));
   display: flex;
@@ -561,6 +562,15 @@
   gap: var(--space-2);
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+.factory-desktop[data-space] > .desktop-notices {
+  --notices-top: calc(
+    var(--desktop-gutter, 10px) +
+    var(--top-dock-height, 44px) +
+    var(--desktop-gutter, 10px) +
+    env(safe-area-inset-top, 0px)
+  );
 }
 
 .error-toast {
@@ -590,7 +600,7 @@
 .desktop-notices .sync-notice[data-progress] {
   position: absolute;
   inset-inline: 0;
-  top: calc(100dvh - var(--space-12) - var(--space-4));
+  top: calc(100dvh - var(--notices-top, 0px) - var(--space-12) - var(--space-4));
 }
 
 .sync-notice[data-automatic-recovery] {

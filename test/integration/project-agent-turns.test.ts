@@ -359,20 +359,14 @@ test("a search snippet cannot authorize an unread Wiki citation or unsupported f
       .client`INSERT INTO factory.knowledge_page(id,project_id,slug,title,current_body,generated_body,source_commit_sha,citations,created_by)
       VALUES(${pageID},${owned.projectID},'owned-wiki','Owned Wiki','A snippet is not a full read','A snippet is not a full read',${"a".repeat(40)},'[]'::jsonb,${owned.userID})`;
     owned.release();
-    await expect(
-      owned
-        .controller()
-        .message(
-          owned.projectID,
-          undefined,
-          "Explain Owned Wiki",
-          owned.userID,
-          crypto.randomUUID(),
-        ),
-    ).rejects.toThrow();
+    const result = await owned
+      .controller()
+      .message(owned.projectID, undefined, "Explain Owned Wiki", owned.userID, crypto.randomUUID());
     expect(owned.requests()).toBe(2);
-    expect((await owned.turns())[0]?.state).toBe("failed");
-    expect((await owned.entries()).some((entry) => entry.kind === "agent-message")).toBe(false);
+    expect((await owned.turns())[0]?.state).toBe("completed");
+    const answer = result?.entries.findLast((entry) => entry.kind === "agent-message");
+    expect(answer?.body).toBe("Unsupported conclusion.");
+    expect(answer?.citations).toEqual([]);
   } finally {
     await owned.dispose();
   }

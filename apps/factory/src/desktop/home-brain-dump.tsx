@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { TextareaAttachments } from "../attachments/ui";
 import type { Ticket } from "../change/contracts";
 import { Icon } from "../icon";
@@ -31,28 +31,53 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
   const [interimTranscript, setInterimTranscript] = createSignal("");
   const [savedNotice, setSavedNotice] = createSignal(false);
   let textareaRef: HTMLTextAreaElement | undefined;
+  let resizeObserver: ResizeObserver | undefined;
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
 
   onCleanup(() => {
     if (savedTimer) clearTimeout(savedTimer);
+    resizeObserver?.disconnect();
+    resizeObserver = undefined;
   });
 
   function syncHeight(el?: HTMLTextAreaElement, forceExpanded?: boolean) {
     const target = el ?? textareaRef;
     if (!target) return;
     const isExpanded = forceExpanded ?? expanded();
-    target.style.height = "auto";
-    if (isExpanded) {
-      const maxSheetHeight =
-        typeof window !== "undefined" ? Math.max(220, Math.round(window.innerHeight * 0.48)) : 360;
-      const nextHeight = Math.min(maxSheetHeight, Math.max(180, target.scrollHeight));
-      target.style.height = `${nextHeight}px`;
-      setMultiline(true);
+    const minHeight = isExpanded ? 180 : 36;
+    const maxHeight = isExpanded
+      ? typeof window !== "undefined"
+        ? Math.max(220, Math.round(window.innerHeight * 0.48))
+        : 360
+      : 300;
+    if (!isExpanded && !target.value) {
+      target.style.height = `${minHeight}px`;
+      target.style.overflowY = "hidden";
+      setMultiline(false);
       return;
     }
-    const nextHeight = Math.min(300, Math.max(36, target.scrollHeight));
+    target.style.overflowY = "hidden";
+    target.style.height = "auto";
+    const measured = target.scrollHeight;
+    const nextHeight = Math.min(maxHeight, Math.max(minHeight, measured));
     target.style.height = `${nextHeight}px`;
-    setMultiline(nextHeight > 44 || target.value.includes("\n"));
+    target.style.overflowY = measured > maxHeight ? "auto" : "hidden";
+    setMultiline(isExpanded || nextHeight > 44 || target.value.includes("\n"));
+  }
+
+  function bindTextareaRef(element: HTMLTextAreaElement) {
+    textareaRef = element;
+    resizeObserver?.disconnect();
+    if (typeof ResizeObserver !== "undefined") {
+      let lastWidth = element.clientWidth;
+      resizeObserver = new ResizeObserver(() => {
+        if (!textareaRef || textareaRef.clientWidth === lastWidth) return;
+        lastWidth = textareaRef.clientWidth;
+        syncHeight(textareaRef);
+      });
+      resizeObserver.observe(element);
+    }
+    syncHeight(element);
   }
 
   function applyTextareaValue(nextValue: string, forceExpanded?: boolean) {
@@ -131,6 +156,7 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
       textareaRef.dispatchEvent(new Event("input", { bubbles: true }));
       textareaRef.form?.reset();
       textareaRef.style.height = "36px";
+      textareaRef.style.overflowY = "hidden";
     }
   }
 
@@ -194,6 +220,19 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
   const isBusy = () => Boolean(submitting()) || props.busy || !props.projectID;
   const showExpandButton = () => expanded() || multiline() || text().length > 60;
   const showMicroFooter = () => expanded() || multiline() || Boolean(interimTranscript());
+
+  // Re-measure after Solid commits layout shifts (e.g., Save/Expand buttons mounting or Voice pill resizing).
+  createEffect(
+    () => [text(), expanded(), hasContent(), showExpandButton(), listening()] as const,
+    () => {
+      if (typeof requestAnimationFrame === "undefined") {
+        syncHeight();
+        return;
+      }
+      const frame = requestAnimationFrame(() => syncHeight());
+      return () => cancelAnimationFrame(frame);
+    },
+  );
 
   const spotlightMatches = createMemo(() => {
     if (expanded()) return [];
@@ -276,7 +315,7 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
             scopeKey={`home-dump:${props.projectID ?? "none"}`}
           >
             <textarea
-              ref={textareaRef}
+              ref={bindTextareaRef}
               rows={1}
               name="brain-dump"
               aria-label="Ask Factory, drop files, or describe a ticket"
@@ -327,8 +366,12 @@ export function HomeBrainDump(props: HomeBrainDumpProps) {
                   : "Software engineering, tickets, code, UI, API, QA"
               }
               onTranscript={handleVoiceTranscript}
-              onInterim={setInterimTranscript}
-              onStateChange={setListening}
+              onInterim={(value) => {
+                setInterimTranscript(value);
+              }}
+              onStateChange={(active) => {
+                setListening(active);
+              }}
             />
 
             <Show when={hasContent()}>
