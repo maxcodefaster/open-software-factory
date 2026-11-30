@@ -51,7 +51,7 @@ export function FactoryReadProvider(props: ParentProps) {
           ? zeroQueries.readVersions.list(current === "inbox" ? { scope: "inbox" } : current)
           : null;
       },
-      { ttl: "none" },
+      { ttl: "5m" },
     );
     const id = crypto.randomUUID();
     const clearError = (key: string) =>
@@ -69,7 +69,16 @@ export function FactoryReadProvider(props: ParentProps) {
         return next;
       });
     });
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryDelayMS = 1_500;
+    const clearRetryTimer = () => {
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+      }
+    };
     onCleanup(() => {
+      clearRetryTimer();
       retries.delete(retry);
       setErrors((previous) => {
         const next = { ...previous };
@@ -83,12 +92,23 @@ export function FactoryReadProvider(props: ParentProps) {
         // The version/source memo owns invalidation. The read captures current
         // command scope once and must not subscribe to the values it publishes.
         await untrack(() => read(signal));
+        clearRetryTimer();
+        retryDelayMS = 1_500;
         clearError(`${id}:read`);
       },
       visible: () => !document.hidden && untrack(() => Boolean(source())),
       onError: (cause) => {
         setErrors((previous) => ({ ...previous, [`${id}:read`]: "Shared reads are unavailable" }));
         onError?.(cause);
+        // Self-heal transient read errors with bounded backoff so banners never stick forever.
+        if (retryTimer === undefined && !document.hidden && untrack(() => Boolean(source()))) {
+          const delay = retryDelayMS;
+          retryDelayMS = Math.min(retryDelayMS * 2, 15_000);
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            if (!document.hidden && untrack(() => Boolean(source()))) void refresh.refresh();
+          }, delay);
+        }
       },
     });
     const retry = () => {
@@ -135,8 +155,13 @@ export function FactoryReadProvider(props: ParentProps) {
     createEffect(
       () => true,
       () => {
+        let lastWakeAt = 0;
         const wake = (event: Event) => {
           if (document.hidden) return;
+          // Focus and visibilitychange often fire back-to-back on tab return; coalesce within 500ms.
+          const now = Date.now();
+          if (now - lastWakeAt < 500) return;
+          lastWakeAt = now;
           invalidateSharedReads(event);
           void refresh.refresh();
         };

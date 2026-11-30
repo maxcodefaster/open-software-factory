@@ -417,7 +417,7 @@ func restoreSubstrateBootstrap(ctx context.Context, b bootstrap) error {
 	if !roots.AppendCertsFromPEM(append(append(trust, '\n'), []byte(b.FactoryCA)...)) {
 		return errors.New("Source restore serving CA invalid")
 	}
-	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}}, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}}, Timeout: 180 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	endpoint, err := url.Parse(b.Assignment.ControlURL)
 	if err != nil || endpoint.Scheme != "wss" {
 		return errors.New("Source restore requires authenticated HTTPS")

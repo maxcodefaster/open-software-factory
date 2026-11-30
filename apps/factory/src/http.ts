@@ -10,8 +10,17 @@ export function sameFactoryOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
-    const expected = new URL(process.env["FACTORY_BASE_URL"] ?? "http://127.0.0.1:3000").origin;
-    return new URL(origin).origin === expected;
+    const actual = new URL(origin);
+    const expected = new URL(process.env["FACTORY_BASE_URL"] ?? "http://127.0.0.1:3000");
+    if (actual.origin === expected.origin) return true;
+    const loopback = (host: string) => host === "localhost" || host === "127.0.0.1";
+    return (
+      process.env["NODE_ENV"] !== "production" &&
+      actual.protocol === expected.protocol &&
+      actual.port === expected.port &&
+      loopback(actual.hostname) &&
+      loopback(expected.hostname)
+    );
   } catch {
     return false;
   }

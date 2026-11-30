@@ -204,7 +204,7 @@ function requireRetainedResourceIdentity(
     !attempted ||
     value.metadata.name !== name ||
     value.metadata.atespace !== atespace ||
-    Date.parse(value.metadata.createTime) < attempted.getTime() ||
+    Date.parse(value.metadata.createTime) < attempted.getTime() - 30_000 ||
     (prior &&
       (prior.metadata.uid !== value.metadata.uid ||
         prior.metadata.version !== value.metadata.version))

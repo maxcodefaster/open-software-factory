@@ -260,6 +260,12 @@ export async function resumeActorIn(
     if (saved.actorUID) allow(ctx, saved.actorUID);
     return finish(before);
   }
+  if (before.status.state === "ACTOR_STATE_CRASHED" && saved.checkpoint && !stopID) {
+    // Automatically revert a crashed Actor (e.g. OOM) back to its last confirmed
+    // snapshot so Workspaces self-heal instead of staying permanently wedged.
+    await ctx.call("RevertActor", { actor: ctx.ref });
+    before = await observe(ctx, sql, saved);
+  }
   if (before.status.state !== "ACTOR_STATE_SUSPENDED")
     throw new CommandError(
       "unavailable",

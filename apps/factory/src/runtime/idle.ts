@@ -256,7 +256,18 @@ export function createIdleCompute(
             .where(and(eq(runtimeAttempt.id, attempt.id), eq(runtimeAttempt.state, "ready")));
           return true;
         });
-        if (recorded) await runtimes.pause(attempt.id);
+        if (recorded) {
+          try {
+            await runtimes.pause(attempt.id);
+          } catch (cause) {
+            await database.db
+              .update(runtimeAttempt)
+              .set({ state: "ready", updatedAt: expression`now()` })
+              .where(and(eq(runtimeAttempt.id, attempt.id), eq(runtimeAttempt.state, "pausing")));
+            hub.releaseIdle(attempt.id);
+            throw cause;
+          }
+        }
       } finally {
         if (claimed && !recorded) hub.releaseIdle(attempt.id);
       }

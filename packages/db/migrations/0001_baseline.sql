@@ -2003,6 +2003,7 @@ CREATE TABLE "factory"."conversation_entry" (
 	"actor" "factory"."conversation_actor" NOT NULL,
 	"mode" "factory"."conversation_mode" NOT NULL,
 	"body" text NOT NULL,
+	"visibility" text DEFAULT 'all' NOT NULL,
 	"payload" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"citations" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"in_reply_to_entry_id" uuid,
@@ -2011,7 +2012,8 @@ CREATE TABLE "factory"."conversation_entry" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "conversation_entry_conversation_id_ordinal_key" UNIQUE("conversation_id","ordinal"),
 	CONSTRAINT "conversation_entry_body_check" CHECK (length("factory"."conversation_entry"."body") <= 12000),
-	CONSTRAINT "conversation_entry_ordinal_check" CHECK ("factory"."conversation_entry"."ordinal" > 0)
+	CONSTRAINT "conversation_entry_ordinal_check" CHECK ("factory"."conversation_entry"."ordinal" > 0),
+	CONSTRAINT "conversation_entry_visibility_check" CHECK ("factory"."conversation_entry"."visibility" = ANY (ARRAY['all'::text, 'developer'::text]))
 );
 
 CREATE TABLE "factory"."delivery_approval" (
@@ -3712,13 +3714,19 @@ CREATE VIEW factory.current_promotion WITH (security_invoker='true') AS
   ORDER BY scope_id, (payload->>'ordinal')::integer DESC;
 
 -- Native 71-zero-publication.sql.
--- Run after all Drizzle tables. Only these twelve relations belong to Zero replication.
+-- Run after all Drizzle tables. Only these eighteen relations belong to Zero replication.
 
 CREATE PUBLICATION factory_zero_publication WITH (publish = 'insert, update, delete, truncate');
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.candidate_review;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.change;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.conversation_entry;
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.delivery_approval;
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.development_workspace;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.epic;
 
@@ -3732,13 +3740,19 @@ ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.project_member
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.read_version;
 
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.requirement_approval;
+
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.requirement_revision;
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.runtime_attempt;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.ticket;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.ticket_conversation;
 
 ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.ticket_dependency;
+
+ALTER PUBLICATION factory_zero_publication ADD TABLE ONLY factory.verification;
 
 -- Native 80-installation-seeds.sql.
 -- Seed the two installation singletons after tables and native guards.
@@ -3751,5 +3765,5 @@ INSERT INTO factory.operation(id,kind,scope_type,scope_id,idempotency_key,state,
 VALUES(gen_random_uuid(),'attachment.storage','installation','00000000-0000-0000-0000-000000000000','attachment.storage:singleton','ready','{}'::jsonb);
 
 -- Baseline registration.
-INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'313a580aecb4691a7605a94199c7f86ac6dc091983d55a5643e1d1eda06786e2');
+INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'e4689dbf8673d8f80062dc0e27b0db078ba97348cb687516691b40fa662c460b');
 COMMIT;

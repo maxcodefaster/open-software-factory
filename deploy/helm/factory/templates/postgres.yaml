@@ -38,6 +38,8 @@ spec:
             - -c
             - wal_level=logical
             - -c
+            - max_connections=200
+            - -c
             - tcp_keepalives_idle=30
             - -c
             - tcp_keepalives_interval=10

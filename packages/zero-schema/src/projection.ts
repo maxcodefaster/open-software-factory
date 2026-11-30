@@ -1,22 +1,28 @@
 import { boolean, enumeration, json, number, string } from "@rocicorp/zero";
 import { drizzleZeroConfig } from "drizzle-zero";
 import {
+  candidateReview,
   change,
   conversationEntry,
+  deliveryApproval,
+  developmentWorkspace,
   epic,
   knowledgePage,
   knowledgePageOutline,
   project,
   projectMembership,
   readVersion,
+  requirementApproval,
   requirementRevision,
+  runtimeAttempt,
   ticket,
   ticketConversation,
   ticketDependency,
+  verification,
 } from "#db/schema";
 import type { DesktopBackgroundKey } from "#interface-domain/background";
 
-// Build-time allowlist. Source provenance, credentials and execution rows never enter Zero.
+// Build-time allowlist. Source provenance, credentials and secret/binding columns never enter Zero.
 const tables = drizzleZeroConfig(
   {
     project,
@@ -30,7 +36,13 @@ const tables = drizzleZeroConfig(
     ticketConversation,
     conversationEntry,
     requirementRevision,
+    requirementApproval,
     change,
+    developmentWorkspace,
+    runtimeAttempt,
+    verification,
+    candidateReview,
+    deliveryApproval,
   },
   {
     suppressDefaultsWarning: true,
@@ -155,6 +167,7 @@ const tables = drizzleZeroConfig(
         actor: enumeration<"user" | "project-agent" | "change-agent" | "system">(),
         mode: enumeration<"investigate" | "plan" | "build">(),
         body: true,
+        visibility: enumeration<"all" | "developer">(),
         payload: json(),
         inReplyToEntryId: true,
         requirementRevisionId: true,
@@ -170,10 +183,21 @@ const tables = drizzleZeroConfig(
         createdBy: true,
         createdAt: number().from("created_at"),
       },
+      requirementApproval: {
+        id: true,
+        ticketId: true,
+        requirementRevisionId: true,
+        technicalDesignRevisionId: true,
+        approvedBy: true,
+        approvedAt: number().from("approved_at"),
+      },
       change: {
         id: true,
         projectId: true,
         ticketId: true,
+        branchName: true,
+        baseSha: true,
+        runtimeAttemptId: true,
         state: enumeration<
           | "branch-pending"
           | "starting"
@@ -190,6 +214,90 @@ const tables = drizzleZeroConfig(
         cancelRequestedAt: true,
         cancelledAt: true,
         failure: true,
+      },
+      developmentWorkspace: {
+        id: true,
+        projectId: true,
+        kind: enumeration<"personal" | "ticket">(),
+        ownerUserId: true,
+        ticketId: true,
+        changeId: true,
+        sourceBranch: true,
+        sourceRevision: true,
+        createdBy: true,
+        createdAt: number().from("created_at"),
+        updatedAt: number().from("updated_at"),
+        collaborationEnabled: boolean().from("collaboration_enabled"),
+      },
+      runtimeAttempt: {
+        id: true,
+        projectId: true,
+        changeId: true,
+        workspaceId: true,
+        generation: number(),
+        revision: true,
+        state: enumeration<
+          | "create-intended"
+          | "starting"
+          | "ready"
+          | "pausing"
+          | "paused"
+          | "resuming"
+          | "stop-intended"
+          | "stopping"
+          | "stopped"
+          | "failed"
+          | "cleanup-failed"
+        >(),
+        failure: true,
+        declaredApps: json().from("declared_apps"),
+        createdBy: true,
+        createdAt: number().from("created_at"),
+        updatedAt: number().from("updated_at"),
+        isolatedKind: enumeration<"staging" | "verification" | "publication">()
+          .from("isolated_kind")
+          .optional(),
+        verificationId: true,
+        readyAt: number().from("ready_at").optional(),
+        appReadyAt: json().from("app_ready_at"),
+      },
+      verification: {
+        id: true,
+        changeId: true,
+        commitSha: true,
+        pullRequestNumber: number().from("pull_request_number"),
+        workflowId: true,
+        actionRunId: number().from("action_run_id").optional(),
+        actionRunUrl: true,
+        runtimeAttemptId: true,
+        state: enumeration<"pending" | "runner-starting" | "running" | "passed" | "failed">(),
+        summary: true,
+        createdBy: true,
+        createdAt: number().from("created_at"),
+        updatedAt: number().from("updated_at"),
+        completedAt: number().from("completed_at").optional(),
+      },
+      candidateReview: {
+        id: true,
+        verificationId: true,
+        ordinal: number(),
+        changeId: true,
+        commitSha: true,
+        baseSha: true,
+        createdBy: true,
+        state: enumeration<"pending" | "running" | "passed" | "changes-requested" | "incomplete">(),
+        uiRequired: boolean().from("ui_required"),
+        createdAt: number().from("created_at"),
+        completedAt: number().from("completed_at").optional(),
+      },
+      deliveryApproval: {
+        id: true,
+        changeId: true,
+        verificationId: true,
+        commitSha: true,
+        approvedBy: true,
+        approvedAt: number().from("approved_at"),
+        candidateReviewId: true,
       },
     },
   },
@@ -256,6 +364,48 @@ export const schema = {
         },
       ],
     },
+    requirementApproval: {
+      ticket: [
+        {
+          sourceField: ["ticketId"],
+          destField: ["id"],
+          destSchema: "ticket",
+          cardinality: "one",
+        },
+      ],
+    },
     change: { members },
+    developmentWorkspace: { members },
+    runtimeAttempt: { members },
+    verification: {
+      change: [
+        {
+          sourceField: ["changeId"],
+          destField: ["id"],
+          destSchema: "change",
+          cardinality: "one",
+        },
+      ],
+    },
+    candidateReview: {
+      change: [
+        {
+          sourceField: ["changeId"],
+          destField: ["id"],
+          destSchema: "change",
+          cardinality: "one",
+        },
+      ],
+    },
+    deliveryApproval: {
+      change: [
+        {
+          sourceField: ["changeId"],
+          destField: ["id"],
+          destSchema: "change",
+          cardinality: "one",
+        },
+      ],
+    },
   },
 } as const;

@@ -1,7 +1,6 @@
 import type { ErroredQuery, ResultType } from "@rocicorp/zero";
 import { createEffect, createSignal, Show } from "solid-js";
 import { useZeroConnection } from "#zero-solid";
-import { plainErrorMessage } from "../command-error";
 import { useFactoryReadStatus } from "./reads";
 
 type QueryStatus = {
@@ -17,8 +16,6 @@ export function PlanningSyncStatus(props: {
 }) {
   const connection = useZeroConnection();
   const reads = useFactoryReadStatus();
-  const [retrying, setRetrying] = createSignal(false);
-  const [retryError, setRetryError] = createSignal("");
   const [waited, setWaited] = createSignal(false);
   const [online, setOnline] = createSignal(typeof navigator === "undefined" || navigator.onLine);
   // Some screens hold no shared query, so the connection state alone would stay silent offline.
@@ -34,14 +31,36 @@ export function PlanningSyncStatus(props: {
       };
     },
   );
+  // Automatically heal query/read state whenever Zero returns to connected.
+  let wasConnected = false;
+  createEffect(
+    () => connection.state()?.name,
+    (state) => {
+      if (state === "connected") {
+        if (!wasConnected) {
+          wasConnected = true;
+          return;
+        }
+        for (const query of props.queries) {
+          if (query.error()) query.retry();
+        }
+        reads?.retry();
+        void props.onRetry().catch(() => {});
+      } else if (state && state !== "initializing") {
+        wasConnected = true;
+      }
+    },
+  );
   const progress = () => {
     const state = connection.state()?.name;
-    if (state === "connecting") return "Connecting to shared updates. Showing cached work.";
+    if (connection.hiddenTabDisconnect()) return "";
+    if (connection.automaticRecovery()) return "Reconnecting to shared updates…";
+    if (state === "connecting") return "Connecting to shared updates…";
     if (props.queries.some((query) => query.completeness() === "unknown"))
       return "Loading shared work…";
     return "";
   };
-  // Routine startup progress appears only when it truly stalls, so normal reloads never flash or shift layout.
+  // Routine startup & brief reconnects stay invisible unless they genuinely stall (>5s).
   createEffect(
     () => progress() !== "",
     (active) => {
@@ -49,7 +68,7 @@ export function PlanningSyncStatus(props: {
         setWaited(false);
         return;
       }
-      const timer = setTimeout(() => setWaited(true), 3200);
+      const timer = setTimeout(() => setWaited(true), 5_000);
       return () => clearTimeout(timer);
     },
   );
@@ -57,48 +76,17 @@ export function PlanningSyncStatus(props: {
     const state = connection.state()?.name;
     if (state === "needs-auth")
       return "Your session expired. Your drafts are retained. Sign in again to sync shared work.";
-    if (connection.automaticRecovery()) return "Reconnecting to shared updates…";
-    if (state === "error" || state === "closed")
-      return "Shared updates stopped. Showing the last known state.";
-    if (state === "disconnected")
-      return "You're offline. Showing cached work. Reconnect before saving shared changes.";
+    // Background-tab sleep reconnects transparently when the tab regains focus.
+    if (connection.hiddenTabDisconnect()) return "";
+    if (connection.automaticRecovery()) return waited() ? progress() : "";
+    if (state === "error" || state === "closed") return "Shared updates interrupted. Reconnecting…";
+    if (state === "disconnected" || !online())
+      return "You're offline. Showing cached work until connection returns.";
     if (props.queries.some((query) => query.error()) || reads?.errors().length)
-      return "Some shared work could not load. Your drafts are retained.";
-    if (props.readError || retryError()) return "Updates paused. Showing the last known state.";
-    if (!online())
-      return "You're offline. Showing cached work. Reconnect before saving shared changes.";
+      return "Some shared work is reconnecting. Your drafts are retained.";
+    if (props.readError) return "Updates paused. Reconnecting automatically…";
     return waited() ? progress() : "";
   };
-  const canRetry = () =>
-    ["error", "closed", "disconnected", "needs-auth"].includes(connection.state()?.name ?? "") ||
-    Boolean(
-      props.readError ||
-        retryError() ||
-        props.queries.some((query) => query.error()) ||
-        reads?.errors().length,
-    );
-  async function retry() {
-    if (connection.state()?.name === "needs-auth" || connection.state()?.name === "closed") {
-      location.reload();
-      return;
-    }
-    setRetrying(true);
-    setRetryError("");
-    try {
-      await connection.reconnect();
-      for (const query of props.queries) query.retry();
-      reads?.retry();
-      await props.onRetry();
-    } catch (cause) {
-      setRetryError(
-        cause instanceof Error
-          ? plainErrorMessage(cause.message)
-          : "Shared updates could not reconnect.",
-      );
-    } finally {
-      setRetrying(false);
-    }
-  }
   return (
     <Show when={message()}>
       <div
@@ -110,20 +98,9 @@ export function PlanningSyncStatus(props: {
         data-progress={message() === progress() || undefined}
       >
         <span>{message()}</span>
-        <Show when={canRetry() || connection.state()?.name === "needs-auth"}>
-          <button
-            type="button"
-            class="quiet-button"
-            disabled={
-              retrying() && !["needs-auth", "closed"].includes(connection.state()?.name ?? "")
-            }
-            onClick={() => void retry()}
-          >
-            {connection.state()?.name === "needs-auth"
-              ? "Sign in again"
-              : retrying()
-                ? "Retrying…"
-                : "Retry sync"}
+        <Show when={connection.state()?.name === "needs-auth"}>
+          <button type="button" class="quiet-button" onClick={() => location.reload()}>
+            Sign in again
           </button>
         </Show>
       </div>

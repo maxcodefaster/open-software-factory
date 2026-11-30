@@ -85,7 +85,10 @@ spec:
             - {name: ZERO_APP_PUBLICATIONS, value: factory_zero_publication}
             - {name: ZERO_QUERY_FORWARD_COOKIES, value: "true"}
             - {name: ZERO_MUTATE_FORWARD_COOKIES, value: "true"}
-            - {name: ZERO_AUTH_REVALIDATE_INTERVAL_SECONDS, value: "60"}
+            - {name: ZERO_AUTH_REQUIRE_SERVER_USER_ID, value: "true"}
+            - {name: ZERO_AUTH_REVALIDATE_INTERVAL_SECONDS, value: "300"}
+            - {name: ZERO_CVR_MAX_CONNS, value: "15"}
+            - {name: ZERO_UPSTREAM_MAX_CONNS, value: "10"}
             - {name: DO_NOT_TRACK, value: "1"}
           securityContext:
             runAsNonRoot: true

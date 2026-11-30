@@ -191,6 +191,7 @@ export async function appendConversationEntry(
       actor: entry.actor,
       mode: entry.mode,
       body: entry.body,
+      visibility: entry.payload?.["visibility"] === "developer" ? "developer" : "all",
       payload: { ...entry.payload, ...(entry.contextId ? { contextId: entry.contextId } : {}) },
       citations: entry.citations,
       inReplyToEntryId: entry.inReplyToEntryId,

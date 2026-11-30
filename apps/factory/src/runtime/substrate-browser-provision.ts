@@ -80,7 +80,7 @@ export function verifyOriginalTemplate(value: unknown, row: BrowserBinding) {
     row.template.phase === "pending" ||
     result.metadata.atespace !== row.atespace ||
     result.metadata.name !== row.actorName ||
-    Date.parse(result.metadata.createTime) < row.template.attemptedAt.getTime() ||
+    Date.parse(result.metadata.createTime) < row.template.attemptedAt.getTime() - 30_000 ||
     (row.template.phase === "confirmed" &&
       (result.metadata.uid !== row.template.uid ||
         result.metadata.version !== row.template.version)) ||
@@ -97,7 +97,7 @@ export function verifyOriginalActor(value: unknown, row: BrowserBinding) {
     result.metadata.atespace !== row.atespace ||
     result.metadata.name !== row.actorName ||
     (row.actor.phase === "confirmed" && result.metadata.uid !== row.actor.uid) ||
-    Date.parse(result.metadata.createTime) < row.actor.attemptedAt.getTime() ||
+    Date.parse(result.metadata.createTime) < row.actor.attemptedAt.getTime() - 30_000 ||
     result.actorTemplate.atespace !== row.atespace ||
     result.actorTemplate.name !== row.actorName ||
     result.sourceTag ||

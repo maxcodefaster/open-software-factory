@@ -50,11 +50,15 @@ export function createSourceHostManager(
     const host = hosts.get(workspaceID);
     if (!host) return;
     host.child.kill("SIGTERM");
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
         host.child.exited,
         new Promise<never>((_, reject) => {
+          killTimer = setTimeout(() => {
+            if (host.child.exitCode === null) host.child.kill("SIGKILL");
+          }, 5_000);
           timer = setTimeout(
             () =>
               reject(
@@ -68,6 +72,7 @@ export function createSourceHostManager(
         }),
       ]);
     } finally {
+      if (killTimer) clearTimeout(killTimer);
       if (timer) clearTimeout(timer);
     }
     hosts.delete(workspaceID);

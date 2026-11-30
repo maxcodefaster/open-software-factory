@@ -128,7 +128,7 @@ export function createSubstrateCapacity(
       };
     });
   }
-  async function ensure() {
+  async function ensure(waitForLock = false) {
     if (await installationInMaintenance(database)) return { ready: [], refused: [] };
     const sql = database.coordination();
     const db = drizzleTransaction(sql);
@@ -140,13 +140,19 @@ export function createSubstrateCapacity(
       );
     let locked = false;
     try {
-      // Share the installation's existing worker-create admission lock. K8s
-      // requests also reserve the full selected budget while a pool is pending.
-      const [lock] = await sql<
-        { acquired: boolean }[]
-      >`SELECT pg_try_advisory_lock(hashtext('factory-substrate-capacity')) AS acquired`;
-      if (!lock?.acquired) return { ready: [], refused: [] };
-      locked = true;
+      // Share the installation's existing worker-create admission lock. Background
+      // sweeps skip when busy; active starts wait for the lock instead of falsely
+      // failing with empty capacity during concurrent starts.
+      if (waitForLock) {
+        await sql`SELECT pg_advisory_lock(hashtext('factory-substrate-capacity'))`;
+        locked = true;
+      } else {
+        const [lock] = await sql<
+          { acquired: boolean }[]
+        >`SELECT pg_try_advisory_lock(hashtext('factory-substrate-capacity')) AS acquired`;
+        if (!lock?.acquired) return { ready: [], refused: [] };
+        locked = true;
+      }
       const [currentDatabase] = await sql<{ name: string }[]>`SELECT current_database() AS name`;
       if (currentDatabase?.name !== config.database)
         throw new Error("Native worker admission database differs from its installation");
@@ -496,13 +502,13 @@ export function createSubstrateCapacity(
     }
   }
   return {
-    ensure,
+    ensure: () => ensure(false),
     async requireReady(resources: SubstrateCapacityResources) {
-      const observed = await ensure();
+      const observed = await ensure(true);
       if (
         !observed.ready.some(
           (worker) =>
-            worker.cpuMilli >= resources.cpuMilli && worker.memoryMiB > resources.memoryMiB,
+            worker.cpuMilli >= resources.cpuMilli && worker.memoryMiB >= resources.memoryMiB,
         )
       )
         throw new CommandError(

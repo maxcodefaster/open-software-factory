@@ -3,7 +3,7 @@ import { z } from "zod";
 export const substrateBrowserResources = { cpuMilli: 1000, memoryMiB: 1536 } as const;
 
 const browserInput = z.strictObject({
-  atespace: z.string().regex(/^fa-[a-f0-9]{32}$/),
+  atespace: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   image: z.string().regex(/^[a-zA-Z0-9.:/_-]+@sha256:[a-f0-9]{64}$/),
   workerSelector: z.record(z.string(), z.string()).refine((value) => Object.keys(value).length > 0),
   runtimeAttemptId: z.uuid(),

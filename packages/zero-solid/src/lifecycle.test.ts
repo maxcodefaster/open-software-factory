@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ConnectionState } from "@rocicorp/zero";
-import { ZeroClientLifecycle, zeroStorageKey } from "./lifecycle";
+import { isHiddenTabDisconnect, ZeroClientLifecycle, zeroStorageKey } from "./lifecycle";
 
 function recoveringClient() {
   let state: ConnectionState = { name: "connected" };
@@ -274,5 +274,40 @@ describe("Zero client lifecycle", () => {
     lifecycle.dispose();
     await Bun.sleep(0);
     expect(closed).toBe(1);
+  });
+
+  test("identifies intentional hidden-tab disconnects separately from offline drops", () => {
+    expect(
+      isHiddenTabDisconnect({
+        name: "disconnected",
+        reason: "Connection closed because tab was hidden",
+      }),
+    ).toBe(true);
+    expect(isHiddenTabDisconnect({ name: "disconnected", reason: "Network offline" })).toBe(false);
+    expect(isHiddenTabDisconnect({ name: "connected" })).toBe(false);
+  });
+
+  test("in-place rotation and context changes recreate the client without reloading the page", async () => {
+    const first = recoveringClient();
+    const second = recoveringClient();
+    const third = recoveringClient();
+    const identity = {
+      userId: "one",
+      schemaVersion: "v-hash",
+      contextKey: '{"systemManager":false}',
+    };
+    first.lifecycle.select(identity, () => first.client);
+    expect(first.lifecycle.select({ ...identity, rotation: 1 }, () => second.client)).toBe(
+      second.client,
+    );
+    expect(first.closed()).toBe(1);
+    expect(
+      first.lifecycle.select(
+        { ...identity, rotation: 1, contextKey: '{"systemManager":true}' },
+        () => third.client,
+      ),
+    ).toBe(third.client);
+    expect(second.closed()).toBe(1);
+    first.lifecycle.dispose();
   });
 });

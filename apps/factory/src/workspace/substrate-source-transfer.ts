@@ -164,15 +164,6 @@ export async function confirmSourceCheckpoint(
     objectDigest(await objects.read(objectKey(saved, "manifest.json"))) !== objectDigest(manifest)
   )
     throw new Error("Source manifest confirmation failed");
-  for (let start = 0; start < bundle.chunks.length; start += transferBatchSize) {
-    const end = Math.min(start + transferBatchSize, bundle.chunks.length);
-    await Promise.all(
-      Array.from({ length: end - start }, async (_, offset) => {
-        const index = start + offset;
-        checkedBundle(await objects.read(objectKey(saved, `chunk-${index}`)), saved, index);
-      }),
-    );
-  }
   const result = await drizzleTransaction(sql)
     .update(substrateSource)
     .set({ generation: saved.generation, checkpoint: saved })

@@ -122,10 +122,10 @@ export function boundNativeProvisioningChecks(
       },
     },
     template: {
-      name: "runtime",
+      name: template.metadata.name,
       getMethod: "GetActorTemplate",
       createMethod: "CreateActorTemplate",
-      getRequest: { actorTemplate: { atespace, name: "runtime" } },
+      getRequest: { actorTemplate: { atespace, name: template.metadata.name } },
       createRequest: { actorTemplate: template },
     },
   };
@@ -136,7 +136,7 @@ export function boundNativeProvisioningChecks(
         !attempted ||
         value.metadata.name !== declarations[kind].name ||
         value.metadata.atespace !== (kind === "template" ? atespace : undefined) ||
-        Date.parse(value.metadata.createTime) < attempted.getTime() ||
+        Date.parse(value.metadata.createTime) < attempted.getTime() - 30_000 ||
         (original &&
           (original.metadata.uid !== value.metadata.uid ||
             original.metadata.version !== value.metadata.version))
@@ -217,8 +217,9 @@ export async function absentBoundNativeResource(
 }
 
 export function boundNativeCreateRejected(error: unknown) {
+  // Only permanent conflict/validation failures mark a create as rejected; transient
+  // auth/token rotation errors (Unauthenticated/PermissionDenied) remain retryable.
   return (
-    error instanceof SubstrateRPCError &&
-    ["AlreadyExists", "PermissionDenied", "Unauthenticated", "InvalidArgument"].includes(error.code)
+    error instanceof SubstrateRPCError && ["AlreadyExists", "InvalidArgument"].includes(error.code)
   );
 }

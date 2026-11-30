@@ -10,7 +10,16 @@ import { canPlanTicket } from "#ticket-domain/ticket";
 import { dependencyMutators } from "./dependencies";
 import { assignTicketEpicMutator, epicMutators } from "./epics";
 import { knowledgeMutators } from "./knowledge";
-import { changeQueries, conversationQueries, requirementQueries } from "./offline-queries";
+import {
+  approvalQueries,
+  changeQueries,
+  conversationQueries,
+  requirementQueries,
+  reviewQueries,
+  runtimeQueries,
+  verificationQueries,
+  workspaceQueries,
+} from "./offline-queries";
 import { projectMutators } from "./projects";
 import { readVersionQueries } from "./reads";
 import { type FactoryZeroContext, type FactoryZeroSchema, zql } from "./schema";
@@ -179,6 +188,11 @@ export const zeroQueries = defineQueries({
   conversations: conversationQueries,
   requirements: requirementQueries,
   changes: changeQueries,
+  workspaces: workspaceQueries,
+  runtimes: runtimeQueries,
+  verifications: verificationQueries,
+  reviews: reviewQueries,
+  approvals: approvalQueries,
   dependencies: {
     list: defineQuery(projectIdValidator, ({ args, ctx }) => {
       const query = zql.ticketDependency.where("projectId", args.projectId);

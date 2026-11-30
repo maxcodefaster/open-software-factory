@@ -663,10 +663,6 @@ describe("Substrate concrete profile", () => {
       "-log-format",
       "json",
       "--alsologtostderr",
-      "--allow-suid",
-      "--host-settings=ignore",
-      "--net-raw",
-      "--allow-packet-socket-write",
       "--tar-timestamp-resolution=nanoseconds",
     ]);
     expect(flags.commands.restore.subcommandFlags).toEqual(["-background", "-detach"]);

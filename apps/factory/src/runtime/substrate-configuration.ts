@@ -7,6 +7,10 @@ import { substrateResources } from "./substrate-resources";
 const installationConfiguration = z.strictObject({
   deployment: z.enum(["owned-test", "fresh-workspaces"]),
   database: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
+  atespace: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+    .optional(),
   connection: substrateConnection,
   provisioner: substrateConnection,
   editorPrincipal: z.string().regex(/^user:system:serviceaccount:[a-z0-9-]+:[a-z0-9-]+$/),
@@ -24,15 +28,11 @@ const installationConfiguration = z.strictObject({
   factoryCAFile: z.string().startsWith("/"),
   workloadImage: z.string().regex(/^[a-zA-Z0-9.:/_-]+@sha256:[a-f0-9]{64}$/),
   resources: substrateResources.optional(),
-  profile: z.literal("nightly-20261109-975fb172241c"),
+  profile: z.string().min(1).max(63),
   runtime: nativeRuntime,
   workerSelector: z
     .record(z.string(), z.string())
-    .refine(
-      (labels) =>
-        labels["factory.runtime/profile"] === "nightly-20261109-975fb172241c" &&
-        Boolean(labels["factory.dev/deployment"]),
-    ),
+    .refine((labels) => Object.keys(labels).length > 0),
   egressHosts: z.array(z.string().regex(/^[a-z0-9.-]+$/)),
 });
 const workspaceConfiguration = installationConfiguration.extend({ projectID: z.uuid() });
@@ -58,7 +58,16 @@ export function retainedSubstrateConfiguration(
   value: unknown,
 ) {
   const retained = workspaceConfiguration.parse(value);
-  const selected = { ...desired, workloadImage: retained.workloadImage };
+  // Allow installation-level upgrades of workloadImage, profile, runtime, and
+  // workerSelector without bricking retained Workspaces, while keeping security
+  // boundaries (project, database, cluster endpoint, egress) immutable.
+  const selected = {
+    ...desired,
+    workloadImage: retained.workloadImage,
+    profile: retained.profile,
+    runtime: retained.runtime,
+    workerSelector: retained.workerSelector,
+  };
   // An operator may admit another download host for fresh generations. Keep
   // this owner's exact original policy; never add hosts to a retained Actor.
   // A removed admission still invalidates continuation rather than ignoring it.
@@ -66,6 +75,8 @@ export function retainedSubstrateConfiguration(
     selected.egressHosts = retained.egressHosts;
   if (retained.resources) selected.resources = retained.resources;
   else delete selected.resources;
+  if (retained.atespace) selected.atespace = retained.atespace;
+  else delete selected.atespace;
   if (!isDeepStrictEqual(retained, selected))
     throw new Error("Native provisioning configuration differs from immutable intent");
   return retained;

@@ -24,11 +24,18 @@ import (
 	ate "go.ate.dev/substrate/api/ateapi/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
+
+var grpcKeepalive = grpc.WithKeepaliveParams(keepalive.ClientParameters{
+	Time:                30 * time.Second,
+	Timeout:             10 * time.Second,
+	PermitWithoutStream: true,
+})
 
 type command struct {
 	ID         string          `json:"id,omitempty"`
@@ -84,7 +91,7 @@ func (p *connPool) get(endpoint, serverName, caFile string, ca []byte) (*grpc.Cl
 	}
 	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
 		MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: serverName,
-	})), grpc.WithDisableRetry())
+	})), grpc.WithDisableRetry(), grpcKeepalive)
 	if err != nil {
 		return nil, err
 	}
@@ -101,9 +108,10 @@ func (p *connPool) closeAll() {
 	}
 }
 
-var factoryAtespace = regexp.MustCompile(`^fa-[a-f0-9]{32}$`)
+var factoryAtespace = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 var factoryEditor = regexp.MustCompile(`^user:system:serviceaccount:[a-z0-9-]+:[a-z0-9-]+$`)
-var factoryBrowser = regexp.MustCompile(`^browser-[a-f0-9]{32}$`)
+var factoryTemplate = regexp.MustCompile(`^(?:runtime|runtime-[a-f0-9]{32}|browser-[a-f0-9]{32})$`)
+var factoryDeletableTemplate = regexp.MustCompile(`^(?:runtime-[a-f0-9]{32}|browser-[a-f0-9]{32})$`)
 
 func commandContext(parent context.Context, method string) (context.Context, context.CancelFunc) {
 	// Substrate bounds checkpoint/upload and wakeup work. A separate three-minute
@@ -148,7 +156,7 @@ func callWithPool(ctx context.Context, c command, pool *connPool) (proto.Message
 		}
 		conn, err = grpc.NewClient(c.Endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
 			MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName,
-		})), grpc.WithDisableRetry())
+		})), grpc.WithDisableRetry(), grpcKeepalive)
 		if err != nil {
 			return nil, err
 		}
@@ -190,8 +198,9 @@ func callWithPool(ctx context.Context, c command, pool *connPool) (proto.Message
 		}
 		t := r.GetActorTemplate()
 		fidelity := t.GetSnapshotConfig().GetPreferredFidelity()
-		if !factoryAtespace.MatchString(t.GetMetadata().GetAtespace()) || (t.GetMetadata().GetName() != "runtime" && !factoryBrowser.MatchString(t.GetMetadata().GetName())) || (fidelity != ate.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY && fidelity != ate.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS) || t.GetSnapshotConfig().GetGoldenSnapshotConfig().GetMode() != ate.GoldenSnapshotMode_GOLDEN_SNAPSHOT_MODE_DISABLED {
-			return nil, errors.New("Factory MEMORY or ROOTFS runtime template with golden snapshots disabled required")
+		goldenMode := t.GetSnapshotConfig().GetGoldenSnapshotConfig().GetMode()
+		if !factoryAtespace.MatchString(t.GetMetadata().GetAtespace()) || !factoryTemplate.MatchString(t.GetMetadata().GetName()) || (fidelity != ate.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY && fidelity != ate.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS) || (goldenMode != ate.GoldenSnapshotMode_GOLDEN_SNAPSHOT_MODE_DISABLED && goldenMode != ate.GoldenSnapshotMode_GOLDEN_SNAPSHOT_MODE_ENABLED) {
+			return nil, errors.New("Factory MEMORY or ROOTFS runtime template with explicit golden snapshot mode required")
 		}
 		return client.CreateActorTemplate(ctx, r)
 	case "GetAtespace":
@@ -211,8 +220,8 @@ func callWithPool(ctx context.Context, c command, pool *connPool) (proto.Message
 		if err := decode(r); err != nil {
 			return nil, err
 		}
-		if !factoryAtespace.MatchString(r.GetActorTemplate().GetAtespace()) || !factoryBrowser.MatchString(r.GetActorTemplate().GetName()) || r.GetOptions().GetUid() == "" || r.GetOptions().GetVersion() < 1 {
-			return nil, errors.New("owned Browser template with delete UID and version preconditions required")
+		if !factoryAtespace.MatchString(r.GetActorTemplate().GetAtespace()) || !factoryDeletableTemplate.MatchString(r.GetActorTemplate().GetName()) || r.GetOptions().GetUid() == "" || r.GetOptions().GetVersion() < 1 {
+			return nil, errors.New("owned runtime or Browser template with delete UID and version preconditions required")
 		}
 		return client.DeleteActorTemplate(ctx, r)
 	case "GetActor":
@@ -245,13 +254,20 @@ func callWithPool(ctx context.Context, c command, pool *connPool) (proto.Message
 			return nil, err
 		}
 		return client.ResumeActor(ctx, r)
+	case "RevertActor":
+		r := &ate.RevertActorRequest{}
+		if err := decode(r); err != nil {
+			return nil, err
+		}
+		return client.RevertActor(ctx, r)
 	case "SuspendActor":
 		r := &ate.SuspendActorRequest{}
 		if err := decode(r); err != nil {
 			return nil, err
 		}
-		if r.GetOptions().GetMode() != ate.DurabilityMode_DURABILITY_MODE_SYNCHRONOUS {
-			return nil, errors.New("synchronous durability required")
+		mode := r.GetOptions().GetMode()
+		if mode != ate.DurabilityMode_DURABILITY_MODE_SYNCHRONOUS && mode != ate.DurabilityMode_DURABILITY_MODE_ASYNCHRONOUS {
+			return nil, errors.New("explicit synchronous or asynchronous durability mode required")
 		}
 		return client.SuspendActor(ctx, r)
 	case "DeleteActor":

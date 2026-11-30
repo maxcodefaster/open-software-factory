@@ -151,7 +151,7 @@ export async function runPreflight(
         memory < reservation.memoryMiB
       )
         throw new Error("The original native WorkerPool cannot admit the configured Actor limits");
-      if (base.status?.readyReplicas !== 1)
+      if (!base.status?.readyReplicas || base.status.readyReplicas < 1)
         throw new Error("The original native WorkerPool has no confirmed Ready replica");
       const nodesInput = await json(["get", "nodes"]);
       const nodes = z.object({ items: z.array(nodeSchema) }).parse(nodesInput).items;

@@ -31,6 +31,7 @@ export const conversationEntry = factorySchema.table(
     actor: conversationActor("actor").notNull(),
     mode: conversationMode("mode").notNull(),
     body: text("body").notNull(),
+    visibility: text("visibility").$type<"all" | "developer">().default("all").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().default({}).notNull(),
     citations: jsonb("citations").$type<SourceCitation[]>().default([]).notNull(),
     inReplyToEntryId: uuid("in_reply_to_entry_id"),
@@ -73,6 +74,10 @@ export const conversationEntry = factorySchema.table(
     ),
     check("conversation_entry_body_check", sql`length(${table.body}) <= 12000`),
     check("conversation_entry_ordinal_check", sql`${table.ordinal} > 0`),
+    check(
+      "conversation_entry_visibility_check",
+      sql`${table.visibility} = ANY (ARRAY['all'::text, 'developer'::text])`,
+    ),
   ],
 );
 

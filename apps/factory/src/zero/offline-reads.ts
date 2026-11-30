@@ -35,6 +35,9 @@ export type ZeroProjectChange = {
   id: string;
   projectId: string;
   ticketId: string;
+  branchName: string;
+  baseSha: string;
+  runtimeAttemptId: string | null;
   state: ChangeRow["state"];
   version: number;
   createdBy: string;
@@ -111,6 +114,9 @@ export function mapZeroProjectChange(row: ChangeRow): ZeroProjectChange {
     id: row.id,
     projectId: row.projectId,
     ticketId: row.ticketId,
+    branchName: row.branchName,
+    baseSha: row.baseSha,
+    runtimeAttemptId: row.runtimeAttemptId ?? null,
     state: row.state,
     version: row.version,
     createdBy: row.createdBy,

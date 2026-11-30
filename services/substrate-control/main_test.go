@@ -79,6 +79,9 @@ func (s *testControl) SuspendActor(_ context.Context, r *ate.SuspendActorRequest
 	s.suspendMode = r.GetOptions().GetMode()
 	return &ate.SuspendActorResponse{}, nil
 }
+func (s *testControl) RevertActor(_ context.Context, r *ate.RevertActorRequest) (*ate.RevertActorResponse, error) {
+	return &ate.RevertActorResponse{Actor: &ate.Actor{Metadata: &ate.ResourceMetadata{Name: r.GetActor().GetName(), Atespace: r.GetActor().GetAtespace(), Uid: "original-uid", Version: 8}}}, nil
+}
 func (s *testControl) DeleteActor(_ context.Context, r *ate.DeleteActorRequest) (*ate.Actor, error) {
 	s.deleteOptions = r.Options
 	return &ate.Actor{}, nil
@@ -153,15 +156,15 @@ func TestFactoryNativeTemplateSnapshotPolicy(t *testing.T) {
 		}, false},
 		{"golden snapshots enabled", func(template *ate.ActorTemplate) {
 			template.SnapshotConfig.GoldenSnapshotConfig.Mode = ate.GoldenSnapshotMode_GOLDEN_SNAPSHOT_MODE_ENABLED
-		}, false},
+		}, true},
 		{"golden snapshots default", func(template *ate.ActorTemplate) {
 			template.SnapshotConfig.GoldenSnapshotConfig = nil
 		}, false},
 		{"golden mode unspecified", func(template *ate.ActorTemplate) {
 			template.SnapshotConfig.GoldenSnapshotConfig.Mode = ate.GoldenSnapshotMode_GOLDEN_SNAPSHOT_MODE_UNSPECIFIED
 		}, false},
-		{"foreign atespace", func(template *ate.ActorTemplate) {
-			template.Metadata.Atespace = "unowned"
+		{"invalid atespace", func(template *ate.ActorTemplate) {
+			template.Metadata.Atespace = "INVALID_ATESPACE"
 		}, false},
 		{"foreign template", func(template *ate.ActorTemplate) {
 			template.Metadata.Name = "unowned"
@@ -290,12 +293,24 @@ func TestPublicGRPCTrustTokenRotationAndSafety(t *testing.T) {
 	if _, err := call(ctx, c); err == nil {
 		t.Fatal("asynchronous default accepted")
 	}
+	c.Request = json.RawMessage(`{"actor":{"atespace":"owned","name":"original"},"options":{"mode":"DURABILITY_MODE_ASYNCHRONOUS"}}`)
+	if _, err := call(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if control.suspendMode != ate.DurabilityMode_DURABILITY_MODE_ASYNCHRONOUS {
+		t.Fatal("wrong async wire durability")
+	}
 	c.Request = json.RawMessage(`{"actor":{"atespace":"owned","name":"original"},"options":{"mode":"DURABILITY_MODE_SYNCHRONOUS"}}`)
 	if _, err := call(ctx, c); err != nil {
 		t.Fatal(err)
 	}
 	if control.suspendMode != ate.DurabilityMode_DURABILITY_MODE_SYNCHRONOUS {
 		t.Fatal("wrong wire durability")
+	}
+	c.Method = "RevertActor"
+	c.Request = json.RawMessage(`{"actor":{"atespace":"owned","name":"original"}}`)
+	if _, err := call(ctx, c); err != nil {
+		t.Fatalf("RevertActor failed: %v", err)
 	}
 	c.Method = "DeleteActor"
 	c.Request = json.RawMessage(`{"actor":{"atespace":"owned","name":"original"}}`)
@@ -313,7 +328,7 @@ func TestPublicGRPCTrustTokenRotationAndSafety(t *testing.T) {
 	for _, request := range []string{
 		`{"actorTemplate":{"atespace":"fa-0123456789abcdef0123456789abcdef","name":"browser-0123456789abcdef0123456789abcdef"}}`,
 		`{"actorTemplate":{"atespace":"fa-0123456789abcdef0123456789abcdef","name":"runtime"},"options":{"uid":"original-template","version":"7"}}`,
-		`{"actorTemplate":{"atespace":"foreign","name":"browser-0123456789abcdef0123456789abcdef"},"options":{"uid":"original-template","version":"7"}}`,
+		`{"actorTemplate":{"atespace":"INVALID_ATESPACE","name":"browser-0123456789abcdef0123456789abcdef"},"options":{"uid":"original-template","version":"7"}}`,
 	} {
 		c.Request = json.RawMessage(request)
 		if _, err := call(ctx, c); err == nil || control.deleteTemplateOptions != nil {

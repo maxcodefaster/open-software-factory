@@ -12,14 +12,22 @@ const scheduleReconnect: ReconnectSchedule = (action, delay) => {
   return () => clearTimeout(timer);
 };
 
+export function isHiddenTabDisconnect(state: ConnectionState | undefined) {
+  return state?.name === "disconnected" && /hidden/i.test(state.reason);
+}
+
+const NON_TRANSIENT_ERROR_PATTERNS = [
+  /schema version is unsupported/i,
+  /non-OK status 40[13]/i,
+  /failed to parse response from API server/i,
+  /unauthorized|forbidden/i,
+];
+
 export function isTransientAPIConnectionError(state: ConnectionState | undefined) {
-  // Zero 1.10 exposes the public error message, not the underlying protocol body.
-  // Resume only its known API transport/5xx failures, never arbitrary fatal errors.
-  return (
-    state?.name === "error" &&
-    (state.reason === "Fetch from API server threw error: fetch failed" ||
-      /^Fetch from API server returned non-OK status 5\d\d$/.test(state.reason))
-  );
+  // Automatically recover all operational/transport/5xx/cache errors while leaving
+  // auth (401/403), unsupported schema, and malformed protocol errors to their owners.
+  if (state?.name !== "error") return false;
+  return !NON_TRANSIENT_ERROR_PATTERNS.some((pattern) => pattern.test(state.reason));
 }
 
 function recoverAPIConnection(connection: Connection, schedule: ReconnectSchedule) {
@@ -67,12 +75,16 @@ export interface ZeroLifecycleIdentity {
   readonly schemaVersion: string;
   readonly cacheScope?: string;
   readonly auth?: string;
+  readonly contextKey?: string;
+  readonly rotation?: number;
 }
 
 export function zeroStorageKey(
-  identity: Pick<ZeroLifecycleIdentity, "cacheScope" | "schemaVersion">,
+  identity: Pick<ZeroLifecycleIdentity, "cacheScope" | "schemaVersion" | "rotation">,
 ) {
-  return JSON.stringify([identity.cacheScope ?? "factory", identity.schemaVersion]);
+  return identity.rotation
+    ? JSON.stringify([identity.cacheScope ?? "factory", identity.schemaVersion, identity.rotation])
+    : JSON.stringify([identity.cacheScope ?? "factory", identity.schemaVersion]);
 }
 export interface ZeroLifecycleClient {
   readonly connection: Connection;
@@ -91,7 +103,9 @@ export class ZeroClientLifecycle<T extends ZeroLifecycleClient> {
   }
 
   select(identity: ZeroLifecycleIdentity | null, create: (identity: ZeroLifecycleIdentity) => T) {
-    const key = identity ? JSON.stringify([identity.userId, zeroStorageKey(identity)]) : undefined;
+    const key = identity
+      ? JSON.stringify([identity.userId, zeroStorageKey(identity), identity.contextKey ?? ""])
+      : undefined;
     if (!identity || !key) {
       this.dispose();
       return undefined;

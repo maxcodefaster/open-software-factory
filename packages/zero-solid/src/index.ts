@@ -27,6 +27,7 @@ import {
   useContext,
 } from "solid-js";
 import {
+  isHiddenTabDisconnect,
   isTransientAPIConnectionError,
   listenToMaterializedView,
   ZeroClientLifecycle,
@@ -51,9 +52,20 @@ export function ZeroProvider<
   >,
 ) {
   const lifecycle = new ZeroClientLifecycle<Zero<S, MD, C>>();
-  const client = createMemo(() =>
-    lifecycle.select(
-      props.identity ? { ...props.identity, cacheScope: props.storageKey ?? "factory" } : null,
+  const [rotation, setRotation] = createSignal(0);
+  const rotateInPlace = () => setRotation((generation) => generation + 1);
+  const client = createMemo(() => {
+    const currentRotation = rotation();
+    const contextKey = props.context === undefined ? "" : JSON.stringify(props.context);
+    return lifecycle.select(
+      props.identity
+        ? {
+            ...props.identity,
+            cacheScope: props.storageKey ?? "factory",
+            contextKey,
+            ...(currentRotation > 0 ? { rotation: currentRotation } : {}),
+          }
+        : null,
       (identity) => {
         return new Zero<S, MD, C>({
           ...Object.fromEntries(
@@ -69,10 +81,18 @@ export function ZeroProvider<
           auth: identity.auth,
           storageKey: zeroStorageKey(identity),
           batchViewUpdates: (update) => update(),
+          // Rotate cleanly in place on stale CVR/replica state instead of triggering location.reload() loops.
+          onClientStateNotFound: props.onClientStateNotFound ?? rotateInPlace,
+          onUpdateNeeded: props.onUpdateNeeded ?? rotateInPlace,
+          onStorageFailure:
+            props.onStorageFailure ??
+            ((failure) => {
+              console.warn("Zero local storage unavailable; continuing in memory:", failure.kind);
+            }),
         } as ZeroOptions<S, MD, C>);
       },
-    ),
-  );
+    );
+  });
   onCleanup(() => lifecycle.dispose());
   return ZeroContext({
     value: client as Accessor<AnyZero | undefined>,
@@ -132,7 +152,7 @@ export function useZeroQuery<
       const primaryKey =
         current.client.schema.tables[asQueryInternals(current.query).ast.table]?.primaryKey;
       if (!primaryKey) throw new Error("Zero query table is missing from the client schema");
-      const view = current.client.materialize(current.query, options);
+      const view = current.client.materialize(current.query, options ?? { ttl: "5m" });
       let populated = false;
       let confirmation: ReturnType<typeof setTimeout> | undefined;
       const dispose = listenToMaterializedView(view, (next) => {
@@ -178,6 +198,7 @@ export function useZeroConnection() {
   return {
     state,
     automaticRecovery: () => isTransientAPIConnectionError(state()),
+    hiddenTabDisconnect: () => isHiddenTabDisconnect(state()),
     reconnect: () => zero()?.connection.connect(),
   };
 }

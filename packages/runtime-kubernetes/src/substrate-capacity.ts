@@ -25,24 +25,33 @@ const image = z.string().regex(/^[a-zA-Z0-9.:/_-]+@sha256:[a-f0-9]{64}$/);
 const nativeCPUSchedulingQuantum = 250;
 export const nativeCapacityPool = z.object({
   metadata,
-  spec: z.strictObject({
-    replicas: z.number().int().min(0),
-    workerImage: image,
-    sandboxClasses: z.tuple([
-      z.strictObject({
-        name: z.literal("gvisor"),
-        configRef: z.strictObject({ name: z.literal(pins.gvisor.version) }),
-      }),
-    ]),
-    template: z.strictObject({
-      nodeSelector: z.record(z.string(), z.string()),
-      labels: z.record(z.string(), z.string()).optional(),
-      resources: z.object({
-        requests: z.record(z.string(), z.string()),
-        limits: z.record(z.string(), z.string()),
-      }),
-    }),
-  }),
+  spec: z
+    .object({
+      replicas: z.number().int().min(0),
+      workerImage: image,
+      sandboxClasses: z.tuple([
+        z
+          .object({
+            name: z.enum(["gvisor", "microvm"]),
+            configRef: z
+              .object({ name: z.string().min(1) })
+              .passthrough()
+              .optional(),
+          })
+          .passthrough(),
+      ]),
+      template: z
+        .object({
+          nodeSelector: z.record(z.string(), z.string()).default({}),
+          labels: z.record(z.string(), z.string()).optional(),
+          resources: z.object({
+            requests: z.record(z.string(), z.string()),
+            limits: z.record(z.string(), z.string()),
+          }),
+        })
+        .passthrough(),
+    })
+    .passthrough(),
   status: z
     .object({ readyReplicas: z.number().int().optional(), replicas: z.number().int().optional() })
     .optional(),

@@ -3,23 +3,29 @@ import type { TableSchema } from "@rocicorp/zero";
 import { addContextToQuery, asQueryInternals } from "@rocicorp/zero/bindings";
 import { createZeroTableBuilder } from "drizzle-zero";
 import {
+  candidateReview,
   change,
   conversationEntry,
+  deliveryApproval,
+  developmentWorkspace,
   epic,
   knowledgePage,
   knowledgePageOutline,
   project,
   projectMembership,
   readVersion,
+  requirementApproval,
   requirementRevision,
+  runtimeAttempt,
   ticket,
   ticketConversation,
   ticketDependency,
+  verification,
 } from "#db/schema";
 import { zeroQueries } from "./index";
 import { zeroSchema } from "./schema";
 
-test("Zero includes exactly the twelve allowed tables with Drizzle column identities and keys", () => {
+test("Zero includes exactly the eighteen allowed tables with Drizzle column identities and keys", () => {
   const models = {
     project,
     projectMembership,
@@ -32,7 +38,13 @@ test("Zero includes exactly the twelve allowed tables with Drizzle column identi
     ticketConversation,
     conversationEntry,
     requirementRevision,
+    requirementApproval,
     change,
+    developmentWorkspace,
+    runtimeAttempt,
+    verification,
+    candidateReview,
+    deliveryApproval,
   };
   expect(Object.keys(zeroSchema.tables).sort()).toEqual(Object.keys(models).sort());
   for (const [name, model] of Object.entries(models)) {
@@ -79,6 +91,7 @@ test("shared Wiki, conversation, requirement and change projections exclude prov
     "ordinal",
     "payload",
     "requirementRevisionId",
+    "visibility",
   ]);
 
   expect(Object.keys(zeroSchema.tables.ticketConversation.columns).sort()).toEqual([
@@ -104,9 +117,6 @@ test("shared Wiki, conversation, requirement and change projections exclude prov
   ]);
 
   for (const forbidden of [
-    "baseSha",
-    "branchName",
-    "runtimeAttemptId",
     "deliveryWaitingSha",
     "deliveryWaitingPolicyId",
     "requirementApprovalId",
@@ -114,6 +124,8 @@ test("shared Wiki, conversation, requirement and change projections exclude prov
     expect(zeroSchema.tables.change.columns).not.toHaveProperty(forbidden);
   }
   expect(Object.keys(zeroSchema.tables.change.columns).sort()).toEqual([
+    "baseSha",
+    "branchName",
     "cancelRequestedAt",
     "cancelledAt",
     "createdAt",
@@ -121,19 +133,37 @@ test("shared Wiki, conversation, requirement and change projections exclude prov
     "failure",
     "id",
     "projectId",
+    "runtimeAttemptId",
     "state",
     "ticketId",
     "version",
   ]);
+  for (const secret of [
+    "parentConnectorTokenHash",
+    "bindingIntent",
+    "observation",
+    "checkpoint",
+    "atespace",
+    "actorName",
+    "actorUid",
+  ]) {
+    expect(zeroSchema.tables.runtimeAttempt.columns).not.toHaveProperty(secret);
+  }
+  for (const secret of ["runnerToken", "runnerJobHandle", "runnerId", "runnerUuid", "diagnosis"]) {
+    expect(zeroSchema.tables.verification.columns).not.toHaveProperty(secret);
+  }
 
   for (const table of Object.values(zeroSchema.tables)) {
     for (const forbidden of [
       "citations",
       "sourceCommitSha",
       "generatedBody",
-      "baseSha",
-      "branchName",
-      "runtimeAttemptId",
+      "parentConnectorTokenHash",
+      "bindingIntent",
+      "observation",
+      "checkpoint",
+      "runnerToken",
+      "runnerJobHandle",
     ]) {
       expect(table.columns).not.toHaveProperty(forbidden);
     }

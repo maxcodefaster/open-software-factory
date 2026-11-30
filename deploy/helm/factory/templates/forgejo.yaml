@@ -44,6 +44,8 @@ spec:
             - {name: FORGEJO__database__PATH, value: /var/lib/gitea/data/forgejo.db}
             - {name: FORGEJO__security__INSTALL_LOCK, value: "true"}
             - {name: FORGEJO__service__DISABLE_REGISTRATION, value: "true"}
+            - {name: FORGEJO__service__REQUIRE_SIGNIN_VIEW, value: "true"}
+            - {name: FORGEJO__repository__DISABLED_REPO_UNITS, value: "repo.issues,repo.wiki,repo.projects,repo.packages,repo.releases"}
             - {name: FORGEJO__oauth2_client__ACCOUNT_LINKING, value: disabled}
             - {name: FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION, value: "false"}
             - {name: FORGEJO__oauth2__DEFAULT_APPLICATIONS, value: "git-credential-oauth,git-credential-manager"}

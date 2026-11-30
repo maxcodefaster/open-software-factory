@@ -15,12 +15,14 @@ import { plainErrorMessage } from "./command-error";
 import { projectIDFromPathname, readCachedDesktopBackground } from "./desktop/background-cache";
 import { MCPAuthorization, mcpAuthorizationQuery } from "./mcp/authorization";
 import { SignIn } from "./sign-in";
+import { resolvedTheme } from "./theme";
 
 const AuthenticatedFactory = lazy(async () => ({
   default: (await import("./factory")).AuthenticatedFactory,
 }));
 
 export function Factory() {
+  resolvedTheme();
   const authorization = mcpAuthorizationQuery(window.location.href);
   const bootstrap = createMemo(() => loadBootstrap());
   const [error, setError] = createSignal("");

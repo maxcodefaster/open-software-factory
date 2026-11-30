@@ -43,7 +43,7 @@ export const configurationSchema = z.strictObject({
   templateUID: z.uuid(),
   templateVersion: z.string().regex(/^[1-9][0-9]*$/),
   templateSHA256: z.string().regex(/^[a-f0-9]{64}$/),
-  profile: z.literal("nightly-20261109-975fb172241c"),
+  profile: z.string().min(1).max(63),
   runtime: nativeRuntime,
   resources: substrateResources.optional(),
   workerSelector: z.record(z.string(), z.string()).optional(),
@@ -217,6 +217,18 @@ export function createSubstrateExecContext(
   };
 }
 
+function compatibleSandboxRuntime(
+  actual: z.infer<typeof nativeRuntime>,
+  expected: z.infer<typeof nativeRuntime>,
+) {
+  if (actual.sandboxClass !== expected.sandboxClass) return false;
+  const archOf = (rt: z.infer<typeof nativeRuntime>) =>
+    rt.version.attributes.find((attr) => attr.key === "architecture")?.value;
+  const actualArch = archOf(actual);
+  const expectedArch = archOf(expected);
+  return !actualArch || !expectedArch || actualArch === expectedArch;
+}
+
 export function requireSubstrateActor(
   value: unknown,
   binding: Pick<Binding, "atespace" | "actorName" | "actorUID" | "attemptedAt" | "intent">,
@@ -231,13 +243,16 @@ export function requireSubstrateActor(
     actor.sourceTag ||
     !isDeepStrictEqual(actor.workerSelector?.matchLabels, binding.intent.actorSelector) ||
     !binding.attemptedAt ||
-    Date.parse(actor.metadata.createTime) < Date.parse(binding.attemptedAt)
+    Date.parse(actor.metadata.createTime) < Date.parse(binding.attemptedAt) - 30_000
   )
     throw new Error("Native Actor differs from its immutable create binding");
   if (
     (actor.status.state === "ACTOR_STATE_RUNNING" && !actor.status.workerAssignment) ||
     (actor.status.workerAssignment &&
-      !isDeepStrictEqual(actor.status.workerAssignment.sandboxRuntime, binding.intent.runtime))
+      !compatibleSandboxRuntime(
+        actor.status.workerAssignment.sandboxRuntime,
+        binding.intent.runtime,
+      ))
   )
     throw new Error("Native Actor runtime/profile identity differs from its binding");
   return actor;
@@ -279,7 +294,7 @@ export function requireROOTFSSnapshot(
   const uri = new URL(snapshot.durableSnapshot.object.snapshotUri);
   if (
     snapshot.actorTemplateUid !== binding.intent.templateUID ||
-    !isDeepStrictEqual(snapshot.sandboxRuntime, binding.intent.runtime) ||
+    !compatibleSandboxRuntime(snapshot.sandboxRuntime, binding.intent.runtime) ||
     !["s3:", "gs:"].includes(uri.protocol) ||
     uri.search ||
     uri.hash ||

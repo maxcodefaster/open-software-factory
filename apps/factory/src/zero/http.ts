@@ -1,5 +1,5 @@
-import { getQuery } from "@rocicorp/zero";
-import { handleQueryRequest, PushProcessor } from "@rocicorp/zero/server";
+import { getQuery, mustGetMutator } from "@rocicorp/zero";
+import { handleMutateRequest, handleQueryRequest } from "@rocicorp/zero/server";
 import { zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";
 import type { createDatabase } from "#db/client";
 import { zeroQueries, zeroSchema } from "#zero-schema";
@@ -7,7 +7,7 @@ import { zeroServerMutators } from "#zero-schema/server";
 import { createAccessController } from "../access/api";
 
 type Database = ReturnType<typeof createDatabase>;
-type Session = { user: { id: string } };
+type Session = { user: { id: string }; systemManager?: boolean };
 const createProvider = (db: Database["db"]) => zeroDrizzle(zeroSchema, db);
 const providers = new WeakMap<Database["db"], ReturnType<typeof createProvider>>();
 
@@ -26,7 +26,9 @@ export async function handleZeroQuery(
   session: Session | null,
 ) {
   if (!session) return Response.json({ error: "Authentication required" }, { status: 401 });
-  const systemManager = await createAccessController(database).isSystemManager(session.user.id);
+  const systemManager =
+    session.systemManager ??
+    (await createAccessController(database).isSystemManager(session.user.id));
   const result = await handleQueryRequest({
     schema: zeroSchema,
     request,
@@ -46,8 +48,15 @@ export async function handleZeroMutate(
   session: Session | null,
 ) {
   if (!session) return Response.json({ error: "Authentication required" }, { status: 401 });
-  const result = await new PushProcessor(zeroDatabase(database), {
-    userId: session.user.id,
-  }).process(zeroServerMutators, request);
+  const result = await handleMutateRequest({
+    dbProvider: zeroDatabase(database),
+    request,
+    userID: session.user.id,
+    handler: (transact) =>
+      transact((tx, name, args) => {
+        const mutator = mustGetMutator(zeroServerMutators, name);
+        return mutator.fn({ args, tx, ctx: { userId: session.user.id } });
+      }),
+  });
   return Response.json(result);
 }

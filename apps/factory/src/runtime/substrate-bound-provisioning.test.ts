@@ -163,11 +163,22 @@ test.each(["Workspace", "Verification", "isolated"] as const)(
       check.requireOriginal(value, null, attempted);
       check.requireOriginal(structuredClone(value), value, attempted);
       expect(() => check.requireOriginal(value, null, null)).toThrow("original identity");
+      check.requireOriginal(
+        {
+          ...value,
+          metadata: {
+            ...value.metadata,
+            createTime: new Date(attempted.getTime() - 5_000).toISOString(),
+          },
+        },
+        value,
+        attempted,
+      );
       for (const metadata of [
         { name: "foreign" },
         { uid: crypto.randomUUID() },
         { version: "2" },
-        { createTime: new Date(attempted.getTime() - 1).toISOString() },
+        { createTime: new Date(attempted.getTime() - 30_001).toISOString() },
         { atespace: kind === "template" ? undefined : atespace },
       ]) {
         const foreign = { ...value, metadata: { ...value.metadata, ...metadata } };
@@ -210,12 +221,19 @@ test.each(["Workspace", "Verification", "isolated"] as const)(
 );
 
 test("only definitive bound Create rejections prevent observation after a lost reply", () => {
-  for (const code of ["AlreadyExists", "PermissionDenied", "Unauthenticated", "InvalidArgument"])
+  for (const code of ["AlreadyExists", "InvalidArgument"])
     expect(boundNativeCreateRejected(new SubstrateRPCError(code, "rejected"))).toBe(true);
-  for (const code of ["Unavailable", "DeadlineExceeded", "Internal", "NotFound"])
+  for (const code of [
+    "Unauthenticated",
+    "PermissionDenied",
+    "Unavailable",
+    "DeadlineExceeded",
+    "Internal",
+    "NotFound",
+  ])
     expect(boundNativeCreateRejected(new SubstrateRPCError(code, "unknown"))).toBe(false);
   expect(boundNativeCreateRejected(new Error("bridge reply lost"))).toBe(false);
-  expect(boundNativeCreateRejected({ code: "PermissionDenied" })).toBe(false);
+  expect(boundNativeCreateRejected({ code: "AlreadyExists" })).toBe(false);
 });
 
 test("bound resource absence requires native NotFound, never a failed read", async () => {

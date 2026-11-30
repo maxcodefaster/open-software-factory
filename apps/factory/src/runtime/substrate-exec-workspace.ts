@@ -222,9 +222,7 @@ export function startExecution(ctx: SubstrateExecContext, userID: string) {
       } catch (error) {
         if (
           error instanceof SubstrateRPCError &&
-          ["AlreadyExists", "PermissionDenied", "Unauthenticated", "InvalidArgument"].includes(
-            error.code,
-          )
+          ["AlreadyExists", "InvalidArgument"].includes(error.code)
         )
           await drizzleTransaction(sql)
             .update(runtimeAttempt)

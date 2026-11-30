@@ -1,7 +1,7 @@
 services:
   postgres:
     image: ${FACTORY_POSTGRES_IMAGE:?Factory launcher supplies the approved PostgreSQL image}
-    command: ["postgres", "-c", "wal_level=logical"]
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_connections=200"]
     environment:
       POSTGRES_DB: factory
       POSTGRES_USER: factory
@@ -67,7 +67,10 @@ services:
       ZERO_APP_PUBLICATIONS: factory_zero_publication
       ZERO_QUERY_FORWARD_COOKIES: "true"
       ZERO_MUTATE_FORWARD_COOKIES: "true"
-      ZERO_AUTH_REVALIDATE_INTERVAL_SECONDS: "60"
+      ZERO_AUTH_REQUIRE_SERVER_USER_ID: "true"
+      ZERO_AUTH_REVALIDATE_INTERVAL_SECONDS: "300"
+      ZERO_CVR_MAX_CONNS: "15"
+      ZERO_UPSTREAM_MAX_CONNS: "10"
       DO_NOT_TRACK: "1"
     extra_hosts:
       - host.docker.internal:host-gateway

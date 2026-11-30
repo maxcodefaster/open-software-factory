@@ -6,6 +6,7 @@ import { runCommand } from "#runtime-kubernetes/command";
 import { kubernetesCommand } from "#runtime-kubernetes/config";
 import { serviceAccountConfiguration } from "#runtime-kubernetes/service-account";
 import { runtimeVolumeClaimSpec } from "#runtime-kubernetes/storage";
+import { createSubstrateControl, SubstrateRPCError } from "#runtime-kubernetes/substrate-control";
 import { nativeRuntimeArchitecture } from "#runtime-kubernetes/substrate-profile";
 import { finishInstallationMaintenance } from "../../apps/factory/src/installation/maintenance";
 import { requireObjectStorage } from "../../apps/factory/src/storage/bootstrap";
@@ -66,6 +67,34 @@ const nativeConfiguration = requireNativeInstallation(process.env, {
 });
 requireNativeForgeOrigin(process.env, nativeConfiguration);
 requireNativeRuntimeArtifact(nativeConfiguration, artifacts);
+if (nativeConfiguration.atespace) {
+  const atespace = nativeConfiguration.atespace;
+  const editor = createSubstrateControl(nativeConfiguration.connection);
+  const exists = await editor("GetAtespace", { atespace: { name: atespace } })
+    .then(() => true)
+    .catch((cause: unknown) => {
+      if (cause instanceof SubstrateRPCError && cause.code === "NotFound") return false;
+      throw cause;
+    });
+  if (!exists) {
+    console.log(`Bootstrapping installation Substrate Atespace "${atespace}"`);
+    const owner = createSubstrateControl(nativeConfiguration.provisioner);
+    await owner("CreateAtespace", { atespace: { metadata: { name: atespace } } }).catch(
+      (cause: unknown) => {
+        if (!(cause instanceof SubstrateRPCError && cause.code === "AlreadyExists")) throw cause;
+      },
+    );
+    await owner("CreateAtespaceAccessPolicy", {
+      atespace: { name: atespace },
+      accessPolicy: {
+        metadata: { name: "default" },
+        bindings: [{ role: "editor", members: [nativeConfiguration.editorPrincipal] }],
+      },
+    }).catch((cause: unknown) => {
+      if (!(cause instanceof SubstrateRPCError && cause.code === "AlreadyExists")) throw cause;
+    });
+  }
+}
 await mkdir(directory, { recursive: true, mode: 0o700 });
 await chmod(directory, 0o700);
 if ((await realpath(directory)) !== resolve(directory))

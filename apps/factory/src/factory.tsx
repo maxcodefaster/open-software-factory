@@ -6,6 +6,7 @@ import {
   zeroMutators,
   zeroQueries,
   zeroSchema,
+  zeroSchemaVersion,
 } from "#zero-schema";
 import { useZero, useZeroQuery, ZeroProvider } from "#zero-solid";
 import type { Session } from "./access/contracts";
@@ -46,7 +47,7 @@ import { FactoryReadProvider } from "./zero/reads";
 export function AuthenticatedFactory(props: Bootstrap & { session: Session }) {
   return (
     <ZeroProvider
-      identity={{ userId: props.session.user.id, schemaVersion: "factory-read-projections-v1" }}
+      identity={{ userId: props.session.user.id, schemaVersion: zeroSchemaVersion }}
       storageKey={props.planningCacheScope}
       cacheURL={props.zeroCacheURL}
       schema={zeroSchema}
