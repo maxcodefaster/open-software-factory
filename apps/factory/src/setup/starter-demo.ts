@@ -14,6 +14,7 @@ import {
   project as projectTable,
   requirementApproval,
   runtimeAttempt,
+  technicalDesignRevision,
   ticket,
   ticketConversation,
   ticketDependency,
@@ -21,6 +22,7 @@ import {
 import type { createForgejoClient } from "#forge/forge";
 import { forgeRepositoryFromURL } from "#forge/repository";
 import { canonicalRequirementContent, requirementDigest } from "#requirement-domain/requirement";
+import { technicalDesignContentInput } from "#requirement-domain/technical-design";
 import { insertInitialTicketIn } from "#ticket-authoring/authoring";
 
 export const STARTER_DEMO_OPERATION_KIND = "setup.starter_demo";
@@ -250,6 +252,40 @@ const DEMO_REVIEW_RESULT = candidateReviewResultInput.parse({
   ui: "checked",
 });
 
+export const STARTER_REQUIREMENTS_TECHNICAL_DESIGN = technicalDesignContentInput.parse({
+  context:
+    "AuthForm in src/web.tsx renders both sign-in and sign-up modes using the same password input. Once the password visibility toggle lands on main, sign-up needs live strength guidance directly beneath that field without altering Better Auth server validation.",
+  proposedChanges:
+    "Add a pure client helper src/password-strength.ts scoring Weak / Fair / Strong from length and character classes, bind a reactive password signal inside AuthForm when signup() is true, and render a compact aria-live='polite' meter in src/web.tsx + src/web.css.",
+  decisions: [
+    "Keep strength scoring strictly client-side and deterministic with zero external network calls.",
+    "Mount the meter only inside <Show when={signup()}> so sign-in stays uncluttered.",
+  ],
+  assumptions: [
+    "Better Auth continues to enforce the 12-character minimum password policy server-side.",
+  ],
+  risks: [
+    "Over-strict feedback could discourage valid passphrases; score long passphrases (>=16 chars) as Strong even without symbols.",
+  ],
+  validation: [
+    {
+      criterion: 1,
+      check:
+        "Unit-test scorePasswordStrength for Weak, Fair, and Strong inputs and verify meter rendering during sign-up.",
+    },
+    {
+      criterion: 2,
+      check: "Confirm SSR and sign-in mode omit the strength meter element completely.",
+    },
+    {
+      criterion: 3,
+      check:
+        "Verify aria-live='polite' region updates without blocking form submission once minlength=12 is met.",
+    },
+  ],
+  diagrams: [],
+});
+
 export async function seedStarterDemo(options: {
   database: Database;
   forge: Pick<
@@ -280,6 +316,7 @@ export async function seedStarterDemo(options: {
     requirementsTicket: deterministicUUID(`starter-demo:${projectID}:ticket:requirements`),
     requirementsRev: deterministicUUID(`starter-demo:${projectID}:req-rev:requirements`),
     requirementsDoc: deterministicUUID(`starter-demo:${projectID}:doc-rev:requirements`),
+    requirementsDesign: deterministicUUID(`starter-demo:${projectID}:tech-design:requirements`),
     implTicket: deterministicUUID(`starter-demo:${projectID}:ticket:implementation`),
     implRev: deterministicUUID(`starter-demo:${projectID}:req-rev:implementation`),
     implDoc: deterministicUUID(`starter-demo:${projectID}:doc-rev:implementation`),
@@ -619,6 +656,25 @@ export async function seedStarterDemo(options: {
         },
       },
     });
+
+    const requirementsDesignCanonical = JSON.stringify(STARTER_REQUIREMENTS_TECHNICAL_DESIGN);
+    await tx
+      .insert(technicalDesignRevision)
+      .values({
+        id: ids.requirementsDesign,
+        ticketId: ids.requirementsTicket,
+        requirementRevisionId: ids.requirementsRev,
+        ordinal: 1,
+        sourceCommit: mainHead.headSha,
+        canonicalContent: requirementsDesignCanonical,
+        contentDigest: requirementDigest(requirementsDesignCanonical),
+        citations: [],
+        diagramRenders: [],
+        rendererVersion: "starter-demo-v1",
+        createdBy: userID,
+        authorKind: "human",
+      })
+      .onConflictDoNothing({ target: technicalDesignRevision.id });
 
     await tx
       .insert(ticketDependency)

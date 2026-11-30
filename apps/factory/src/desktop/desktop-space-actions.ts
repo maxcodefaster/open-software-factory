@@ -1,6 +1,8 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import { onSettled } from "solid-js";
 import type { createConversationSelection } from "../project-agent/selection";
+import { serverCall } from "../server-functions/result";
+import { startTicketWorkspace } from "../server-functions/runtime";
 import type { createAssistantPresentation } from "./assistant-presentation";
 import type { createConversationState } from "./conversation-state";
 import type { SplitPaneSlot } from "./desktop-space-state";
@@ -280,7 +282,20 @@ export function createDesktopSpaceActions(dependencies: {
   }
 
   async function openTicketPreview(beside = false) {
-    const target = runtimeNavigation.ticketPreviewTarget(presentation.selectedChange()?.id);
+    const change = presentation.selectedChange();
+    let target = runtimeNavigation.ticketPreviewTarget(change?.id);
+    if (!target && change?.state === "active" && dependencies.canDevelopProject()) {
+      const attempt = await serverCall(startTicketWorkspace({ data: [change.id] }));
+      await reads.refreshServerState();
+      target = runtimeNavigation.ticketPreviewTarget(change.id) ?? {
+        id: `ticket:${change.id}:app`,
+        label: "Web app",
+        detail: "Starting",
+        attemptId: attempt.id,
+        changeId: change.id,
+        appChannel: "app",
+      };
+    }
     if (!target) return;
     const ideCurrentlyOpen =
       windowState.ticketArtifactMode() === "ide" || windowState.secondaryPane() === "ide";
