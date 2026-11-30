@@ -382,18 +382,6 @@ func commitSubstrateSourceRestore(ctx context.Context, client *http.Client, leas
 	return errors.New("Source restore commit unconfirmed")
 }
 
-// Invoked by the trusted native controller BEFORE admitting cold Work entry.
-// A retained Actor only refreshes authority; its canonical checkout is not imported.
-func RunSubstrateSourceRestore(ctx context.Context) error {
-	var b bootstrap
-	d := json.NewDecoder(strings.NewReader(os.Getenv("FACTORY_SUBSTRATE_BOOTSTRAP")))
-	d.DisallowUnknownFields()
-	if d.Decode(&b) != nil || b.Assignment.Validate() != nil {
-		return errors.New("invalid Source cold bootstrap")
-	}
-	return restoreSubstrateBootstrap(ctx, b)
-}
-
 func restoreSubstrateBootstrap(ctx context.Context, b bootstrap) error {
 	if !b.SourceHandoff {
 		return nil

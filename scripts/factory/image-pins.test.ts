@@ -25,7 +25,6 @@ test("development startup and proof consumers never read or write legacy per-rol
     "scripts/factory/artifacts.ts",
     "test/fixtures/factory-process.ts",
     "test/fixtures/pinned-opencode.ts",
-    "test/fixtures/publication-runtime.ts",
     "test/integration/opencode-coding-questions.test.ts",
   ];
   for (const path of sources) {

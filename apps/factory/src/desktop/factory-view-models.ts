@@ -9,7 +9,6 @@ import type { Change, PersonalTicketDraft, TicketDraft } from "../change/contrac
 import type { DeliveryView } from "../delivery/contracts";
 import type { ActivityNavigationRequest } from "../ide-messages";
 import type { InboxItem } from "../inbox/contracts";
-import { isSettingsInputAlert } from "../inbox/rail-items";
 import type { createKnowledgeState } from "../knowledge/state";
 import type { FactoryNavigation } from "../navigation/router";
 import type { PersistedReceipt } from "../preferences/contracts";
@@ -174,7 +173,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     return items.filter(
       (item) =>
         item.needsAction &&
-        !isSettingsInputAlert(item) &&
+        item.target !== "inputs" &&
         (!projectID || item.projectId === projectID),
     );
   });
@@ -205,7 +204,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
   const settingsAlertCount = createMemo(() => {
     const items = inboxState.inbox.view()?.items ?? [];
     return items.filter(
-      (item) => isSettingsInputAlert(item) && (item.needsAction || (item.unread && !item.archived)),
+      (item) => item.target === "inputs" && (item.needsAction || (item.unread && !item.archived)),
     ).length;
   });
 

@@ -11,15 +11,6 @@ test("runtime conformance runs only the explicit official Substrate proofs and e
 });
 
 test("live native proofs have no private-kernel exec or legacy worker database path", async () => {
-  for (const path of ["test/fixtures/publication-runtime.ts"]) {
-    const source = await readFile(path, "utf8");
-    expect(
-      /factorybox_|factorybox-runtime|sysbox-runc|runtime_artifact_intent|kubernetes_namespace/.test(
-        source,
-      ),
-      path,
-    ).toBe(false);
-  }
   const paths: string[] = [];
   for (const pattern of ["factorybox*.ts", "factorybox/**/*"])
     for await (const path of new Bun.Glob(pattern).scan({

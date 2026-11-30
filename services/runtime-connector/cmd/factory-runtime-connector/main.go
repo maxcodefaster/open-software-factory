@@ -93,14 +93,6 @@ func main() {
 		}
 		return
 	}
-	if os.Args[1] == "native-source-restore" {
-		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		defer cancel()
-		if err := connector.RunSubstrateSourceRestore(ctx); err != nil {
-			fail(err.Error())
-		}
-		return
-	}
 	if os.Args[1] == "source-materialize" {
 		if len(os.Args) != 4 {
 			fail("source-materialize requires confirmed bundle and private destination")

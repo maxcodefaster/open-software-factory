@@ -2,7 +2,6 @@ package connector
 
 import (
 	"context"
-	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
@@ -88,10 +87,6 @@ func RunNativeInputStopWorker() error {
 
 func RunBrowserWorker(ctx context.Context) error {
 	return browser.RunBrowserWorker(ctx)
-}
-
-func RunBrowserAppProxy(ctx context.Context) error {
-	return browser.RunBrowserAppProxy(ctx)
 }
 
 func RunNativeBrowserGateway(ctx context.Context) error {
@@ -184,10 +179,6 @@ func validResponseCookies(cookies []string) bool { return protocol.ValidResponse
 
 func flattenHeaders(headers http.Header) map[string]string { return protocol.FlattenHeaders(headers) }
 
-func ownedCommand(ctx context.Context, name string, arguments ...string) *exec.Cmd {
-	return procutil.OwnedCommand(ctx, name, arguments...)
-}
-
 func listenPrivateUnix(path string) (*net.UnixListener, error) {
 	return procutil.ListenPrivateUnix(path)
 }
@@ -200,20 +191,12 @@ func resetStartupTimings() { procutil.ResetStartupTimings() }
 
 func startupPhase(phase string) func() { return procutil.StartupPhase(phase) }
 
-func measureStartupPhase(phase string, output io.Writer) func() {
-	return procutil.MeasureStartupPhase(phase, output)
-}
-
 func validateEnvironmentName(name string) bool {
 	return procutil.ValidateEnvironmentName(name)
 }
 
 func retryRuntimeEnvironmentRead(err error) bool {
 	return procutil.RetryRuntimeEnvironmentRead(err)
-}
-
-func assignedEnvironment(base []string, values map[string]string) []string {
-	return procutil.AssignedEnvironment(base, values)
 }
 
 func nativeBootstrapCertificates(bundle []byte) bool {
@@ -238,10 +221,6 @@ func dialControl(ctx context.Context, assignment Assignment, role string, token 
 
 func newControlConnection(conn *websocket.Conn) *controlConnection {
 	return control.NewConnection(conn)
-}
-
-func controlTLSConfig() (*tls.Config, error) {
-	return control.TLSConfig()
 }
 
 func parentChannels(assignment Assignment) []Channel {

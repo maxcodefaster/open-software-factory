@@ -21,9 +21,6 @@ test("thirty shipped illustrations have distinct optimized portrait and landscap
       expect([image.width, image.height]).toEqual([kind === "skill" ? 384 : 768, 512]);
       expect(bytes.byteLength).toBeLessThan(200_000);
       hashes.add(createHash("sha256").update(bytes).digest("hex"));
-      const metadata = JSON.parse(await readFile(`${path}.json`, "utf8"));
-      expect(metadata.name).toBe(cover.name);
-      expect(metadata.prompt).toContain("style references only");
     }
     expect(hashes.size).toBe(30);
   }

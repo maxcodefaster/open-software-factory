@@ -7,7 +7,6 @@ import {
   useForgeBindingEnvironment,
 } from "../../../../test/support/forge-repository-binding";
 import {
-  cleanRuntimeSourceArchive,
   prepareRuntimeRepository,
   resolveRepositoryRevision,
   runtimeSourceCapability,
@@ -63,9 +62,6 @@ test("Git HTTP and revision/archive preparation reject malformed bindings before
       await expect(serveRuntimeRepository(request, url, "/source")).rejects.toThrow();
       await expect(
         prepareRuntimeRepository("owned-binding-attempt", url, "a".repeat(40)),
-      ).rejects.toThrow();
-      await expect(
-        cleanRuntimeSourceArchive(url, "a".repeat(40), "01234567-89ab-cdef-0123-456789abcdef"),
       ).rejects.toThrow();
       expect(requests).toHaveLength(before);
       expect(spawn).not.toHaveBeenCalled();

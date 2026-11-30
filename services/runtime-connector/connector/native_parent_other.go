@@ -24,6 +24,3 @@ func RunSourceInitialize(context.Context, io.Reader) error {
 func RunSourceMaterialize(string, string) error {
 	return errors.New("Source materialization requires Linux")
 }
-func RunSubstrateSourceRestore(context.Context) error {
-	return errors.New("Source restore requires Linux")
-}

@@ -1,13 +1,6 @@
-import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import { Show } from "solid-js";
-import type { CodingReasoning } from "#conversation-domain/model-settings";
-import type { PrerequisiteView } from "#ticket-domain/dependency";
-import { BuildModelControls } from "../agent/build-model-controls";
-import { plainFailureMessage } from "../command-error";
 import { type createProjectSetupInteraction, ProjectSetupPanel } from "../setup/panel";
 import { SettingsDialog } from "../ui/settings-dialog";
-import type { TicketDetail } from "./contracts";
-import type { ImplementationPreparation } from "./factory-agent-state";
 
 export function ProjectSetupDialog(props: {
   setup: ReturnType<typeof createProjectSetupInteraction> | undefined;
@@ -48,100 +41,5 @@ export function ProjectSetupDialog(props: {
         </SettingsDialog>
       )}
     </Show>
-  );
-}
-
-export function CodingOptionsDialog(props: {
-  preparation: () => ImplementationPreparation | undefined;
-  setPreparation: Setter<ImplementationPreparation | undefined>;
-  detail: Accessor<TicketDetail | undefined>;
-  selectedProjectID: SourceAccessor<string | undefined>;
-  pending: () => boolean;
-  modelRelayConfigured: SourceAccessor<boolean>;
-  blockersFor: (ticketID: string) => PrerequisiteView[];
-  onImplement: (revisionID: string, reasoning?: CodingReasoning) => Promise<void>;
-}) {
-  const prepared = () => props.preparation();
-  const blockers = () => {
-    const ticketID = prepared()?.ticketID;
-    return ticketID ? props.blockersFor(ticketID) : [];
-  };
-
-  return (
-    <SettingsDialog
-      open={Boolean(prepared())}
-      title="Coding options"
-      subtitle={props.detail()?.ticket.title}
-      closeDisabled={props.pending()}
-      onClose={() => props.setPreparation(undefined)}
-      footer={
-        <div class="control-actions">
-          <button
-            type="button"
-            class="quiet-button"
-            disabled={props.pending()}
-            onClick={() => props.setPreparation(undefined)}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="primary-button"
-            disabled={props.pending() || !props.modelRelayConfigured() || blockers().length > 0}
-            onClick={() => {
-              const current = prepared();
-              if (current) void props.onImplement(current.revisionID, current.reasoning);
-            }}
-          >
-            Start implementation
-          </button>
-        </div>
-      }
-    >
-      <Show when={prepared()}>
-        {(current) => (
-          <div class="coding-options-dialog-body">
-            <Show when={current().failure}>
-              {(failure) => (
-                <p class="form-error" role="alert">
-                  {plainFailureMessage(failure())}
-                </p>
-              )}
-            </Show>
-            <p class="coding-options-note">
-              Starting approves these requirements and begins coding on a new branch.
-            </p>
-            <div class="control-field">
-              <span>Build model &amp; reasoning</span>
-              <BuildModelControls
-                projectID={props.selectedProjectID()}
-                changeID={undefined}
-                turn={undefined}
-                sessionAvailable={false}
-                disabled={props.pending()}
-                reasoning={current().reasoning}
-                onChange={(value) => {
-                  props.setPreparation((previous) =>
-                    previous ? { ...previous, reasoning: value } : previous,
-                  );
-                }}
-              />
-            </div>
-            <Show when={!props.modelRelayConfigured()}>
-              <p class="agent-configuration-note">
-                Model connection required before implementation can start.
-              </p>
-            </Show>
-            <Show when={blockers().length > 0}>
-              <p class="agent-configuration-note" role="status">
-                Waiting on {blockers().length}{" "}
-                {blockers().length === 1 ? "prerequisite Ticket" : "prerequisite Tickets"} before
-                implementation can start.
-              </p>
-            </Show>
-          </div>
-        )}
-      </Show>
-    </SettingsDialog>
   );
 }
