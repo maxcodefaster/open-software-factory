@@ -416,10 +416,6 @@ test.concurrent("the planning cache uses an explicit small worker count rather t
     name: "ZERO_NUM_SYNC_WORKERS",
     value: "1",
   });
-  const local = parse(await readFile("deploy/local/compose.yaml", "utf8"));
-  expect(local.services["zero-cache"].environment.ZERO_NUM_SYNC_WORKERS).toBe(
-    "$" + "{FACTORY_LOCAL_ZERO_SYNC_WORKERS:-1}",
-  );
   const override = await helm([
     "template",
     "portable",

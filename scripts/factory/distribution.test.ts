@@ -5,7 +5,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import upstream from "../../upstream.json";
-import { gateSteps } from "../release/beta-gate";
+
+const localGateStepNames = [
+  "docs",
+  "db-schema",
+  "zero-schema",
+  "format",
+  "lint",
+  "typecheck",
+  "unit",
+  "connector",
+  "substrate",
+  "controllers",
+  "browser",
+] as const;
 
 const publishedRuntimeRoles = [
   "runtime-host",
@@ -15,15 +28,6 @@ const publishedRuntimeRoles = [
   "starter-work",
   "starter-postgres",
 ] as const;
-
-test("source-development Compose does not offer a second product installation", async () => {
-  const compose = parse(
-    await readFile(new URL("../../deploy/local/compose.yaml", import.meta.url), "utf8"),
-  );
-  expect(Object.keys(compose.services)).toEqual(["postgres", "forgejo", "zero-cache", "voice"]);
-  expect(JSON.stringify(compose)).not.toContain("docker.sock");
-  expect(JSON.stringify(compose)).not.toContain("KUBECONFIG");
-});
 
 test("application build tools match the upstream artifact pins", async () => {
   const toolVersions = await readFile(new URL("../../mise.toml", import.meta.url), "utf8");
@@ -190,12 +194,10 @@ test("local gate reuse rejects another commit, incomplete checks and failed rece
     nativeProductAcceptance: false,
     commit: revision,
     passed: true,
-    steps: [
-      "clean-tree",
-      "forbidden-terms",
-      "secrets",
-      ...gateSteps().map((step) => step.name),
-    ].map((name) => ({ name, passed: true })),
+    steps: ["clean-tree", "forbidden-terms", "secrets", ...localGateStepNames].map((name) => ({
+      name,
+      passed: true,
+    })),
   };
   const incomplete = structuredClone(complete);
   incomplete.steps.pop();
@@ -660,7 +662,7 @@ test("Kubernetes planning replicas use the observed namespace epoch without chan
 });
 
 test("native startup uses the same artifact environment and checks storage with tool-image shell only", async () => {
-  for (const file of ["./index.ts", "../kubernetes/start.ts"]) {
+  for (const file of ["../kubernetes/start.ts"]) {
     const source = await readFile(new URL(file, import.meta.url), "utf8");
     expect(source).toMatch(
       /runtimeArtifactEnvironment\(\s*artifacts,\s*nativeRuntimeArchitecture\(/,

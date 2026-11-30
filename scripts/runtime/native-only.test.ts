@@ -11,13 +11,7 @@ test("runtime conformance runs only the explicit official Substrate proofs and e
 });
 
 test("live native proofs have no private-kernel exec or legacy worker database path", async () => {
-  for (const path of [
-    "test/browser/workspace-startup.live.spec.ts",
-    "test/integration/project-environments.live.test.ts",
-    "test/integration/external-factory-mcp.live.test.ts",
-    "test/fixtures/publication-runtime.ts",
-    "test/integration/native-publication.live.test.ts",
-  ]) {
+  for (const path of ["test/fixtures/publication-runtime.ts"]) {
     const source = await readFile(path, "utf8");
     expect(
       /factorybox_|factorybox-runtime|sysbox-runc|runtime_artifact_intent|kubernetes_namespace/.test(
@@ -37,11 +31,7 @@ test("live native proofs have no private-kernel exec or legacy worker database p
 });
 
 test("native startup has no cluster metrics-server installation dependency", async () => {
-  const [launcher, upstream] = await Promise.all([
-    readFile("scripts/factory/index.ts", "utf8"),
-    Bun.file("upstream.json").json(),
-  ]);
-  expect(launcher.includes("ensureLocalMetricsServer")).toBe(false);
+  const upstream = await Bun.file("upstream.json").json();
   expect(upstream.metricsServer).toBeUndefined();
   expect(await Bun.file("scripts/factory/metrics-server.ts").exists()).toBe(false);
   expect(await Bun.file("deploy/metrics-server/components.yaml").exists()).toBe(false);

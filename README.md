@@ -95,8 +95,8 @@ Factory owns product authority, approvals, and execution intent; pinned official
 | `apps/factory/` | Solid 2 + TanStack Start web application, authenticated server functions, Zero planning sync, Mastra orchestration, OpenCode V2 client, and feature controllers (`tickets`, `change`, `workspace`, `agent`, `delivery`, `knowledge`, `learning`, `environments`, `skills`, `mcp`, `releases`, `monitoring`, `inbox`). |
 | `packages/` | Pure domain modules (`change-domain`, `ticket-domain`, `workspace-domain`, `runtime-domain`, `project-domain`, `knowledge-domain`, `identity-domain`, `requirement-domain`, `conversation-domain`, `interface-domain`), Drizzle PostgreSQL schema & sealed baseline (`db`), Zero schema & Solid bindings (`zero-schema`, `zero-solid`), Better Auth (`auth`), Forgejo adapter (`forge`), Kubernetes/Substrate profile (`runtime-kubernetes`), and `system-contract`. |
 | `services/` | Go runtime services: `runtime-connector` (in-Actor connector) and `substrate-control` (Substrate API/router bridge). |
-| `deploy/` | Production [Helm chart](deploy/helm/factory/README.md), [Substrate operator profile](deploy/substrate/README.md), container images (`factory`, `theia-ide`, `runtime-host`, `browser-tools`, `language-tools`, `opencode-server`), and local Compose services. |
-| `test/` | Playwright browser journeys (`test/browser/`), controller/database/native integration suites (`test/integration/`), TLA+ writer safety model (`test/models/`), and shared fixtures (`test/fixtures/`, `test/support/`). |
+| `deploy/` | Production [Helm chart](deploy/helm/factory/README.md), [Substrate operator profile](deploy/substrate/README.md), and container images (`factory`, `theia-ide`, `runtime-host`, `browser-tools`, `language-tools`, `opencode-server`). |
+| `test/` | Playwright browser journeys (`test/browser/`), controller/database/native integration suites (`test/integration/`), and shared fixtures (`test/fixtures/`, `test/support/`). |
 | `scripts/` & `templates/` | Local launcher, test lane runners, release qualification gates, and starter/release templates. |
 
 ## Commands and test lanes
@@ -127,13 +127,7 @@ Always invoke commands via `mise exec --` to use the pinned toolchain.
 | `mise exec -- bun run test:controllers [path]` | Database & controller integration tests. Pass an exact file/filter (e.g. `test/integration/inbox.test.ts`), or shard in parallel with `--shard=1/2` and `--shard=2/2`. |
 | `mise exec -- bun run test:browser [spec]` | Playwright UI journeys against an owned fixture (`test:browser:native` and `test:browser:paid` for native/paid lanes). Supports Playwright `--shard` args. |
 | `mise exec -- bun run test:native [filter]` | Native service/runtime integration tests (`runtime:conformance` runs Substrate adapter & Workspace conformance). See [deploy/substrate/README.md](deploy/substrate/README.md). |
-| `mise exec -- bun run test:live` | Explicit paid-model live acceptance lane (never part of default tests). |
-| `mise exec -- bun run test:formal` | Optional TLA+ bounded Writer safety model check (macOS arm64 pinned Temurin/TLC). |
 | `mise exec -- bun run check:integration` | Runs `check` plus the full controller suite. |
-| `mise exec -- bun run beta:gate` | Exact-commit source/controller/UI receipt (including Connector & Substrate bridge checks; not native product acceptance). |
-
-> For disposable source-launcher fixture lanes using `factory-mutation/runtime-fixture`, seed explicitly after startup:
-> `mise exec -- bun scripts/factory/index.ts prepare-fixture --disposable YOUR_PROOF --confirm YOUR_PROOF`
 
 ### Feature check index
 
