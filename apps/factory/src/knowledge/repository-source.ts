@@ -26,34 +26,6 @@ export type ForgeOrigin = {
   owner: string;
 };
 
-const sourceExtensions = new Set([
-  ".md",
-  ".mdx",
-  ".json",
-  ".toml",
-  ".yaml",
-  ".yml",
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".go",
-  ".py",
-  ".rs",
-  ".mod",
-  ".sql",
-  ".css",
-  ".html",
-]);
-
-function extension(path: string) {
-  const file = path.split("/").at(-1) ?? "";
-  const dot = file.lastIndexOf(".");
-  return dot < 0 ? "" : file.slice(dot).toLowerCase();
-}
-
 export function repositoryTitle(path: string) {
   return (
     path
@@ -170,8 +142,8 @@ export function createKnowledgeRepository(
       (file) =>
         file.size <= 80_000 &&
         (file.path === current.project.actorTemplatePath ||
-          sourceExtensions.has(extension(file.path)) ||
-          (/(^|\/)readme$/i.test(file.path) && readableCodePath(file.path))) &&
+          readableCodePath(file.path) ||
+          /\.mod$/i.test(file.path)) &&
         !file.path
           .split("/")
           .some((part) => ["node_modules", "vendor", "dist", "build", ".git"].includes(part)) &&
@@ -198,46 +170,71 @@ export function createKnowledgeRepository(
     const read = new Map<string, { path: string; content: string }>();
     let bytes = 0;
     async function readFiles(paths: string[]) {
-      const result: Array<{ path: string; content: string }> = [];
+      if (paths.length > 8)
+        throw new Error("Wiki source read is unavailable or exceeds its analysis bound");
+      const missing: Array<{ path: string; entry: (typeof candidates)[number] }> = [];
+      let projectedBytes = bytes;
+      let projectedReads = read.size;
       for (const path of paths) {
-        const cached = read.get(path);
-        if (cached) {
-          result.push(cached);
-          continue;
-        }
+        if (read.has(path) || missing.some((item) => item.path === path)) continue;
         const entry = candidates.find((file) => file.path === path);
-        if (!entry || paths.length > 8 || read.size >= 384 || bytes + entry.size > 2_000_000)
+        if (!entry || projectedReads >= 384 || projectedBytes + entry.size > 2_000_000)
           throw new Error("Wiki source read is unavailable or exceeds its analysis bound");
-        const content = await readVerifiedBlob(
-          current,
-          path,
-          entry.sha,
-          "Wiki source blob changed unexpectedly",
-        );
-        bytes += new TextEncoder().encode(content).byteLength;
-        if (bytes > 2_000_000) throw new Error("Wiki analysis exceeds its total source bound");
-        const value = { path, content };
-        read.set(path, value);
-        result.push(value);
+        projectedReads += 1;
+        projectedBytes += entry.size;
+        missing.push({ path, entry });
       }
-      return result;
+      const loaded = await Promise.all(
+        missing.map(async ({ path, entry }) => ({
+          path,
+          content: await readVerifiedBlob(
+            current,
+            path,
+            entry.sha,
+            "Wiki source blob changed unexpectedly",
+          ),
+        })),
+      );
+      for (const value of loaded) {
+        bytes += new TextEncoder().encode(value.content).byteLength;
+        if (bytes > 2_000_000) throw new Error("Wiki analysis exceeds its total source bound");
+        read.set(value.path, value);
+      }
+      return paths.map((path) => {
+        const value = read.get(path);
+        if (!value)
+          throw new Error("Wiki source read is unavailable or exceeds its analysis bound");
+        return value;
+      });
     }
     const nativePaths = new Set([current.project.actorTemplatePath, ".factory/system.json"]);
+    const seedPriority = (path: string) => {
+      if (nativePaths.has(path)) return 0;
+      if (/^readme(?:\.md)?$/i.test(path)) return 1;
+      if (/^(?:package\.json|go\.mod|pyproject\.toml|cargo\.toml)$/i.test(path)) return 2;
+      if (/^(?:astro|vite|next)\.config\.[mc]?[jt]s$/i.test(path)) return 3;
+      if (/^docs\/(?:architecture|overview)\.mdx?$/i.test(path)) return 4;
+      if (/^apps\/[^/]+\/(?:package\.json|readme(?:\.md)?)$/i.test(path)) return 5;
+      if (/^(?:infra|e2e|scripts)\//i.test(path)) return 9;
+      return 6;
+    };
     const initial = candidates
       .filter(
         (file) =>
           nativePaths.has(file.path) ||
           /(^|\/)(readme(?:\.md)?|package\.json|go\.mod|pyproject\.toml|cargo\.toml|system\.json|main\.[a-z]+|index\.[jt]sx?)$/i.test(
             file.path,
-          ),
+          ) ||
+          /^(?:astro|vite|next)\.config\.[mc]?[jt]s$/i.test(file.path) ||
+          /^docs\/(?:architecture|overview)\.mdx?$/i.test(file.path),
       )
       .sort(
         (left, right) =>
-          Number(nativePaths.has(right.path)) - Number(nativePaths.has(left.path)) ||
+          seedPriority(left.path) - seedPriority(right.path) ||
           left.path.split("/").length - right.path.split("/").length ||
           left.path.localeCompare(right.path),
       )
-      .slice(0, 6);
+      .slice(0, 8);
     const sources = await readFiles(initial.map((file) => file.path));
     return {
       ...current,
