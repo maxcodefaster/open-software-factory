@@ -38,6 +38,30 @@ function installPreviewBridge(
   document.addEventListener("wheel", activity, { passive: true });
   document.addEventListener("keydown", activity);
 
+  const reportLocation = () => {
+    parent.postMessage(
+      {
+        type: "factory-preview-location",
+        path: `${location.pathname}${location.search ?? ""}${location.hash ?? ""}`,
+      },
+      factoryOrigin,
+    );
+  };
+
+  if (typeof history !== "undefined") {
+    const wrapHistory = (method: "pushState" | "replaceState") => {
+      const original = history[method];
+      if (typeof original !== "function") return;
+      history[method] = function (this: History, ...args: Parameters<History["pushState"]>) {
+        const result = original.apply(this, args);
+        reportLocation();
+        return result;
+      };
+    };
+    wrapHistory("pushState");
+    wrapHistory("replaceState");
+  }
+
   const send = (data: Record<string, unknown>) => {
     parent.postMessage(
       { ...data, token: session.token(), documentId: session.documentId() },
@@ -115,6 +139,27 @@ function installPreviewBridge(
       event.data?.type === "factory-runtime-use"
     ) {
       reportUse();
+      reportLocation();
+      return;
+    }
+    if (
+      event.isTrusted &&
+      event.source === parent &&
+      event.origin === factoryOrigin &&
+      event.data?.type === "factory-preview-navigate"
+    ) {
+      const action = event.data.action;
+      if (action === "back") history.back();
+      else if (action === "forward") history.forward();
+      else if (action === "reload") location.reload();
+      else if (
+        action === "goto" &&
+        typeof event.data.path === "string" &&
+        event.data.path.startsWith("/") &&
+        !event.data.path.startsWith("//")
+      ) {
+        location.assign(event.data.path);
+      }
       return;
     }
     if (
@@ -229,9 +274,14 @@ function installPreviewBridge(
   window.addEventListener("resize", reposition);
   window.addEventListener("input", invalidate, true);
   window.addEventListener("change", invalidate, true);
-  window.addEventListener("popstate", invalidate);
+  const onRouteChange = () => {
+    invalidate();
+    reportLocation();
+  };
+  window.addEventListener("popstate", onRouteChange);
+  window.addEventListener("hashchange", onRouteChange);
   const navigation = (window as unknown as { navigation?: EventTarget }).navigation;
-  navigation?.addEventListener("currententrychange", invalidate);
+  navigation?.addEventListener("currententrychange", onRouteChange);
 
   new MutationObserver((records) => {
     if (

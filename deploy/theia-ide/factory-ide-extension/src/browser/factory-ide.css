@@ -133,12 +133,356 @@
   background: var(--theia-panel-background);
   color: var(--theia-editor-foreground);
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 132px;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+.factory-console-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--theia-panel-border);
+  background: color-mix(in srgb, var(--theia-panel-background) 85%, transparent);
+  min-width: 0;
+}
+
+.factory-console-header:empty {
+  display: none;
+}
+
+.factory-console-header-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.factory-console-active-title {
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.factory-console-active-meta {
+  font-size: 11px;
+  color: var(--theia-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.factory-console-compact-select {
+  display: none;
+  max-width: 210px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--theia-panel-border);
+  border-radius: 5px;
+  background: var(--theia-input-background);
+  color: var(--theia-input-foreground);
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.factory-console-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.factory-console-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--theia-descriptionForeground);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.factory-console-icon-btn:hover:not(:disabled) {
+  background: var(--theia-list-hoverBackground);
+  color: var(--theia-editor-foreground);
+}
+
+.factory-console-icon-btn:focus-visible {
+  outline: 1.5px solid var(--factory-accent, var(--theia-focusBorder));
+  outline-offset: -1px;
+}
+
+.factory-console-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.factory-console-icon-btn .codicon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.factory-console-svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.factory-console-row-actions .factory-console-svg {
+  width: 13px;
+  height: 13px;
+}
+
+.factory-console-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.factory-console-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.factory-console-sidebar {
+  border-left: 1px solid var(--theia-panel-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px;
+  overflow-y: auto;
+  min-height: 0;
+  background: color-mix(in srgb, var(--theia-sideBar-background) 65%, transparent);
+}
+
+.factory-console-sidebar[hidden] {
+  display: none;
+}
+
+.factory-console-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theia-descriptionForeground);
+}
+
+.factory-console-section-add {
+  width: 20px;
+  height: 20px;
+}
+
+.factory-console-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.factory-console-row:hover {
+  background: var(--theia-list-hoverBackground);
+}
+
+.factory-console-row.active {
+  background: var(--theia-list-activeSelectionBackground);
+  color: var(--theia-list-activeSelectionForeground);
+}
+
+.factory-console-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 3px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.factory-console-row:hover .factory-console-row-actions,
+.factory-console-row:focus-within .factory-console-row-actions,
+.factory-console-row.active .factory-console-row-actions {
+  opacity: 1;
+}
+
+.factory-console-row-actions .factory-console-icon-btn {
+  width: 20px;
+  height: 20px;
+}
+
+.factory-console-row-actions .factory-console-icon-btn .codicon {
+  font-size: 13px;
+}
+
+.factory-console-kind-icon {
+  font-size: 13px;
+  opacity: 0.8;
+  flex: none;
+}
+
+.factory-console-terminals {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--theia-panel-border);
+}
+
+.factory-console-spawn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--theia-descriptionForeground);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.factory-console-spawn:hover:not(:disabled) {
+  background: var(--theia-list-hoverBackground);
+  color: var(--theia-editor-foreground);
+}
+
+.factory-console-spawn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.factory-console-terminal-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.factory-console-terminal-btn strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.factory-console-rename {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 2px 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--factory-accent, var(--theia-focusBorder));
+  border-radius: 4px;
+  background: var(--theia-input-background);
+  color: var(--theia-input-foreground);
+  font: inherit;
+  font-size: 12px;
+  outline: 0;
+}
+
+.factory-console-menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 210px;
+  max-width: 280px;
+  padding: 4px;
+  border: 1px solid var(--theia-menu-border, var(--theia-panel-border));
+  border-radius: 9px;
+  background: var(--theia-menu-background, var(--theia-panel-background));
+  color: var(--theia-menu-foreground, var(--theia-editor-foreground));
+  box-shadow:
+    0 12px 34px rgb(0 0 0 / 28%),
+    0 2px 6px rgb(0 0 0 / 16%);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.factory-console-menu-heading {
+  padding: 5px 8px 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theia-descriptionForeground);
+}
+
+.factory-console-menu button[role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.factory-console-menu button[role="menuitem"]:hover:not(:disabled),
+.factory-console-menu button[role="menuitem"]:focus-visible {
+  background: var(--theia-menu-selectionBackground, var(--theia-list-activeSelectionBackground));
+  outline: 0;
+}
+
+.factory-console-menu button[role="menuitem"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.factory-console-menu-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.factory-console-menu-copy small {
+  font-size: 10.5px;
+  color: var(--theia-descriptionForeground);
+}
+
+.factory-runtime-error {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--theia-errorForeground, #f28b7e);
+  border-bottom: 1px solid var(--theia-panel-border);
 }
 
 .factory-compute-status {
-  padding: 8px 12px;
+  padding: 10px 14px;
   color: var(--theia-descriptionForeground);
 }
 
@@ -249,32 +593,33 @@
 }
 
 .factory-runtime-processes {
-  border-right: 1px solid var(--theia-panel-border);
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px;
 }
 
 .factory-runtime-process {
   align-items: center;
   background: transparent;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   color: inherit;
   display: flex;
-  gap: 8px;
-  padding: 6px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 7px;
+  padding: 5px 6px;
   text-align: left;
+  cursor: pointer;
 }
 
 .factory-runtime-process:hover {
-  background: var(--theia-list-hoverBackground);
+  background: transparent;
 }
 
 .factory-runtime-process.active {
-  background: var(--theia-list-activeSelectionBackground);
-  color: var(--theia-list-activeSelectionForeground);
+  background: transparent;
+  color: inherit;
 }
 
 .factory-runtime-process > span:nth-child(2) {
@@ -287,15 +632,22 @@
 .factory-runtime-process strong {
   font-size: 12px;
   font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .factory-runtime-process small {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--theia-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .factory-runtime-state {
-  background: #a37335;
+  flex: none;
+  background: #d8a657;
   border-radius: 999px;
   height: 7px;
   width: 7px;
@@ -303,16 +655,16 @@
 
 .factory-runtime-state.running,
 .factory-runtime-state.ready {
-  background: #47705a;
+  background: #5ca87f;
 }
 
 .factory-runtime-state.failed,
 .factory-runtime-state.stopped {
-  background: #9a4f45;
+  background: #d96b60;
 }
 
 .factory-runtime-state.stopping {
-  background: #a37335;
+  background: #d8a657;
 }
 
 .factory-runtime-output {
@@ -321,31 +673,58 @@
   line-height: 1.55;
   margin: 0;
   overflow: auto;
-  padding: 12px 14px;
+  padding: 10px 14px;
   white-space: pre;
+  outline: 0;
 }
 
 .factory-runtime-output.wrap {
   white-space: pre-wrap;
 }
 
-@media (max-width: 600px) {
-  .factory-runtime-widget {
+@media (max-width: 640px) {
+  .factory-console-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
-  /* One scrolling row keeps the toolbar and the output inside a short bottom panel. */
-  .factory-runtime-processes {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    border-right: 0;
+  .factory-console-sidebar {
+    grid-row: 1;
+    border-left: 0;
     border-bottom: 1px solid var(--theia-panel-border);
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px 8px;
   }
 
-  .factory-runtime-process {
+  .factory-console-section-title {
+    display: none;
+  }
+
+  .factory-runtime-processes,
+  .factory-console-terminals {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .factory-console-row,
+  .factory-console-spawn {
     flex: 0 0 auto;
+    width: auto;
+  }
+
+  .factory-console-row-actions {
+    display: none;
+  }
+
+  .factory-console-compact-select {
+    display: none;
   }
 }
 
@@ -570,6 +949,12 @@
   grid-row: 3;
 }
 
+.factory-console-stage > .factory-runtime-output,
+.factory-console-stage > .factory-terminal-panels {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .factory-terminal-host[hidden] {
   display: none;
 }
@@ -653,8 +1038,110 @@
 }
 
 .factory-agent-line {
-  background: color-mix(in srgb, var(--theia-focusBorder, #4d8dff) 18%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--factory-accent, var(--theia-focusBorder, #4d8dff)) 18%,
+    transparent
+  );
   animation: factory-agent-line-fade 4s ease-out forwards;
+}
+
+/* ==========================================================================
+   Factory Harmonized Chrome, Artwork Accent Sync & Layered Liquid Glass
+   ========================================================================== */
+:root {
+  --theia-ui-font-family:
+    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --theia-code-font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Sync dynamic Artwork accent into focus rings, active tab lines, selections & buttons. */
+:root[data-factory-theme] {
+  --theia-focusBorder: var(--factory-accent, #3f5e63);
+  --theia-panelTitle-activeBorder: var(--factory-accent, #3f5e63);
+  --theia-tab-activeBorderTop: var(--factory-accent, #3f5e63);
+}
+
+/* VS Code / Codespaces-style bottom-left Workspace Compute corner pill. */
+#theia-statusBar #status-bar-factory-compute-corner {
+  background: color-mix(in srgb, var(--factory-accent, var(--theia-focusBorder)) 22%, transparent);
+  color: var(--theia-editor-foreground);
+  font-weight: 550;
+  padding-inline: 10px;
+  border-right: 1px solid var(--theia-statusBar-border, var(--theia-panel-border));
+}
+
+#theia-statusBar #status-bar-factory-compute-corner:hover {
+  background: color-mix(in srgb, var(--factory-accent, var(--theia-focusBorder)) 32%, transparent);
+}
+
+/* Refined explorer rows & tabs. */
+.theia-TreeNode {
+  border-radius: 5px;
+  margin-inline: 4px;
+}
+
+.lm-TabBar.theia-app-centers .lm-TabBar-tab.lm-mod-current {
+  box-shadow: inset 0 2px 0 var(--factory-accent, var(--theia-focusBorder));
+}
+
+.lm-TabBar.theia-app-bottom .lm-TabBar-tab.lm-mod-current {
+  box-shadow: inset 0 -2px 0 var(--factory-accent, var(--theia-focusBorder));
+}
+
+/* Layered Liquid Glass when embedded inside Factory's glass window.
+   Standalone browser tabs (data-factory-embedded="false") and prefers-reduced-transparency
+   stay 100% solid automatically. */
+@media (prefers-reduced-transparency: no-preference) {
+  :root[data-factory-embedded="true"],
+  :root[data-factory-embedded="true"] body,
+  :root[data-factory-embedded="true"] #theia-app-shell {
+    background: transparent;
+  }
+
+  :root[data-factory-embedded="true"] #theia-left-side-panel,
+  :root[data-factory-embedded="true"] .theia-app-sides,
+  :root[data-factory-embedded="true"] .lm-TabBar.theia-app-centers,
+  :root[data-factory-embedded="true"] .lm-TabBar.theia-app-bottom,
+  :root[data-factory-embedded="true"] #theia-statusBar,
+  :root[data-factory-embedded="true"] .factory-console-sidebar,
+  :root[data-factory-embedded="true"] .factory-console-header {
+    background-color: rgb(var(--factory-surface-rgb, 250 250 247) / 68%);
+  }
+
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] #theia-left-side-panel,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .theia-app-sides,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .lm-TabBar.theia-app-centers,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .lm-TabBar.theia-app-bottom,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] #theia-statusBar,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .factory-console-sidebar,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .factory-console-header {
+    background-color: rgb(var(--factory-surface-rgb, 20 27 25) / 64%);
+  }
+
+  :root[data-factory-embedded="true"] #theia-main-content-panel,
+  :root[data-factory-embedded="true"] .monaco-editor,
+  :root[data-factory-embedded="true"] .monaco-editor-background,
+  :root[data-factory-embedded="true"] .monaco-editor .margin,
+  :root[data-factory-embedded="true"] .factory-runtime-widget,
+  :root[data-factory-embedded="true"] .factory-console-stage,
+  :root[data-factory-embedded="true"] .factory-terminal-host .xterm,
+  :root[data-factory-embedded="true"] .factory-terminal-host .xterm-viewport {
+    background-color: rgb(var(--factory-editor-rgb, 247 245 239) / 90%);
+  }
+
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] #theia-main-content-panel,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .monaco-editor,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .monaco-editor-background,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .monaco-editor .margin,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .factory-runtime-widget,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .factory-console-stage,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .factory-terminal-host .xterm,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"]
+    .factory-terminal-host
+    .xterm-viewport {
+    background-color: rgb(var(--factory-editor-rgb, 21 26 23) / 90%);
+  }
 }
 
 @keyframes factory-agent-line-fade {

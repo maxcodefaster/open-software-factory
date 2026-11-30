@@ -2097,6 +2097,61 @@ describe("Runtime edge headers", () => {
       else process.env["FACTORY_BASE_URL"] = previous;
     }
   });
+  test("preserves sibling App Origin for multi-app CORS within the same attempt while stripping foreign origins", () => {
+    const previous = process.env["FACTORY_BASE_URL"];
+    process.env["FACTORY_BASE_URL"] = "https://factory.example.com";
+    try {
+      const id = "01994a7d-0000-7000-8000-000000000001";
+      const otherID = "01994a7d-0000-7000-8000-000000000002";
+      const hex = id.replaceAll("-", "");
+      const apiHost = `${hex}app-api.runtime.factory.example.com`;
+      const adminOrigin = `https://${hex}app-admin.runtime.factory.example.com`;
+      const primaryOrigin = `https://${hex}-app.runtime.factory.example.com`;
+      const otherAttemptOrigin = `https://${otherID.replaceAll("-", "")}-app.runtime.factory.example.com`;
+      const ideOrigin = `https://${hex}-ide.runtime.factory.example.com`;
+      const prefix = `/runtime/${id}/preview/app-api`;
+
+      expect(
+        appRuntimeHeaders(
+          new Request(`http://${apiHost}${prefix}/v1/forms`, {
+            headers: { origin: adminOrigin },
+          }),
+          "/v1/forms",
+          true,
+        ),
+      ).toMatchObject({ origin: adminOrigin });
+
+      expect(
+        appRuntimeHeaders(
+          new Request(`http://${apiHost}${prefix}/v1/forms`, {
+            headers: { origin: primaryOrigin },
+          }),
+          "/v1/forms",
+          true,
+        ),
+      ).toMatchObject({ origin: primaryOrigin });
+
+      for (const foreignOrigin of [
+        otherAttemptOrigin,
+        ideOrigin,
+        "https://factory.example.com",
+        "https://evil.example",
+      ]) {
+        expect(
+          appRuntimeHeaders(
+            new Request(`http://${apiHost}${prefix}/v1/forms`, {
+              headers: { origin: foreignOrigin },
+            }),
+            "/v1/forms",
+            true,
+          )["origin"],
+        ).toBeUndefined();
+      }
+    } finally {
+      if (previous === undefined) delete process.env["FACTORY_BASE_URL"];
+      else process.env["FACTORY_BASE_URL"] = previous;
+    }
+  });
   test("strips Factory and upgrade credentials before Connector serialization", () => {
     const headers = safeRuntimeHeaders(
       new Headers({

@@ -49,8 +49,13 @@ test.beforeAll(async () => {
             }
             export class AbstractViewContribution {}
             export class FileNavigatorContribution {}
+            export class ThemeService {
+              getCurrentTheme() { return { type: "light" }; }
+              onDidColorThemeChange() { return { dispose() {} }; }
+            }
             export const injectable = () => value => value;
             export const inject = () => () => {};
+            export const optional = () => () => {};
           `;
         },
       },

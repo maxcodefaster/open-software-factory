@@ -18,16 +18,16 @@ import { factoryWriteContext } from "./factory-write-context";
 
 export const factoryTerminalWidgetID = "factory-terminal";
 
-type StoredTerminal = {
+export type StoredTerminal = {
   readonly id: string;
   readonly name: string;
 };
 
-function terminalStorageKey(runtime: FactoryRuntimeReference) {
+export function terminalStorageKey(runtime: FactoryRuntimeReference) {
   return `factory:terminals:${runtime.attemptID}`;
 }
 
-function readStoredTerminals(runtime: FactoryRuntimeReference): StoredTerminal[] {
+export function readStoredTerminals(runtime: FactoryRuntimeReference): StoredTerminal[] {
   try {
     const value = JSON.parse(localStorage.getItem(terminalStorageKey(runtime)) ?? "[]") as unknown;
     if (!Array.isArray(value)) return [];
@@ -46,7 +46,31 @@ function readStoredTerminals(runtime: FactoryRuntimeReference): StoredTerminal[]
   }
 }
 
-class TerminalView {
+export function writeStoredTerminals(
+  runtime: FactoryRuntimeReference,
+  terminals: readonly StoredTerminal[],
+  activeID?: string,
+) {
+  try {
+    localStorage.setItem(terminalStorageKey(runtime), JSON.stringify(terminals));
+    if (activeID) localStorage.setItem(`${terminalStorageKey(runtime)}:active`, activeID);
+    else localStorage.removeItem(`${terminalStorageKey(runtime)}:active`);
+  } catch {
+    /* Storage failure must not prevent use of a live terminal. */
+  }
+}
+
+export async function closeFactoryTerminalSession(
+  runtime: FactoryRuntimeReference,
+  id: string,
+): Promise<void> {
+  const path = factoryTerminalClosePath(runtime, id);
+  if (!path) throw new Error("Terminal context is unavailable");
+  const response = await fetch(path, { method: "DELETE", credentials: "same-origin" });
+  if (!response.ok) throw new Error("Terminal could not be closed");
+}
+
+export class TerminalView {
   readonly host = document.createElement("div");
   readonly terminal: Terminal;
   readonly fit = new FitAddon();
@@ -63,18 +87,22 @@ class TerminalView {
     readonly runtime: FactoryRuntimeReference,
     styles: CSSStyleDeclaration,
     themeMode: FactoryThemeMode,
+    themeOptions?: { accent?: string; transparent?: boolean },
   ) {
     this.host.className = "factory-terminal-host";
     this.host.hidden = true;
     this.terminal = new Terminal({
+      allowTransparency: Boolean(themeOptions?.transparent),
       disableStdin: true,
       convertEol: true,
       cursorBlink: true,
-      fontFamily: styles.getPropertyValue("--theia-code-font-family").trim(),
+      fontFamily:
+        styles.getPropertyValue("--theia-code-font-family").trim() ||
+        "IBM Plex Mono, ui-monospace, monospace",
       fontSize: 13,
-      lineHeight: 1.3,
+      lineHeight: 1.35,
       scrollback: 2_000,
-      theme: factoryTerminalThemeForMode(themeMode),
+      theme: factoryTerminalThemeForMode(themeMode, themeOptions),
     });
     this.terminal.loadAddon(this.fit);
     this.terminal.open(this.host);
@@ -109,8 +137,12 @@ class TerminalView {
     this.#connect();
   }
 
-  setTheme(mode: FactoryThemeMode) {
-    this.terminal.options.theme = factoryTerminalThemeForMode(mode);
+  setTheme(mode: FactoryThemeMode, options?: { accent?: string; transparent?: boolean }) {
+    this.terminal.options.theme = factoryTerminalThemeForMode(mode, options);
+  }
+
+  clear() {
+    this.terminal.clear();
   }
 
   show(visible: boolean) {

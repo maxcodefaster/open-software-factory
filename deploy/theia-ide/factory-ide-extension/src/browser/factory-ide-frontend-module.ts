@@ -19,6 +19,7 @@ import { WorkspaceService } from "@theia/workspace/lib/browser/workspace-service
 import { FactoryActivityNavigation } from "./factory-activity-navigation";
 import { FactoryChromeContribution } from "./factory-chrome";
 import { FactoryCollaboration } from "./factory-collaboration";
+import { FactoryComputeStatusContribution } from "./factory-compute-status";
 import { FactoryLanguageGrammars } from "./factory-language-grammars";
 import { FactoryLanguageTools } from "./factory-language-tools";
 import {
@@ -28,11 +29,6 @@ import {
 } from "./factory-runtime-widget";
 import { FactorySourceClient } from "./factory-source-client";
 import { FactoryStatusBar } from "./factory-status-bar";
-import {
-  FactoryTerminalContribution,
-  FactoryTerminalWidget,
-  factoryTerminalWidgetID,
-} from "./factory-terminal-widget";
 import { FactoryWorkspaceFileSearch } from "./factory-workspace-file-search";
 import { FactoryWorkspaceFiles, FactoryWorkspaceFileContribution } from "./factory-workspace-files";
 import { FactoryWorkspaceLabels } from "./factory-workspace-labels";
@@ -63,7 +59,10 @@ window.addEventListener("unhandledrejection", (event) => {
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bind(FactoryLanguageGrammars).toSelf().inSingletonScope();
   bind(LanguageGrammarDefinitionContribution).toService(FactoryLanguageGrammars);
-  rebind(ApplicationShellOptions).toConstantValue({ leftPanel: { initialSizeRatio: 0.28 } });
+  rebind(ApplicationShellOptions).toConstantValue({
+    leftPanel: { initialSizeRatio: 0.24 },
+    bottomPanel: { initialSizeRatio: 0.28 },
+  });
   bind(FactoryStatusBar).toSelf().inSingletonScope();
   rebind(StatusBarImpl).toService(FactoryStatusBar);
   rebind(StatusBar).toService(FactoryStatusBar);
@@ -142,15 +141,9 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bindViewContribution(bind, FactoryRuntimeContribution);
   bind(FrontendApplicationContribution).toService(FactoryRuntimeContribution);
 
-  bind(FactoryTerminalWidget).toSelf();
-  bind(WidgetFactory)
-    .toDynamicValue((context) => ({
-      id: factoryTerminalWidgetID,
-      createWidget: () => context.container.get(FactoryTerminalWidget),
-    }))
-    .inSingletonScope();
-  bindViewContribution(bind, FactoryTerminalContribution);
-  bind(FrontendApplicationContribution).toService(FactoryTerminalContribution);
+  bind(FactoryComputeStatusContribution).toSelf().inSingletonScope();
+  bind(FrontendApplicationContribution).toService(FactoryComputeStatusContribution);
+
   bind(FactoryGitWidget).toSelf();
   bind(WidgetFactory)
     .toDynamicValue((context) => ({

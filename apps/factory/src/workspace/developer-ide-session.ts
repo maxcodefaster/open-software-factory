@@ -164,15 +164,43 @@ export function postWorkspaceSelection(
     frame?.contentWindow?.postMessage({ type: "factory:select-workspace", workspaceID }, origin);
 }
 
+export interface IDEThemePalette {
+  readonly accent?: string;
+  readonly surfaceRGB?: string;
+}
+
 export function postThemePreference(
   frame: HTMLIFrameElement | undefined,
   origin: string | undefined,
   allowed: boolean,
   ready: boolean,
   theme: "light" | "dark",
+  palette?: IDEThemePalette,
 ) {
   if (allowed && ready && origin)
-    frame?.contentWindow?.postMessage({ type: "factory:set-theme", theme }, origin);
+    frame?.contentWindow?.postMessage(
+      {
+        type: "factory:set-theme",
+        theme,
+        ...(palette?.accent ? { accent: palette.accent } : {}),
+        ...(palette?.surfaceRGB ? { surfaceRGB: palette.surfaceRGB } : {}),
+      },
+      origin,
+    );
+}
+
+export function postServiceLogsFocus(
+  frame: HTMLIFrameElement | undefined,
+  origin: string | undefined,
+  allowed: boolean,
+  ready: boolean,
+  process?: string,
+) {
+  if (allowed && ready && origin)
+    frame?.contentWindow?.postMessage(
+      { type: "factory:focus-service-logs", ...(process ? { process } : {}) },
+      origin,
+    );
 }
 
 export function postActivityNavigation<Target extends { id: string; workspaceID: string }>(

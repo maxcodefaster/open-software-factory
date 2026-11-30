@@ -100,6 +100,39 @@ export function safeRuntimeHeaders(headers: Headers) {
   return result;
 }
 
+function isSameAttemptAppOrigin(
+  originHeader: string,
+  targetURL: URL,
+  attemptID: string,
+): string | undefined {
+  if (originHeader === targetURL.origin) return targetURL.origin;
+  let candidate: URL;
+  try {
+    candidate = new URL(originHeader);
+  } catch {
+    return undefined;
+  }
+  if (
+    candidate.origin !== originHeader ||
+    candidate.protocol !== targetURL.protocol ||
+    candidate.port !== targetURL.port
+  )
+    return undefined;
+  const targetDot = targetURL.hostname.indexOf(".");
+  const candidateDot = candidate.hostname.indexOf(".");
+  if (targetDot <= 0 || candidateDot <= 0) return undefined;
+  const targetSuffix = targetURL.hostname.slice(targetDot);
+  const candidateSuffix = candidate.hostname.slice(candidateDot);
+  if (targetSuffix !== candidateSuffix || !targetSuffix.startsWith(".runtime.")) return undefined;
+  const hex = attemptID.replaceAll("-", "");
+  const targetLabel = targetURL.hostname.slice(0, targetDot);
+  const candidateLabel = candidate.hostname.slice(0, candidateDot);
+  const appLabelPattern = new RegExp(`^${hex}(?:-app|app-[a-z][a-z0-9-]{0,26})$`);
+  return appLabelPattern.test(targetLabel) && appLabelPattern.test(candidateLabel)
+    ? candidate.origin
+    : undefined;
+}
+
 export function appRuntimeHeaders(request: Request, path: string, originScoped = false) {
   const headers = safeRuntimeHeaders(request.headers);
   const url = factoryRequestURL(request, process.env["FACTORY_BASE_URL"]);
@@ -107,13 +140,19 @@ export function appRuntimeHeaders(request: Request, path: string, originScoped =
   // Internal health/browser-tool requests deliberately have no browser proxy
   // context. They never receive cookies or caller-supplied forwarding headers.
   if (!url.pathname.startsWith("/runtime/")) return headers;
-  if (!/^\/runtime\/[a-f0-9-]{36}\/(app|preview\/app(?:-[a-z][a-z0-9-]{0,26})?)$/.test(prefix))
-    throw new Error("App runtime path is not scoped");
+  const match = prefix.match(
+    /^\/runtime\/([a-f0-9-]{36})\/(app|preview\/app(?:-[a-z][a-z0-9-]{0,26})?)$/,
+  );
+  if (!match?.[1]) throw new Error("App runtime path is not scoped");
   headers["x-forwarded-host"] = url.host;
   headers["x-forwarded-proto"] = url.protocol.slice(0, -1);
   // Origin-scoped routing uses this mount internally, not as the App's public base.
   headers["x-forwarded-prefix"] = originScoped ? "" : prefix;
-  if (request.headers.get("origin") === url.origin) headers["origin"] = url.origin;
+  const originHeader = request.headers.get("origin");
+  const allowedOrigin = originHeader
+    ? isSameAttemptAppOrigin(originHeader, url, match[1])
+    : undefined;
+  if (allowedOrigin) headers["origin"] = allowedOrigin;
   const cookies = request.headers
     .get("cookie")
     ?.split(";")

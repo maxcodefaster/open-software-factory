@@ -3,19 +3,93 @@ import { ApplicationShell } from "@theia/core/lib/browser/shell/application-shel
 import { StatusBar, StatusBarAlignment } from "@theia/core/lib/browser/status-bar/status-bar";
 import { ThemeService } from "@theia/core/lib/browser/theming";
 import type { Disposable } from "@theia/core/lib/common/disposable";
+import type URI from "@theia/core/lib/common/uri";
 import { inject, injectable } from "@theia/core/shared/inversify";
 import { EditorManager } from "@theia/editor/lib/browser/editor-manager";
+import { FileService } from "@theia/filesystem/lib/browser/file-service";
+import type { FileStat } from "@theia/filesystem/lib/common/files";
 import { MonacoThemingService } from "@theia/monaco/lib/browser/monaco-theming-service";
+import { FileNavigatorContribution } from "@theia/navigator/lib/browser/navigator-contribution";
+import { WorkspaceService } from "@theia/workspace/lib/browser/workspace-service";
 import { installAccessibility } from "./factory-accessibility";
 import { bindFactoryFrameFocus } from "./factory-frame-focus";
 import { authorizedFactoryOrigin } from "./factory-parent-context";
+import { FactoryRuntimeContribution, factoryProcessHub } from "./factory-runtime-widget";
 import {
+  applyFactoryThemeSurface,
+  type FactoryThemeSync,
   factoryDarkTheme,
   factoryTheme,
   factoryThemeIDForMode,
-  parseFactoryThemeMessage,
+  parseFactoryThemeQuery,
+  parseFactoryThemeSyncMessage,
 } from "./factory-theme";
 import { FactoryWorkspaceFiles, workspaceScheme } from "./factory-workspace-files";
+
+const STARTER_MANIFESTS = new Set([
+  "package.json",
+  "cargo.toml",
+  "go.mod",
+  "pyproject.toml",
+  "gemfile",
+  "composer.json",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "makefile",
+  "justfile",
+  "flake.nix",
+  "deno.json",
+  "bunfig.toml",
+]);
+
+const SKIP_STARTER_FILES = new Set([
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb",
+  "cargo.lock",
+  "go.sum",
+  "poetry.lock",
+  "uv.lock",
+  "gemfile.lock",
+  "composer.lock",
+  ".ds_store",
+]);
+
+function pickStarterFile(children: readonly FileStat[] | undefined): URI | undefined {
+  if (!children?.length) return undefined;
+  const files = children.filter((child) => !child.isDirectory);
+  const readme = files.find((child) => /^readme(?:\.[a-z0-9]+)?$/i.test(child.name));
+  if (readme) return readme.resource;
+  const manifest = files.find((child) => STARTER_MANIFESTS.has(child.name.toLowerCase()));
+  if (manifest) return manifest.resource;
+  const readable = files.find(
+    (child) =>
+      !child.name.startsWith(".") &&
+      !SKIP_STARTER_FILES.has(child.name.toLowerCase()) &&
+      !/\.(png|jpe?g|gif|webp|ico|pdf|zip|tar|gz|woff2?|ttf|otf|mp4|webm|wasm|bin|exe|so|dylib)$/i.test(
+        child.name,
+      ),
+  );
+  return readable?.resource;
+}
+
+function parseFocusServiceLogsMessage(value: unknown): { process?: string } | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("type" in value) ||
+    value.type !== "factory:focus-service-logs"
+  )
+    return undefined;
+  const process =
+    "process" in value && typeof value.process === "string" && value.process.trim().length > 0
+      ? value.process.trim()
+      : undefined;
+  return { ...(process ? { process } : {}) };
+}
 
 @injectable()
 export class FactoryChromeContribution implements FrontendApplicationContribution {
@@ -24,10 +98,13 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
   #themeRegistration: Disposable | undefined;
   #darkThemeRegistration: Disposable | undefined;
   #unbindFrameFocus: (() => void) | undefined;
-  #unbindThemeMessages: (() => void) | undefined;
+  #unbindParentMessages: (() => void) | undefined;
+  #unbindShortcuts: (() => void) | undefined;
   #sourceSubscription: Disposable | undefined;
   #editorSubscription: Disposable | undefined;
+  #workspaceSubscription: Disposable | undefined;
   #wideExplorerWidth: number | undefined;
+  readonly #autoOpenedWorkspaces = new Set<string>();
 
   constructor(
     @inject(ApplicationShell) private readonly shell: ApplicationShell,
@@ -36,6 +113,11 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     @inject(StatusBar) private readonly statusBar: StatusBar,
     @inject(FactoryWorkspaceFiles) private readonly files: FactoryWorkspaceFiles,
     @inject(EditorManager) private readonly editors: EditorManager,
+    @inject(WorkspaceService) private readonly workspaces: WorkspaceService,
+    @inject(FileService) private readonly fileService: FileService,
+    @inject(FileNavigatorContribution) private readonly navigator: FileNavigatorContribution,
+    @inject(FactoryRuntimeContribution)
+    private readonly consoleContribution: FactoryRuntimeContribution,
   ) {}
 
   onDidInitializeLayout(): void {
@@ -70,17 +152,25 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#stopAccessibility = installAccessibility(document);
     this.#themeRegistration = this.monacoThemes.registerParsedTheme(factoryTheme);
     this.#darkThemeRegistration = this.monacoThemes.registerParsedTheme(factoryDarkTheme);
-    const queryTheme = new URLSearchParams(window.location.search).get("theme");
-    const initialMode =
-      queryTheme === "dark" || queryTheme === "light"
-        ? queryTheme
-        : typeof window.matchMedia === "function" &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light";
-    this.themes.setCurrentTheme(factoryThemeIDForMode(initialMode), false);
-    this.#bindThemeMessages();
+
+    const embedded = window.parent !== window;
+    const initialSync = parseFactoryThemeQuery(window.location.search);
+    applyFactoryThemeSurface(document, initialSync, embedded);
+    this.themes.setCurrentTheme(factoryThemeIDForMode(initialSync.mode), false);
+
+    this.#bindParentMessages(embedded);
+    this.#bindKeyboardShortcuts();
+
     this.shell.rightPanelHandler.container.hide();
+
+    // Ensure Explorer is expanded, bottom panel is open, and a starter file opens when entering a workspace.
+    this.#workspaceSubscription = this.workspaces.onWorkspaceChanged(() => {
+      void this.#prepareWorkspaceLayout();
+    });
+    if (this.workspaces.workspace?.resource.scheme === workspaceScheme) {
+      void this.#prepareWorkspaceLayout();
+    }
+
     // Embedded frames can resize before Theia installs its window listener, or while hidden.
     this.#resizeObserver = new ResizeObserver(() => {
       const width = this.shell.node.clientWidth;
@@ -103,17 +193,95 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#resizeObserver.observe(this.shell.node);
   }
 
-  #bindThemeMessages(): void {
+  async #prepareWorkspaceLayout(): Promise<void> {
+    const resource = this.workspaces.workspace?.resource;
+    if (!resource || resource.scheme !== workspaceScheme) return;
+    const workspaceID = resource.authority;
+    const width = this.shell.node.clientWidth;
+
+    if (width === 0 || width >= 600) {
+      await this.navigator.openView({ activate: false, reveal: true }).catch(() => {});
+    }
+    await this.consoleContribution.openView({ activate: false, reveal: true }).catch(() => {});
+
+    if (this.#autoOpenedWorkspaces.has(workspaceID)) return;
+    this.#autoOpenedWorkspaces.add(workspaceID);
+
+    const hasWorkspaceEditor = this.editors.all.some(
+      (widget) =>
+        widget.editor.uri.scheme === workspaceScheme && widget.editor.uri.authority === workspaceID,
+    );
+    if (hasWorkspaceEditor) return;
+
+    try {
+      const rootStat = await this.fileService.resolve(resource);
+      let starterURI = pickStarterFile(rootStat.children);
+      if (!starterURI && rootStat.children?.length) {
+        const candidateDir =
+          rootStat.children.find(
+            (child) => child.isDirectory && /^(src|apps|packages|lib)$/i.test(child.name),
+          ) ?? rootStat.children.find((child) => child.isDirectory && !child.name.startsWith("."));
+        if (candidateDir) {
+          const nested = await this.fileService.resolve(candidateDir.resource);
+          starterURI = pickStarterFile(nested.children);
+        }
+      }
+      if (!starterURI) return;
+      // Only open if still on the same workspace and the user has not opened another file in the meantime.
+      if (this.workspaces.workspace?.resource.authority !== workspaceID) return;
+      if (
+        this.editors.all.some(
+          (widget) =>
+            widget.editor.uri.scheme === workspaceScheme &&
+            widget.editor.uri.authority === workspaceID,
+        )
+      )
+        return;
+      await this.editors.open(starterURI, { mode: "reveal" });
+      const navWidget = await this.navigator.widget.catch(() => undefined);
+      await navWidget?.model.revealFile(starterURI).catch(() => {});
+    } catch {
+      /* Auto-opening a starter file is strictly best-effort. */
+    }
+  }
+
+  #applyThemeSync(sync: FactoryThemeSync, embedded: boolean): void {
+    applyFactoryThemeSurface(document, sync, embedded);
+    this.themes.setCurrentTheme(factoryThemeIDForMode(sync.mode), false);
+  }
+
+  #bindKeyboardShortcuts(): void {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && !event.altKey && !event.metaKey && event.key === "`") {
+        event.preventDefault();
+        void this.consoleContribution.openView({ activate: true, reveal: true }).then(() => {
+          factoryProcessHub.openTerminal();
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    this.#unbindShortcuts = () => window.removeEventListener("keydown", onKeyDown, true);
+  }
+
+  #bindParentMessages(embedded: boolean): void {
     let factoryOrigin: string | undefined;
-    let pending: { origin: string; mode: "light" | "dark" } | undefined;
+    let pendingTheme: { origin: string; sync: FactoryThemeSync } | undefined;
+    let pendingFocus: { origin: string; process?: string } | undefined;
     let disposed = false;
     void authorizedFactoryOrigin(window.location.href, document.referrer)
       .then((origin) => {
         if (disposed) return;
         factoryOrigin = origin;
-        if (pending && pending.origin === origin) {
-          this.themes.setCurrentTheme(factoryThemeIDForMode(pending.mode), false);
-          pending = undefined;
+        if (pendingTheme && pendingTheme.origin === origin) {
+          this.#applyThemeSync(pendingTheme.sync, embedded);
+          pendingTheme = undefined;
+        }
+        if (pendingFocus && pendingFocus.origin === origin) {
+          const target = pendingFocus.process;
+          pendingFocus = undefined;
+          void this.consoleContribution.openView({ activate: true, reveal: true }).then(() => {
+            factoryProcessHub.focusService(target);
+          });
         }
       })
       .catch(() => {
@@ -121,17 +289,33 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
       });
     const onMessage = (event: MessageEvent<unknown>) => {
       if (window.parent === window || event.source !== window.parent) return;
-      const mode = parseFactoryThemeMessage(event.data);
-      if (!mode) return;
-      if (!factoryOrigin) {
-        pending = { origin: event.origin, mode };
+      const sync = parseFactoryThemeSyncMessage(event.data);
+      if (sync) {
+        if (!factoryOrigin) {
+          pendingTheme = { origin: event.origin, sync };
+          return;
+        }
+        if (event.origin !== factoryOrigin) return;
+        this.#applyThemeSync(sync, embedded);
         return;
       }
-      if (event.origin !== factoryOrigin) return;
-      this.themes.setCurrentTheme(factoryThemeIDForMode(mode), false);
+      const focus = parseFocusServiceLogsMessage(event.data);
+      if (focus) {
+        if (!factoryOrigin) {
+          pendingFocus = {
+            origin: event.origin,
+            ...(focus.process ? { process: focus.process } : {}),
+          };
+          return;
+        }
+        if (event.origin !== factoryOrigin) return;
+        void this.consoleContribution.openView({ activate: true, reveal: true }).then(() => {
+          factoryProcessHub.focusService(focus.process);
+        });
+      }
     };
     window.addEventListener("message", onMessage);
-    this.#unbindThemeMessages = () => {
+    this.#unbindParentMessages = () => {
       disposed = true;
       window.removeEventListener("message", onMessage);
     };
@@ -144,11 +328,13 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
   }
 
   onStop(): void {
+    this.#workspaceSubscription?.dispose();
     this.#sourceSubscription?.dispose();
     this.#editorSubscription?.dispose();
     void this.statusBar.removeElement("factory-source-connection");
     this.#unbindFrameFocus?.();
-    this.#unbindThemeMessages?.();
+    this.#unbindParentMessages?.();
+    this.#unbindShortcuts?.();
     this.#stopAccessibility?.();
     this.#resizeObserver?.disconnect();
     this.#themeRegistration?.dispose();
