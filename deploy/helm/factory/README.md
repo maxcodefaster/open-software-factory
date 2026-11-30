@@ -92,11 +92,7 @@ Each run holds a nonblocking lock at `/backup/.lock` and captures all five compo
 
 - Failed steps write `<step>.failed`; `COMPLETE`, pruning, and offsite copy run only when every step succeeds.
 - `backup.execTimeoutSeconds` (default `1800`) bounds each `kubectl exec` attempt so stalled streams cannot hang or forge completion.
-- Validate a backup or rehearse a restore with the operator scripts under `scripts/kubernetes/` (`restore-check.ts`, `restore-rehearsal.ts`).
-
-### Owned native clean-room inputs
-
-Clean-room installation qualification (`mise exec -- bun run release:clean-room`) requires explicitly owned cluster, image, and TLS inputs; see `scripts/release/clean-room-cli.ts` for flags.
+- Validate a backup archive with `mise exec -- bun scripts/kubernetes/restore-check.ts <backup-dir>`.
 
 ## Operating Factory
 

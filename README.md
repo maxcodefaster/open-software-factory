@@ -131,7 +131,6 @@ Always invoke commands via `mise exec --` to use the pinned toolchain.
 | `mise exec -- bun run test:formal` | Optional TLA+ bounded Writer safety model check (macOS arm64 pinned Temurin/TLC). |
 | `mise exec -- bun run check:integration` | Runs `check` plus the full controller suite. |
 | `mise exec -- bun run beta:gate` | Exact-commit source/controller/UI receipt (including Connector & Substrate bridge checks; not native product acceptance). |
-| `mise exec -- bun run release:clean-room` | Fresh-install clean-room qualification with explicitly owned cluster inputs. |
 
 > For disposable source-launcher fixture lanes using `factory-mutation/runtime-fixture`, seed explicitly after startup:
 > `mise exec -- bun scripts/factory/index.ts prepare-fixture --disposable YOUR_PROOF --confirm YOUR_PROOF`
@@ -150,7 +149,7 @@ Map user actions directly to their owning code and focused regression checks (co
 | Verify, review & deliver a candidate | [Delivery](apps/factory/src/delivery/controller.ts), [Review](apps/factory/src/agent/candidate-review.ts) | `bun run test:controllers candidate-review-delivery delivery-controller-drizzle parallel-delivery` |
 | Generate or update the Wiki | [Knowledge](apps/factory/src/knowledge/generation-workflow.ts) | `bun run test:unit plan-coverage generation-speed`; `bun run test:controllers wiki-generation wiki-human-edits wiki-resume` |
 | Review completed work & Learning proposals | [Learning](apps/factory/src/learning/service.ts) | `bun run test:unit apps/factory/src/learning/`; `bun run test:browser learning.spec.ts` |
-| Qualify installation, backup & isolation | [Chart](deploy/helm/factory/README.md), [Substrate](deploy/substrate/README.md) | `bun run release:clean-room` (owned inputs); `bun run connector:check` |
+| Qualify installation, backup & isolation | [Chart](deploy/helm/factory/README.md), [Substrate](deploy/substrate/README.md) | `bun run test:unit scripts/kubernetes/`; `bun run connector:check` |
 
 ## Install
 

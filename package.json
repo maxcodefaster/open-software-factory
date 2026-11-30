@@ -74,7 +74,6 @@
     "test:formal": "bun --no-env-file scripts/testing/writer-model.ts",
     "runtime:conformance": "bun run test:native substrate-adapter.native substrate-workspaces.native",
     "beta:gate": "bun scripts/release/beta-gate.ts",
-    "release:clean-room": "bun scripts/release/clean-room.ts",
     "factory:build": "bun run build",
     "factory:image": "bun scripts/factory/image.ts",
     "factory:connect": "bun scripts/kubernetes/connect.ts",

@@ -277,10 +277,7 @@ if (import.meta.main) {
         // gets stuck behind two slow files, then pull fast batches dynamically.
         const heavyFiles = new Set([
           "scripts/kubernetes/backup.test.ts",
-          "scripts/kubernetes/restore-source-contract.test.ts",
-          "scripts/release/clean-room-native.test.ts",
           "scripts/kubernetes/connect.test.ts",
-          "scripts/kubernetes/restore-rehearsal.test.ts",
           "scripts/testing/lanes.test.ts",
           "scripts/testing/browser.test.ts",
           "scripts/kubernetes/chart.test.ts",

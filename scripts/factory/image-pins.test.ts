@@ -2,10 +2,9 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import imagePins from "../../deploy/helm/factory/image-pins.json";
-import { images } from "../kubernetes/restore-rehearsal";
 import { requireComposePins, requirePinnedImage } from "./preflight";
 
-test("one nonsecret service image owner supplies development, Helm and offline restore", async () => {
+test("one nonsecret service image owner supplies development and Helm", async () => {
   expect(Object.keys(imagePins).sort()).toEqual([
     "forgejo",
     "garage",
@@ -17,20 +16,13 @@ test("one nonsecret service image owner supplies development, Helm and offline r
   ]);
   for (const image of Object.values(imagePins))
     expect(() => requirePinnedImage(image)).not.toThrow();
-  for (const role of ["postgres", "forgejo", "garage", "openbao", "rclone"] as const)
-    expect(images[role]).toBe(imagePins[role]);
   const launcher = await readFile("scripts/factory/index.ts", "utf8");
   expect(launcher).toContain("FACTORY_POSTGRES_IMAGE: imagePins.postgres");
   expect(launcher).toContain("FACTORY_FORGEJO_IMAGE: imagePins.forgejo");
   expect(launcher).toContain("FACTORY_ZERO_IMAGE: imagePins.zero");
-  for (const owner of [
-    "scripts/factory/openbao.ts",
-    "scripts/kubernetes/restore-rehearsal.ts",
-    "scripts/kubernetes/restore-application-check.ts",
-  ])
-    expect(await readFile(owner, "utf8")).toContain(
-      'from "../../deploy/helm/factory/image-pins.json"',
-    );
+  expect(await readFile("scripts/factory/openbao.ts", "utf8")).toContain(
+    'from "../../deploy/helm/factory/image-pins.json"',
+  );
   expect(await readFile("deploy/factory/Dockerfile", "utf8")).toContain(
     "COPY deploy/helm/factory/image-pins.json ./deploy/helm/factory/image-pins.json",
   );
