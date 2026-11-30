@@ -254,7 +254,7 @@ export async function seedStarterDemo(options: {
   database: Database;
   forge: Pick<
     ReturnType<typeof createForgejoClient>,
-    "getDefaultBranch" | "getFile" | "ensureBranch" | "commitBranchFiles"
+    "getBranch" | "getDefaultBranch" | "getFile" | "ensureBranch" | "commitBranchFiles"
   >;
   projectID: string;
   userID: string;
@@ -285,6 +285,7 @@ export async function seedStarterDemo(options: {
     implDoc: deterministicUUID(`starter-demo:${projectID}:doc-rev:implementation`),
     implApproval: deterministicUUID(`starter-demo:${projectID}:approval:implementation`),
     implChange: deterministicUUID(`starter-demo:${projectID}:change:implementation`),
+    implBranchOp: deterministicUUID(`starter-demo:${projectID}:branch-op:implementation`),
     implWorkspace: deterministicUUID(`starter-demo:${projectID}:workspace:implementation`),
     implAttempt: deterministicUUID(`starter-demo:${projectID}:attempt:implementation`),
     implCommitOp: deterministicUUID(`starter-demo:${projectID}:commit:implementation`),
@@ -296,6 +297,7 @@ export async function seedStarterDemo(options: {
     reviewDoc: deterministicUUID(`starter-demo:${projectID}:doc-rev:review`),
     reviewApproval: deterministicUUID(`starter-demo:${projectID}:approval:review`),
     reviewChange: deterministicUUID(`starter-demo:${projectID}:change:review`),
+    reviewBranchOp: deterministicUUID(`starter-demo:${projectID}:branch-op:review`),
     reviewWorkspace: deterministicUUID(`starter-demo:${projectID}:workspace:review`),
     reviewAttempt: deterministicUUID(`starter-demo:${projectID}:attempt:review`),
     reviewCommitOp: deterministicUUID(`starter-demo:${projectID}:commit:review`),
@@ -342,7 +344,9 @@ export async function seedStarterDemo(options: {
   const implFiles = buildDisplayNameWipFiles(baseWebTsx);
   const reviewFiles = buildPasswordToggleFiles(baseWebTsx, baseWebCss);
 
-  await forge.ensureBranch(repository, implBranch, mainHead.headSha);
+  if (!(await forge.getBranch(repository, implBranch))) {
+    await forge.ensureBranch(repository, implBranch, mainHead.headSha);
+  }
   const implCommit = await forge.commitBranchFiles({
     repository,
     branch: implBranch,
@@ -351,7 +355,9 @@ export async function seedStarterDemo(options: {
     files: implFiles,
   });
 
-  await forge.ensureBranch(repository, reviewBranch, mainHead.headSha);
+  if (!(await forge.getBranch(repository, reviewBranch))) {
+    await forge.ensureBranch(repository, reviewBranch, mainHead.headSha);
+  }
   const reviewCommit = await forge.commitBranchFiles({
     repository,
     branch: reviewBranch,
@@ -431,7 +437,6 @@ export async function seedStarterDemo(options: {
     await insertInitialTicketIn(tx, {
       id: ids.reviewTicket,
       projectId: projectID,
-      epicId: ids.epic,
       title: reviewTitle,
       description: reviewDescription,
       state: "ready",
@@ -478,6 +483,27 @@ export async function seedStarterDemo(options: {
       .onConflictDoNothing({ target: change.id });
 
     await tx
+      .insert(operation)
+      .values({
+        id: ids.reviewBranchOp,
+        kind: "delivery.branch_create",
+        scopeType: "change",
+        scopeId: ids.reviewChange,
+        idempotencyKey: `delivery.branch_create:${ids.reviewChange}`,
+        state: "succeeded",
+        payload: {
+          repositoryOwner: repository.owner,
+          repositoryName: repository.name,
+          branchName: reviewBranch,
+          startSha: mainHead.headSha,
+        },
+        result: { observedHeadSha: reviewCommit.commitSha },
+        createdBy: userID,
+        completedAt: new Date(),
+      })
+      .onConflictDoNothing({ target: operation.idempotencyKey });
+
+    await tx
       .insert(developmentWorkspace)
       .values({
         id: ids.reviewWorkspace,
@@ -499,7 +525,7 @@ export async function seedStarterDemo(options: {
         changeId: ids.reviewChange,
         workspaceId: ids.reviewWorkspace,
         generation: 1,
-        revision: reviewCommit.commitSha,
+        revision: mainHead.headSha,
         state: "stopped",
         parentConnectorTokenHash: sha256Hex(`starter-demo-token:${ids.reviewAttempt}`),
         createIntendedAt: new Date(),
@@ -573,7 +599,6 @@ export async function seedStarterDemo(options: {
     await insertInitialTicketIn(tx, {
       id: ids.requirementsTicket,
       projectId: projectID,
-      epicId: ids.epic,
       title: requirementsTitle,
       description: requirementsDescription,
       state: "ready",
@@ -612,7 +637,6 @@ export async function seedStarterDemo(options: {
     await insertInitialTicketIn(tx, {
       id: ids.implTicket,
       projectId: projectID,
-      epicId: ids.epic,
       title: implTitle,
       description: implDescription,
       state: "ready",
@@ -659,6 +683,27 @@ export async function seedStarterDemo(options: {
       .onConflictDoNothing({ target: change.id });
 
     await tx
+      .insert(operation)
+      .values({
+        id: ids.implBranchOp,
+        kind: "delivery.branch_create",
+        scopeType: "change",
+        scopeId: ids.implChange,
+        idempotencyKey: `delivery.branch_create:${ids.implChange}`,
+        state: "succeeded",
+        payload: {
+          repositoryOwner: repository.owner,
+          repositoryName: repository.name,
+          branchName: implBranch,
+          startSha: mainHead.headSha,
+        },
+        result: { observedHeadSha: implCommit.commitSha },
+        createdBy: userID,
+        completedAt: new Date(),
+      })
+      .onConflictDoNothing({ target: operation.idempotencyKey });
+
+    await tx
       .insert(developmentWorkspace)
       .values({
         id: ids.implWorkspace,
@@ -680,7 +725,7 @@ export async function seedStarterDemo(options: {
         changeId: ids.implChange,
         workspaceId: ids.implWorkspace,
         generation: 1,
-        revision: implCommit.commitSha,
+        revision: mainHead.headSha,
         state: "stopped",
         parentConnectorTokenHash: sha256Hex(`starter-demo-token:${ids.implAttempt}`),
         createIntendedAt: new Date(),
