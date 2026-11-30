@@ -142,6 +142,10 @@ const plainRules: readonly (readonly [RegExp, string])[] = [
     reasonMessages["work-changed"],
   ],
   [/namespace collision/i, reasonMessages["namespace-collision"]],
+  [
+    /\bZero\b.*(?:unable to connect|disconnected|client state|not connected)/i,
+    "Shared updates are temporarily unavailable. Your drafts are retained and will reconnect automatically.",
+  ],
   [/^(Type|Reference|Syntax|Range)Error\b/i, genericFailure],
 ];
 

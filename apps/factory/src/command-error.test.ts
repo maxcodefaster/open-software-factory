@@ -23,6 +23,11 @@ describe("plainErrorMessage", () => {
     expect(plainErrorMessage("TypeError: x is undefined")).toBe(
       "Factory could not complete that action. Try again.",
     );
+    expect(
+      plainErrorMessage("Zero was unable to connect for 60 seconds and was disconnected"),
+    ).toBe(
+      "Shared updates are temporarily unavailable. Your drafts are retained and will reconnect automatically.",
+    );
   });
   test("keeps messages written for people", () => {
     expect(plainErrorMessage("Name is already used in this Project.")).toBe(

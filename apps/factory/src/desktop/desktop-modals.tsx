@@ -26,7 +26,11 @@ export function ProjectSetupDialog(props: {
               ? (setup().draft()?.name ?? "Project setup")
               : "Project setup"
           }
-          subtitle="Create a starter project or import an existing Git repository."
+          subtitle={
+            setup().draft()?.state === "created"
+              ? "Preparing your new project."
+              : "Create a starter project or import an existing Git repository."
+          }
           wide
           onClose={props.onClose}
         >
