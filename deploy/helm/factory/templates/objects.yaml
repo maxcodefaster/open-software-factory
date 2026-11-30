@@ -1,6 +1,7 @@
 {{- if or .Values.attachments.endpoint .Values.attachments.bucket .Values.attachments.existingSecret }}
 {{- fail "Factory now manages one object store. Transfer retained external attachments and state-volume review media explicitly before upgrading; do not silently replace their storage." }}
 {{- end }}
+{{- if include "factory.objectStorageEnabled" . }}
 {{- $name := printf "%s-objects" (include "factory.name" .) -}}
 {{- $secretName := include "factory.objectsSecret" . -}}
 {{- $previous := lookup "v1" "Secret" .Release.Namespace $name -}}
@@ -146,3 +147,4 @@ spec:
           persistentVolumeClaim: {claimName: {{ $name }}}
         - name: config
           configMap: {name: {{ $name }}}
+{{- end }}

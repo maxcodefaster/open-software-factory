@@ -25,7 +25,11 @@ test("inClusterKubernetesBaseURL formats IPv4 and IPv6 service hosts safely", ()
 
 test("runInClusterCapacityREST translates capacity kubectl reads and WorkerPool creates to REST", async () => {
   const calls: Array<{ method: string; path: string; body?: unknown }> = [];
-  const fakeRequest = async (method: "GET" | "POST" | "DELETE", path: string, body?: unknown) => {
+  const fakeRequest = async (
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    path: string,
+    body?: unknown,
+  ) => {
     calls.push({ method, path, body });
     if (path.endsWith("/missing-pool")) return { status: 404, body: '{"reason":"NotFound"}' };
     return { status: 200, body: '{"items":[]}' };

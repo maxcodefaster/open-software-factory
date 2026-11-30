@@ -103,13 +103,16 @@ if (!runtimeArtifacts) {
 }
 
 const buildStart = Date.now();
+const helmUpgrade = process.argv.includes("--upgrade");
+const pullFlag = process.env["FACTORY_BUILD_PULL"] === "1" ? ["--pull"] : ["--pull=false"];
 console.log(
-  `[local-deploy] Building ${imageTag} (${platform}, skipPrecompress=${skipPrecompress})…`,
+  `[local-deploy] Building ${imageTag} (${platform}, skipPrecompress=${skipPrecompress}, upgrade=${helmUpgrade})…`,
 );
 await runStreaming([
   "docker",
   "buildx",
   "build",
+  ...pullFlag,
   "--platform",
   platform,
   "--push",
@@ -140,27 +143,51 @@ if (!cleanDigest.startsWith("sha256:")) {
   throw new Error(`Unexpected image digest: ${digest}`);
 }
 const clusterImage = `${imageBase}@${cleanDigest}`;
-console.log(
-  `[local-deploy] Patching deployment/${deployment} -> ${clusterImage} (${elapsedSeconds(inspectStart)})`,
-);
 
 const rolloutStart = Date.now();
-await runStreaming(
-  [
-    "kubectl",
-    "-n",
-    namespace,
-    "set",
-    "image",
-    `deployment/${deployment}`,
-    `factory=${clusterImage}`,
-  ],
-  kenv,
-);
-await runStreaming(
-  ["kubectl", "-n", namespace, "rollout", "status", `deployment/${deployment}`, "--timeout=180s"],
-  kenv,
-);
+if (helmUpgrade) {
+  console.log(
+    `[local-deploy] Running helm upgrade ${deployment} -> ${clusterImage} (${elapsedSeconds(inspectStart)})`,
+  );
+  await runStreaming(
+    [
+      "helm",
+      "upgrade",
+      deployment,
+      "deploy/helm/factory",
+      "-n",
+      namespace,
+      "--reset-then-reuse-values",
+      "--set",
+      `image=${clusterImage}`,
+      "--wait",
+      "--timeout",
+      "5m",
+    ],
+    kenv,
+  );
+  await runStreaming(["helm", "test", deployment, "-n", namespace], kenv);
+} else {
+  console.log(
+    `[local-deploy] Patching deployment/${deployment} -> ${clusterImage} (${elapsedSeconds(inspectStart)})`,
+  );
+  await runStreaming(
+    [
+      "kubectl",
+      "-n",
+      namespace,
+      "set",
+      "image",
+      `deployment/${deployment}`,
+      `factory=${clusterImage}`,
+    ],
+    kenv,
+  );
+  await runStreaming(
+    ["kubectl", "-n", namespace, "rollout", "status", `deployment/${deployment}`, "--timeout=180s"],
+    kenv,
+  );
+}
 
 const deadline = Date.now() + 30_000;
 while (Date.now() < deadline) {

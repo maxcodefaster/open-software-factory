@@ -35,11 +35,12 @@ export type KubernetesRESTResult = {
  * token and CA bundle (re-read per call so kubelet rotation is immediate).
  */
 export async function inClusterKubernetesRequest(
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
   options: {
     timeoutMS?: number;
+    contentType?: string;
     env?: Record<string, string | undefined>;
     caFile?: string;
     tokenFile?: string;
@@ -63,7 +64,7 @@ export async function inClusterKubernetesRequest(
     headers: {
       authorization: `Bearer ${token}`,
       accept: "application/json",
-      ...(body !== undefined ? { "content-type": "application/json" } : {}),
+      ...(body !== undefined ? { "content-type": options.contentType ?? "application/json" } : {}),
     },
     ...(body !== undefined ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}),
     tls: { ca },

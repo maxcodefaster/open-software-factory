@@ -1,3 +1,4 @@
+{{- if include "factory.postgresEnabled" . }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -17,7 +18,9 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name | quote }}
         app.kubernetes.io/component: postgres
     spec:
-      nodeSelector: {kubernetes.io/os: linux}
+      nodeSelector:
+        {{- include "factory.nodeSelector" . | nindent 8 }}
+      {{- include "factory.tolerations" . | nindent 6 }}
       automountServiceAccountToken: false
       # The official image runs postgres as uid 999 (its data directory is already owned by it).
       # OnRootMismatch avoids a recursive fsGroup chmod that would make PGDATA group-writable,
@@ -65,12 +68,12 @@ spec:
             exec:
               command: [pg_isready, -U, factory, -d, factory, -t, "3"]
             timeoutSeconds: 5
-            periodSeconds: 5
-            failureThreshold: 60
+            periodSeconds: 2
+            failureThreshold: 150
           readinessProbe:
             tcpSocket: {port: 5432}
             timeoutSeconds: 5
-            periodSeconds: 5
+            periodSeconds: 2
           # A busy container runtime can stall ExecSync while PostgreSQL still
           # serves connections. Check the listener without spawning a process.
           # Startup above still verifies PostgreSQL's own readiness.
@@ -95,3 +98,4 @@ spec:
         name: data
       spec:
         {{- include "factory.claim" (dict "root" . "size" .Values.databaseSize) | nindent 8 }}
+{{- end }}

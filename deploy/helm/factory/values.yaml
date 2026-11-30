@@ -26,16 +26,32 @@ zeroSize: 2Gi
 zeroSyncWorkers: 1
 
 # One chart-managed private store for attachments, QA recordings and annotation stills.
+# Set objectStorage.enabled=false and configure externalObjectStorage to point at an external S3 store.
 objectStorage:
+  enabled: true
   size: 16Gi
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: "1", memory: 512Mi}
 
+externalObjectStorage:
+  endpoint: ""
+  bucket: ""
+  region: "us-east-1"
+  # Secret keys: access-key-id, secret-access-key
+  existingSecret: ""
+
 postgres:
+  enabled: true
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {cpu: "1", memory: 1Gi}
+
+# Used only when postgres.enabled is false. Secret must hold a PostgreSQL connection URI
+# (with logical replication enabled for Zero).
+externalDatabase:
+  existingSecret: ""
+  urlKey: "url"
 
 forgejo:
   resources:
@@ -123,7 +139,23 @@ ingress:
   # Empty issues installation-owned TLS and renews leaves automatically. No host CA tooling.
   # Set an operator-owned TLS Secret to opt out; then supply factory-ca.pem with native config.
   tlsSecret: ""
+  # Optional cert-manager ClusterIssuer name (adds cert-manager.io/cluster-issuer annotation).
+  certManagerIssuer: ""
   annotations: {}
+
+# Optional control-plane scheduling constraints (e.g., pin control services away from Substrate worker pools).
+nodeSelector: {}
+tolerations: []
+
+# Opt-in Kubernetes PodDisruptionBudgets for multi-node clusters.
+podDisruptionBudget:
+  enabled: false
+
+# Internal Prometheus scrape endpoint on <release>-internal:3000/metrics.
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: "30s"
 
 resources:
   requests:
@@ -133,8 +165,10 @@ resources:
     cpu: "2"
     memory: 2Gi
 
-# The pre-upgrade fence runs while the existing Factory Pod is still serving.
+# Normal upgrades use zero-downtime RollingUpdate without locking users out.
+# Set fenceOnUpgrade=true to run the strict pre-upgrade maintenance fence before replacing Pods.
 maintenance:
+  fenceOnUpgrade: false
   resources:
     requests:
       cpu: 50m

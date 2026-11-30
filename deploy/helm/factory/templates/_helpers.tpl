@@ -96,8 +96,37 @@ resources:
 {{- default (printf "%s-credentials" (include "factory.name" .)) .Values.existingSecrets.credentials -}}
 {{- end -}}
 
+{{- define "factory.postgresEnabled" -}}
+{{- $pg := default (dict) .Values.postgres -}}
+{{- if or (not (hasKey $pg "enabled")) (ne (toString (get $pg "enabled")) "false") -}}true{{- end -}}
+{{- end -}}
+
+{{- define "factory.objectStorageEnabled" -}}
+{{- $os := default (dict) .Values.objectStorage -}}
+{{- if or (not (hasKey $os "enabled")) (ne (toString (get $os "enabled")) "false") -}}true{{- end -}}
+{{- end -}}
+
 {{- define "factory.objectsSecret" -}}
+{{- if not (include "factory.objectStorageEnabled" .) -}}
+{{- $ext := default (dict) .Values.externalObjectStorage -}}
+{{- required "Set externalObjectStorage.existingSecret when objectStorage.enabled is false" (get $ext "existingSecret") -}}
+{{- else -}}
 {{- default (printf "%s-objects" (include "factory.name" .)) .Values.existingSecrets.objects -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "factory.nodeSelector" -}}
+kubernetes.io/os: linux
+{{- with .Values.nodeSelector }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}
+
+{{- define "factory.tolerations" -}}
+{{- with .Values.tolerations }}
+tolerations:
+{{ toYaml . | indent 2 }}
+{{- end }}
 {{- end -}}
 
 {{- define "factory.openbaoTLSSecret" -}}

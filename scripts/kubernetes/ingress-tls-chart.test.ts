@@ -174,7 +174,7 @@ test("an operator certificate keeps external trust ownership and adds no issuer 
 });
 
 test("upgrade pause observation receives Editor trust but no provisioner, CA key or state claim", async () => {
-  const all = await render();
+  const all = await render(["--set", "maintenance.fenceOnUpgrade=true"]);
   const pod = all.find(
     (item) => item.kind === "Job" && item.metadata.name === "portable-maintenance",
   )?.spec?.template?.spec;

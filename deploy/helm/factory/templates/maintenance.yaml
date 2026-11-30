@@ -1,3 +1,4 @@
+{{- if (default (dict) .Values.maintenance).fenceOnUpgrade }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -72,3 +73,4 @@ spec:
                     matchLabels:
                       podcert.ate.dev/canarying: live
                   path: ca.pem
+{{- end }}

@@ -26,9 +26,11 @@ spec:
         checksum/existing-secrets: {{ $existing }}
       {{- end }}
     spec:
-      nodeSelector: {kubernetes.io/os: linux}
+      nodeSelector:
+        {{- include "factory.nodeSelector" . | nindent 8 }}
+      {{- include "factory.tolerations" . | nindent 6 }}
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 600
+      terminationGracePeriodSeconds: 30
       # The image's unprivileged account is node (1000). Retained replica files from earlier
       # releases are root-owned and are handed over by the first init container.
       securityContext:
@@ -45,8 +47,13 @@ spec:
             - sh
             - -c
             - |
-              until psql --no-password -Atqc "SELECT EXISTS(SELECT 1 FROM pg_publication WHERE pubname='factory_zero_publication')" 2>/dev/null | grep -qx t; do sleep 2; done
+              {{- if include "factory.postgresEnabled" . }}
+              until psql --no-password -Atqc "SELECT EXISTS(SELECT 1 FROM pg_publication WHERE pubname='factory_zero_publication')" 2>/dev/null | grep -qx t; do sleep 0.5; done
+              {{- else }}
+              until psql "$DATABASE_URL" --no-password -Atqc "SELECT EXISTS(SELECT 1 FROM pg_publication WHERE pubname='factory_zero_publication')" 2>/dev/null | grep -qx t; do sleep 0.5; done
+              {{- end }}
           env:
+            {{- if include "factory.postgresEnabled" . }}
             - {name: PGHOST, value: "{{ include "factory.name" . }}-postgres.{{ .Release.Namespace }}.svc"}
             - {name: PGPORT, value: "5432"}
             - {name: PGUSER, value: factory}
@@ -55,6 +62,14 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef: {name: {{ include "factory.credentialsSecret" . | quote }}, key: database-password}
+            {{- else }}
+            {{- $extDB := default (dict) .Values.externalDatabase }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set externalDatabase.existingSecret when postgres.enabled is false" $extDB.existingSecret | quote }}
+                  key: {{ default "url" $extDB.urlKey | quote }}
+            {{- end }}
           securityContext:
             runAsUser: 999
             runAsGroup: 999
@@ -67,16 +82,27 @@ spec:
         - name: zero
           image: {{ $zeroImage }}
           env:
+            {{- if include "factory.postgresEnabled" . }}
             - name: FACTORY_DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef: {name: {{ include "factory.credentialsSecret" . | quote }}, key: database-password}
-            - name: ZERO_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef: {name: {{ include "factory.credentialsSecret" . | quote }}, key: zero-password}
             {{- range $key := list "ZERO_UPSTREAM_DB" "ZERO_CVR_DB" "ZERO_CHANGE_DB" }}
             - name: {{ $key }}
               value: "postgresql://factory:$(FACTORY_DATABASE_PASSWORD)@{{ include "factory.name" $ }}-postgres.{{ $.Release.Namespace }}.svc:5432/factory"
             {{- end }}
+            {{- else }}
+            {{- $extDB := default (dict) .Values.externalDatabase }}
+            {{- range $key := list "ZERO_UPSTREAM_DB" "ZERO_CVR_DB" "ZERO_CHANGE_DB" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set externalDatabase.existingSecret when postgres.enabled is false" $extDB.existingSecret | quote }}
+                  key: {{ default "url" $extDB.urlKey | quote }}
+            {{- end }}
+            {{- end }}
+            - name: ZERO_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ include "factory.credentialsSecret" . | quote }}, key: zero-password}
             - {name: ZERO_REPLICA_FILE, value: /data/replica.db}
             - {name: ZERO_NUM_SYNC_WORKERS, value: {{ .Values.zeroSyncWorkers | quote }}}
             - {name: ZERO_QUERY_URL, value: "http://{{ include "factory.name" . }}-internal.{{ .Release.Namespace }}.svc:3000/api/zero/query"}

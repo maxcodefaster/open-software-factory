@@ -49,14 +49,76 @@ export function startFactoryTransport(application: FactoryTransportServices) {
       send();
     });
   });
+  let httpRequestsTotal = 0;
+  let httpErrorsTotal = 0;
+  let activeWebSockets = 0;
+
+  function isInternalMetricsRequest(request: Request, publicOrigin: string): boolean {
+    if (request.headers.get("x-forwarded-host") || request.headers.get("x-forwarded-for")) {
+      return false;
+    }
+    const host = (request.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
+    const publicHost = new URL(publicOrigin).hostname.toLowerCase();
+    if (!host || host === publicHost || host.endsWith(`.runtime.${publicHost}`)) return false;
+    return (
+      host === "127.0.0.1" ||
+      host === "localhost" ||
+      host === "[::1]" ||
+      host.endsWith(".svc") ||
+      host.endsWith(".svc.cluster.local") ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
+    );
+  }
+
+  function renderPrometheusMetrics(): Response {
+    const memory = process.memoryUsage();
+    const lines = [
+      "# HELP factory_up Whether the Factory HTTP server is running.",
+      "# TYPE factory_up gauge",
+      "factory_up 1",
+      "# HELP factory_process_uptime_seconds Process uptime in seconds.",
+      "# TYPE factory_process_uptime_seconds gauge",
+      `factory_process_uptime_seconds ${process.uptime().toFixed(3)}`,
+      "# HELP factory_process_resident_memory_bytes Resident set size in bytes.",
+      "# TYPE factory_process_resident_memory_bytes gauge",
+      `factory_process_resident_memory_bytes ${memory.rss}`,
+      "# HELP factory_process_heap_used_bytes JS heap used in bytes.",
+      "# TYPE factory_process_heap_used_bytes gauge",
+      `factory_process_heap_used_bytes ${memory.heapUsed}`,
+      "# HELP factory_http_requests_total Total HTTP requests handled.",
+      "# TYPE factory_http_requests_total counter",
+      `factory_http_requests_total ${httpRequestsTotal}`,
+      "# HELP factory_http_errors_total Total 5xx HTTP responses.",
+      "# TYPE factory_http_errors_total counter",
+      `factory_http_errors_total ${httpErrorsTotal}`,
+      "# HELP factory_websockets_active Active WebSocket connections.",
+      "# TYPE factory_websockets_active gauge",
+      `factory_websockets_active ${activeWebSockets}`,
+      "",
+    ];
+    return new Response(lines.join("\n"), {
+      status: 200,
+      headers: {
+        "content-type": "text/plain; version=0.0.4; charset=utf-8",
+        "cache-control": "no-store",
+      },
+    });
+  }
+
   const servers = serveFactory<FactorySocketData>(factoryHost, {
     port: Number(FACTORY_PORT ?? 3000),
     maxRequestBodySize: maximumHTTPRequestBytes,
     idleTimeout: 180,
     async fetch(request, server) {
+      httpRequestsTotal++;
       const connectionRequest = request;
       request = runtimeAppRequest(request, factoryOrigin);
       const url = factoryRequestURL(request, factoryOrigin);
+      if (request.method === "GET" && url.pathname === "/metrics") {
+        if (!isInternalMetricsRequest(connectionRequest, factoryOrigin))
+          return new Response("Not found", { status: 404 });
+        return renderPrometheusMetrics();
+      }
       const originApp = runtimeAppOriginRoute(factoryOrigin, url);
       if (
         request.method === "GET" &&
@@ -216,15 +278,24 @@ export function startFactoryTransport(application: FactoryTransportServices) {
           return new Response("Upgrade failed", { status: 500 });
         return undefined;
       }
-      if (url.pathname === "/_server" || url.pathname.startsWith("/_server/"))
-        return application.serverFunctionEndpoint(request);
-      if (/^\/(?:api|internal|runtime|editor|health|hooks)(?:\/|$)/.test(url.pathname))
-        return application.startFetch(request, { context: { protocols } });
-      return application.staticAssets(request);
+      if (url.pathname === "/_server" || url.pathname.startsWith("/_server/")) {
+        const res = await application.serverFunctionEndpoint(request);
+        if (res.status >= 500) httpErrorsTotal++;
+        return res;
+      }
+      if (/^\/(?:api|internal|runtime|editor|health|hooks)(?:\/|$)/.test(url.pathname)) {
+        const res = await application.startFetch(request, { context: { protocols } });
+        if (res.status >= 500) httpErrorsTotal++;
+        return res;
+      }
+      const res = await application.staticAssets(request);
+      if (res.status >= 500) httpErrorsTotal++;
+      return res;
     },
     websocket: {
       maxPayloadLength: 12 << 20,
       open(socket) {
+        activeWebSockets++;
         if (socket.data.kind === "developer-editor") {
           developerIDEEdge.open(socket as ServerWebSocket<DeveloperEditorSocketData>);
           return;
@@ -245,6 +316,7 @@ export function startFactoryTransport(application: FactoryTransportServices) {
         else runtimeWriter.message(socket as ServerWebSocket<RuntimeSocketData>, message);
       },
       close(socket) {
+        activeWebSockets = Math.max(0, activeWebSockets - 1);
         if (socket.data.kind === "developer-editor")
           developerIDEEdge.close(socket as ServerWebSocket<DeveloperEditorSocketData>);
         else runtimeWriter.close(socket as ServerWebSocket<RuntimeSocketData>);

@@ -2,8 +2,13 @@ import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promise
 import { resolve } from "node:path";
 import { z } from "zod";
 import { createDatabase } from "#db/client";
+import { runMigrations } from "#db/migrate";
 import { runCommand } from "#runtime-kubernetes/command";
 import { kubernetesCommand } from "#runtime-kubernetes/config";
+import {
+  inClusterKubernetesRequest,
+  isInClusterKubernetes,
+} from "#runtime-kubernetes/kubernetes-api";
 import { serviceAccountConfiguration } from "#runtime-kubernetes/service-account";
 import { runtimeVolumeClaimSpec } from "#runtime-kubernetes/storage";
 import { createSubstrateControl, SubstrateRPCError } from "#runtime-kubernetes/substrate-control";
@@ -43,7 +48,7 @@ async function waitHTTP(url: string) {
     const ready = response?.ok;
     await response?.body?.cancel();
     if (ready) return;
-    await Bun.sleep(500);
+    await Bun.sleep(250);
   }
   throw new Error(`Service at ${new URL(url).origin} did not become ready`);
 }
@@ -58,7 +63,57 @@ async function execute(args: readonly string[], input?: string) {
   return result.stdout.trim();
 }
 
+const useInClusterAPI = isInClusterKubernetes();
+
+async function getNamespaceUID(namespace: string): Promise<string> {
+  if (useInClusterAPI) {
+    const res = await inClusterKubernetesRequest(
+      "GET",
+      `/api/v1/namespaces/${encodeURIComponent(namespace)}`,
+    );
+    if (res.status >= 200 && res.status < 300) {
+      return z.object({ metadata: z.object({ uid: z.uuid() }) }).parse(JSON.parse(res.body))
+        .metadata.uid;
+    }
+  }
+  return z
+    .uuid()
+    .parse(await execute(["get", "namespace", namespace, "-o", "jsonpath={.metadata.uid}"]));
+}
+
+async function applySecret(namespace: string, name: string, manifest: Record<string, unknown>) {
+  if (useInClusterAPI) {
+    const res = await inClusterKubernetesRequest(
+      "PATCH",
+      `/api/v1/namespaces/${encodeURIComponent(namespace)}/secrets/${encodeURIComponent(name)}?fieldManager=factory-bootstrap&force=true`,
+      manifest,
+      { contentType: "application/apply-patch+yaml" },
+    );
+    if (res.status >= 200 && res.status < 300) return;
+  }
+  await execute(
+    [
+      "apply",
+      "--server-side",
+      "--force-conflicts",
+      "--field-manager=factory-bootstrap",
+      "-n",
+      namespace,
+      "-f",
+      "-",
+    ],
+    JSON.stringify(manifest),
+  );
+}
+
+const forgeTokenSchema = z.object({
+  mutation: z.string().regex(/^[a-zA-Z0-9_-]{20,256}$/),
+  admin: z.string().regex(/^[a-zA-Z0-9_-]{20,256}$/),
+});
+
+const bootStart = Date.now();
 const directory = required("FACTORY_STATE_DIRECTORY");
+const readyFile = process.env["FACTORY_READY_FILE"] || "/tmp/factory-ready.json";
 const artifacts = runtimeArtifactsSchema.parse(
   JSON.parse(await readFile(resolve("runtime-artifacts.json"), "utf8")),
 );
@@ -67,39 +122,12 @@ const nativeConfiguration = requireNativeInstallation(process.env, {
 });
 requireNativeForgeOrigin(process.env, nativeConfiguration);
 requireNativeRuntimeArtifact(nativeConfiguration, artifacts);
-if (nativeConfiguration.atespace) {
-  const atespace = nativeConfiguration.atespace;
-  const editor = createSubstrateControl(nativeConfiguration.connection);
-  const exists = await editor("GetAtespace", { atespace: { name: atespace } })
-    .then(() => true)
-    .catch((cause: unknown) => {
-      if (cause instanceof SubstrateRPCError && cause.code === "NotFound") return false;
-      throw cause;
-    });
-  if (!exists) {
-    console.log(`Bootstrapping installation Substrate Atespace "${atespace}"`);
-    const owner = createSubstrateControl(nativeConfiguration.provisioner);
-    await owner("CreateAtespace", { atespace: { metadata: { name: atespace } } }).catch(
-      (cause: unknown) => {
-        if (!(cause instanceof SubstrateRPCError && cause.code === "AlreadyExists")) throw cause;
-      },
-    );
-    await owner("CreateAtespaceAccessPolicy", {
-      atespace: { name: atespace },
-      accessPolicy: {
-        metadata: { name: "default" },
-        bindings: [{ role: "editor", members: [nativeConfiguration.editorPrincipal] }],
-      },
-    }).catch((cause: unknown) => {
-      if (!(cause instanceof SubstrateRPCError && cause.code === "AlreadyExists")) throw cause;
-    });
-  }
-}
+
 await mkdir(directory, { recursive: true, mode: 0o700 });
 await chmod(directory, 0o700);
 if ((await realpath(directory)) !== resolve(directory))
   throw new Error("Factory state must not be redirected");
-await rm(resolve(directory, "kubernetes-ready.json"), { force: true });
+await rm(readyFile, { force: true });
 const connectionDirectory = "/tmp/factory-kubernetes";
 await mkdir(connectionDirectory, { recursive: true, mode: 0o700 });
 const kubeconfig = resolve(connectionDirectory, "config.json");
@@ -107,16 +135,12 @@ await writeFile(kubeconfig, JSON.stringify(serviceAccountConfiguration()), { mod
 if (required("KUBECONFIG") !== kubeconfig || required("FACTORY_KUBERNETES_CONTEXT") !== "factory")
   throw new Error("Use the chart's projected ServiceAccount connection configuration");
 runtimeVolumeClaimSpec();
+
 const namespace = required("FACTORY_NAMESPACE");
 const release = required("FACTORY_HELM_RELEASE");
 const forgePod = required("FACTORY_FORGEJO_POD");
 if (![namespace, release, forgePod].every((value) => /^[a-z0-9][a-z0-9-]{0,62}$/.test(value)))
   throw new Error("Invalid Kubernetes installation identity");
-// A restored Namespace retains product credentials and native identities, but must not
-// reuse a browser's read replica from the original Kubernetes installation.
-const planningCacheEpoch = z
-  .uuid()
-  .parse(await execute(["get", "namespace", namespace, "-o", "jsonpath={.metadata.uid}"]));
 const factoryURL = required("FACTORY_BASE_URL");
 const internalURL = required("FACTORY_INTERNAL_URL");
 const forgeURL = required("FACTORY_FORGEJO_PUBLIC_URL");
@@ -148,92 +172,24 @@ const runtimeEnvironment = runtimeArtifactEnvironment(
 if (process.env["FACTORY_STARTER_IMAGES"])
   runtimeEnvironment.FACTORY_STARTER_IMAGES = JSON.stringify(requireNativeStarterImages());
 
-const storageReceiptFile = resolve(directory, "storage-ready-verified.json");
-const storageReceiptExpected = JSON.stringify({
-  namespace,
-  storageClass: identity.storageClass,
-  image: artifacts["runtime-host"],
-});
-const pendingStorageIntent = await readFile(resolve(directory, "storage-readiness.json"), "utf8")
-  .then(() => true)
-  .catch(() => false);
-const cachedStorageReceipt = pendingStorageIntent
-  ? null
-  : await readFile(storageReceiptFile, "utf8").catch(() => null);
-if (previousIdentity !== null && cachedStorageReceipt === storageReceiptExpected) {
-  console.log("Retained runtime storage verification matches current installation; skipping probe");
-} else {
-  console.log("Checking the installation's actual writable runtime storage");
-  await requireWritableRuntimeStorage({
-    stateDirectory: directory,
-    image: artifacts["runtime-host"],
-  });
-  await writeFile(storageReceiptFile, storageReceiptExpected, { mode: 0o600 });
-}
-console.log("Preparing encrypted secrets and retained data services");
 const openbaoAddress = required("FACTORY_OPENBAO_URL");
 const openbaoName = new URL(openbaoAddress).hostname.split(".")[0] ?? "";
 if (!/^[a-z0-9][a-z0-9-]{0,62}-openbao$/.test(openbaoName))
   throw new Error("Invalid OpenBao Service name");
 
-const openbaoTask = (async () => {
-  const bootstrapped = await bootstrapOpenBao({
-    directory: resolve(directory, "openbao"),
-    address: openbaoAddress,
-    caFile: required("FACTORY_OPENBAO_CA_FILE"),
-  });
-  // The backup Job mounts this Secret. The state claim stays the source; the Secret is a projection
-  // that is rewritten on every start, so deleting it only needs a Factory restart.
-  await execute(
-    [
-      "apply",
-      "--server-side",
-      "--force-conflicts",
-      "--field-manager=factory-bootstrap",
-      "-n",
-      namespace,
-      "-f",
-      "-",
-    ],
-    JSON.stringify({
-      apiVersion: "v1",
-      kind: "Secret",
-      metadata: {
-        name: `${openbaoName.slice(0, -"-openbao".length)}-backup-openbao`,
-        labels: {
-          "app.kubernetes.io/name": "factory",
-          "app.kubernetes.io/instance": release,
-          "app.kubernetes.io/component": "backup",
-        },
-      },
-      type: "Opaque",
-      data: {
-        "role-id": Buffer.from(bootstrapped.backup.role_id).toString("base64"),
-        "secret-id": Buffer.from(bootstrapped.backup.secret_id).toString("base64"),
-      },
-    }),
-  );
-  return bootstrapped;
-})();
-
-const migrateTask = (async () => {
-  const migrated = Bun.spawn([process.execPath, "packages/db/src/migrate.ts"], {
-    env: process.env,
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  if ((await migrated.exited) !== 0)
-    throw new Error("Native database baseline initialization failed; existing data was preserved");
-})();
-
-const [openbao] = await Promise.all([
-  openbaoTask,
-  migrateTask,
-  waitHTTP(new URL("/api/healthz", apiURL).href),
-]);
-
 async function observedForgePod() {
+  let raw: string;
+  if (useInClusterAPI) {
+    const res = await inClusterKubernetesRequest(
+      "GET",
+      `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(forgePod)}`,
+    );
+    if (res.status < 200 || res.status >= 300)
+      throw new Error(`Forgejo pod lookup failed (${res.status})`);
+    raw = res.body;
+  } else {
+    raw = await execute(["get", "pod", forgePod, "-n", namespace, "-o", "json"]);
+  }
   const pod = z
     .object({
       metadata: z.object({
@@ -241,7 +197,7 @@ async function observedForgePod() {
         labels: z.record(z.string(), z.string()),
       }),
     })
-    .parse(JSON.parse(await execute(["get", "pod", forgePod, "-n", namespace, "-o", "json"])));
+    .parse(JSON.parse(raw));
   if (
     pod.metadata.labels["app.kubernetes.io/instance"] !== release ||
     pod.metadata.labels["app.kubernetes.io/component"] !== "forgejo"
@@ -249,6 +205,7 @@ async function observedForgePod() {
     throw new Error("Forgejo bootstrap refused a Pod outside this installation");
   return pod;
 }
+
 async function shell(script: string) {
   await observedForgePod();
   return execute(
@@ -257,73 +214,161 @@ async function shell(script: string) {
   );
 }
 const forge = (args: string[]) => shell(`exec forgejo ${args.map(quote).join(" ")}`);
-const users = (await forge(["admin", "user", "list"]))
-  .split("\n")
-  .map((line) => line.trim().split(/\s+/));
-let forgejoToken = "";
-let forgejoAdminToken = "";
-for (const [username, admin] of [
-  ["factory-mutation", false],
-  ["factory-identity-control", true],
-] as const) {
-  if (!users.some((columns) => columns.includes(username)))
-    await forge([
-      "admin",
-      "user",
-      "create",
-      "--username",
-      username,
-      "--random-password",
-      "--email",
-      `${username}@factory.invalid`,
-      "--must-change-password=false",
-      ...(admin ? ["--admin"] : []),
-    ]);
-  const file = `/var/lib/gitea/factory-bootstrap/${username}`;
-  const args = [
-    "admin",
-    "user",
-    "generate-access-token",
-    "--username",
-    username,
-    "--token-name",
-    "factory-kubernetes",
-    "--scopes",
-    admin ? "all" : "write:repository,write:user",
-    "--raw",
-  ];
-  // The native container writes its credential before acknowledgement. A lost
-  // exec response is recovered from that file, never another token creation.
-  const token = await shell(`umask 077
+
+// Run independent bootstrap tasks in parallel so Zero replication starts immediately
+// after DB migration instead of waiting behind the storage probe or Forgejo setup.
+const atespaceTask = (async () => {
+  if (!nativeConfiguration.atespace) return;
+  const atespace = nativeConfiguration.atespace;
+  const editor = createSubstrateControl(nativeConfiguration.connection);
+  const exists = await editor("GetAtespace", { atespace: { name: atespace } })
+    .then(() => true)
+    .catch((cause: unknown) => {
+      if (cause instanceof SubstrateRPCError && cause.code === "NotFound") return false;
+      throw cause;
+    });
+  if (!exists) {
+    console.log(`Bootstrapping installation Substrate Atespace "${atespace}"`);
+    const owner = createSubstrateControl(nativeConfiguration.provisioner);
+    await owner("CreateAtespace", { atespace: { metadata: { name: atespace } } }).catch(
+      (cause: unknown) => {
+        if (!(cause instanceof SubstrateRPCError && cause.code === "AlreadyExists")) throw cause;
+      },
+    );
+    await owner("CreateAtespaceAccessPolicy", {
+      atespace: { name: atespace },
+      accessPolicy: {
+        metadata: { name: "default" },
+        bindings: [{ role: "editor", members: [nativeConfiguration.editorPrincipal] }],
+      },
+    }).catch((cause: unknown) => {
+      if (!(cause instanceof SubstrateRPCError && cause.code === "AlreadyExists")) throw cause;
+    });
+  }
+})();
+
+const storageProbeTask = (async () => {
+  const storageReceiptFile = resolve(directory, "storage-ready-verified.json");
+  const storageReceiptExpected = JSON.stringify({
+    namespace,
+    storageClass: identity.storageClass,
+    image: artifacts["runtime-host"],
+  });
+  const pendingStorageIntent = await readFile(resolve(directory, "storage-readiness.json"), "utf8")
+    .then(() => true)
+    .catch(() => false);
+  const cachedStorageReceipt = pendingStorageIntent
+    ? null
+    : await readFile(storageReceiptFile, "utf8").catch(() => null);
+  if (previousIdentity !== null && cachedStorageReceipt === storageReceiptExpected) {
+    console.log(
+      "Retained runtime storage verification matches current installation; skipping probe",
+    );
+    return;
+  }
+  console.log("Checking the installation's actual writable runtime storage");
+  await requireWritableRuntimeStorage({
+    stateDirectory: directory,
+    image: artifacts["runtime-host"],
+  });
+  await writeFile(storageReceiptFile, storageReceiptExpected, { mode: 0o600 });
+})();
+
+const openbaoTask = (async () => {
+  const bootstrapped = await bootstrapOpenBao({
+    directory: resolve(directory, "openbao"),
+    address: openbaoAddress,
+    caFile: required("FACTORY_OPENBAO_CA_FILE"),
+  });
+  const secretName = `${openbaoName.slice(0, -"-openbao".length)}-backup-openbao`;
+  await applySecret(namespace, secretName, {
+    apiVersion: "v1",
+    kind: "Secret",
+    metadata: {
+      name: secretName,
+      labels: {
+        "app.kubernetes.io/name": "factory",
+        "app.kubernetes.io/instance": release,
+        "app.kubernetes.io/component": "backup",
+      },
+    },
+    data: {
+      "role-id": Buffer.from(bootstrapped.backup.role_id).toString("base64"),
+      "secret-id": Buffer.from(bootstrapped.backup.secret_id).toString("base64"),
+    },
+  });
+  return bootstrapped;
+})();
+
+const databaseTask = (async () => {
+  await runMigrations();
+  const database = createDatabase(1);
+  try {
+    console.log("Checking the installation's private object storage");
+    await requireObjectStorage(database, directory);
+    await finishInstallationMaintenance(database);
+  } finally {
+    await database.client.end();
+  }
+})();
+
+const forgeTokensTask = (async () => {
+  await waitHTTP(new URL("/api/healthz", apiURL).href);
+  const cacheFile = resolve(directory, "forgejo-tokens.json");
+  const cached = await readFile(cacheFile, "utf8")
+    .then((raw) => forgeTokenSchema.parse(JSON.parse(raw)))
+    .catch(() => null);
+  if (cached) return cached;
+
+  // Single combined exec creates both Forgejo service users and tokens idempotently.
+  const output = await shell(`umask 077
 mkdir -p /var/lib/gitea/factory-bootstrap
-if test ! -s ${quote(file)}; then
-  if test -s ${quote(`${file}.pending`)}; then
-    mv ${quote(`${file}.pending`)} ${quote(file)}
-  else
-    test ! -e ${quote(`${file}.intended`)} || { echo 'Token creation is unconfirmed' >&2; exit 1; }
-    : > ${quote(`${file}.intended`)}
-    forgejo ${args.map(quote).join(" ")} > ${quote(`${file}.pending`)}
-    test -s ${quote(`${file}.pending`)}
-    mv ${quote(`${file}.pending`)} ${quote(file)}
+USERS="$(forgejo admin user list)"
+ensure_token() {
+  user="$1"
+  is_admin="$2"
+  scopes="$3"
+  file="/var/lib/gitea/factory-bootstrap/$user"
+  if ! printf '%s\n' "$USERS" | grep -qw "$user"; then
+    if [ "$is_admin" = "1" ]; then
+      forgejo admin user create --username "$user" --random-password --email "$user@factory.invalid" --must-change-password=false --admin >/dev/null
+    else
+      forgejo admin user create --username "$user" --random-password --email "$user@factory.invalid" --must-change-password=false >/dev/null
+    fi
   fi
-fi
-cat ${quote(file)}`);
-  if (!/^[a-zA-Z0-9_-]{20,256}$/.test(token))
-    throw new Error("Forgejo did not confirm a valid retained service token");
-  if (admin) forgejoAdminToken = token;
-  else forgejoToken = token;
+  if [ ! -s "$file" ]; then
+    if [ -s "$file.pending" ]; then
+      mv "$file.pending" "$file"
+    else
+      [ ! -e "$file.intended" ] || { echo 'Token creation is unconfirmed' >&2; exit 1; }
+      : > "$file.intended"
+      forgejo admin user generate-access-token --username "$user" --token-name factory-kubernetes --scopes "$scopes" --raw > "$file.pending"
+      [ -s "$file.pending" ]
+      mv "$file.pending" "$file"
+    fi
+  fi
+  cat "$file"
 }
+MUTATION_TOKEN="$(ensure_token factory-mutation 0 write:repository,write:user)"
+ADMIN_TOKEN="$(ensure_token factory-identity-control 1 all)"
+printf '%s\n%s\n' "$MUTATION_TOKEN" "$ADMIN_TOKEN"`);
+  const [mutation = "", admin = ""] = output.split("\n").map((line) => line.trim());
+  const parsed = forgeTokenSchema.parse({ mutation, admin });
+  await writeFile(cacheFile, JSON.stringify(parsed), { mode: 0o600 });
+  return parsed;
+})();
+
+console.log("Preparing encrypted secrets and retained data services");
+const [planningCacheEpoch, openbao, forgeTokens] = await Promise.all([
+  getNamespaceUID(namespace),
+  openbaoTask,
+  forgeTokensTask,
+  databaseTask,
+  storageProbeTask,
+  atespaceTask,
+]);
+
 const startupID = crypto.randomUUID();
-// Recreate and the state-directory lock have retired the old application.
-// Public traffic remains excluded until this startup's readiness marker exists.
-const database = createDatabase(1);
-try {
-  console.log("Checking the installation's private object storage");
-  await requireObjectStorage(database, directory);
-  await finishInstallationMaintenance(database);
-} finally {
-  await database.client.end();
-}
 const child = Bun.spawn([process.execPath, "apps/factory/src/server.ts"], {
   env: {
     ...process.env,
@@ -331,20 +376,26 @@ const child = Bun.spawn([process.execPath, "apps/factory/src/server.ts"], {
     FACTORY_OPENBAO_TOKEN_FILE: openbao.tokenFile,
     FACTORY_OPENBAO_MOUNT: "factory",
     FACTORY_WIKI_WEBHOOK_URL: internalURL,
-    FACTORY_FORGEJO_TOKEN: forgejoToken,
-    FACTORY_FORGEJO_ADMIN_TOKEN: forgejoAdminToken,
+    FACTORY_FORGEJO_TOKEN: forgeTokens.mutation,
+    FACTORY_FORGEJO_ADMIN_TOKEN: forgeTokens.admin,
     FACTORY_STARTUP_ID: startupID,
+    FACTORY_READY_FILE: readyFile,
     FACTORY_PLANNING_CACHE_EPOCH: planningCacheEpoch,
   },
   stdin: "ignore",
   stdout: "inherit",
   stderr: "inherit",
 });
+let stopping = false;
 const stop = () => {
+  if (stopping) return;
+  stopping = true;
+  void rm(readyFile, { force: true });
   if (child.exitCode === null) child.kill("SIGTERM");
 };
 process.once("SIGTERM", stop);
 process.once("SIGINT", stop);
+
 try {
   const loopback = `http://127.0.0.1:${process.env["FACTORY_PORT"] ?? "3000"}`;
   await waitForFactory({ server: child, baseURL: loopback, startupID });
@@ -355,63 +406,94 @@ try {
       throw cause;
     },
   );
-  const configured = await ensureLocalForgeIdentity({
-    factoryURL,
-    transportURL: loopback,
-    forgeURL,
-    discoveryURL: required("FACTORY_FORGE_DISCOVERY_URL"),
-    email: required("FACTORY_ADMIN_EMAIL"),
-    password: required("FACTORY_ADMIN_PASSWORD"),
-    signingKey: required("FACTORY_AUTH_SECRET"),
-    ...(retainedSource
-      ? {
-          retainedSourceID: z
-            .object({ sourceID: z.number().int().positive() })
-            .parse(JSON.parse(retainedSource)).sourceID,
-        }
-      : {}),
-    execute: forge,
-    reload: async () => {
-      const previous = await observedForgePod();
-      await execute(
-        ["delete", "--raw", `/api/v1/namespaces/${namespace}/pods/${forgePod}`, "-f", "-"],
-        JSON.stringify({
-          apiVersion: "v1",
-          kind: "DeleteOptions",
-          preconditions: { uid: previous.metadata.uid },
-        }),
-      );
-      const deadline = Date.now() + 120_000;
-      while (Date.now() < deadline) {
-        const current = await observedForgePod().catch(() => null);
-        if (current && current.metadata.uid !== previous.metadata.uid) {
-          await waitHTTP(new URL("/api/healthz", apiURL).href);
-          return;
-        }
-        await Bun.sleep(500);
-      }
-      throw new Error("Forgejo did not confirm its owned identity reload");
-    },
-    installLogout: () =>
-      installForgeBrowserLogout({
-        factoryURL,
-        execute: (args) => shell(args.map(quote).join(" ")),
-        copy: async (source, destination) => {
-          await shell(
-            `printf '%s' ${quote(await readFile(source, "utf8"))} > ${quote(destination)}`,
-          );
-        },
-      }),
-  });
-  await writeFile(sourceFile, JSON.stringify(configured), { mode: 0o600 });
-  await waitHTTP(new URL("/keepalive", required("FACTORY_ZERO_CACHE_URL")).href);
-  await writeFile(resolve(directory, "kubernetes-ready.json"), JSON.stringify({ startupID }), {
-    mode: 0o600,
-  });
-  console.log("Factory Kubernetes installation is ready");
+  // Skip redundant Forgejo identity execs on warm rollouts once the OIDC source is confirmed.
+  const warmForgeIdentity =
+    retainedSource !== null &&
+    previousIdentity !== null &&
+    (await readFile(resolve(directory, "forge-identity-ready.json"), "utf8").catch(() => null)) ===
+      JSON.stringify({ factoryURL, forgeURL });
+
+  const forgeIdentityTask = warmForgeIdentity
+    ? Promise.resolve()
+    : (async () => {
+        const configured = await ensureLocalForgeIdentity({
+          factoryURL,
+          transportURL: loopback,
+          forgeURL,
+          discoveryURL: required("FACTORY_FORGE_DISCOVERY_URL"),
+          email: required("FACTORY_ADMIN_EMAIL"),
+          password: required("FACTORY_ADMIN_PASSWORD"),
+          signingKey: required("FACTORY_AUTH_SECRET"),
+          ...(retainedSource
+            ? {
+                retainedSourceID: z
+                  .object({ sourceID: z.number().int().positive() })
+                  .parse(JSON.parse(retainedSource)).sourceID,
+              }
+            : {}),
+          execute: forge,
+          reload: async () => {
+            const previous = await observedForgePod();
+            const deleteOptions = {
+              apiVersion: "v1",
+              kind: "DeleteOptions",
+              preconditions: { uid: previous.metadata.uid },
+            };
+            if (useInClusterAPI) {
+              const res = await inClusterKubernetesRequest(
+                "DELETE",
+                `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(forgePod)}`,
+                deleteOptions,
+              );
+              if (res.status < 200 || res.status >= 300)
+                throw new Error(`Forgejo pod reload failed (${res.status})`);
+            } else {
+              await execute(
+                ["delete", "--raw", `/api/v1/namespaces/${namespace}/pods/${forgePod}`, "-f", "-"],
+                JSON.stringify(deleteOptions),
+              );
+            }
+            const deadline = Date.now() + 120_000;
+            while (Date.now() < deadline) {
+              const current = await observedForgePod().catch(() => null);
+              if (current && current.metadata.uid !== previous.metadata.uid) {
+                await waitHTTP(new URL("/api/healthz", apiURL).href);
+                return;
+              }
+              await Bun.sleep(250);
+            }
+            throw new Error("Forgejo did not confirm its owned identity reload");
+          },
+          installLogout: () =>
+            installForgeBrowserLogout({
+              factoryURL,
+              execute: (args) => shell(args.map(quote).join(" ")),
+              copy: async (source, destination) => {
+                await shell(
+                  `printf '%s' ${quote(await readFile(source, "utf8"))} > ${quote(destination)}`,
+                );
+              },
+            }),
+        });
+        await writeFile(sourceFile, JSON.stringify(configured), { mode: 0o600 });
+        await writeFile(
+          resolve(directory, "forge-identity-ready.json"),
+          JSON.stringify({ factoryURL, forgeURL }),
+          { mode: 0o600 },
+        );
+      })();
+
+  await Promise.all([
+    forgeIdentityTask,
+    waitHTTP(new URL("/keepalive", required("FACTORY_ZERO_CACHE_URL")).href),
+  ]);
+  await writeFile(readyFile, JSON.stringify({ startupID }), { mode: 0o600 });
+  console.log(
+    `Factory Kubernetes installation is ready in ${((Date.now() - bootStart) / 1000).toFixed(1)}s`,
+  );
   process.exitCode = await child.exited;
 } finally {
-  await rm(resolve(directory, "kubernetes-ready.json"), { force: true });
+  await rm(readyFile, { force: true });
   stop();
   await child.exited;
 }

@@ -11,25 +11,39 @@ export function migrationFiles(names: string[]): MigrationFile[] {
     .map((name) => ({ name, match: /^(\d{4})_[a-z0-9_]+\.sql$/.exec(name) }))
     .filter((file) => file.match)
     .map((file) => ({ name: file.name, version: Number(file.match?.[1]) }))
-    .sort((a, b) => a.version - b.version);
-  if (files.length !== 1 || files[0]?.name !== "0001_baseline.sql")
-    throw new Error("Factory ships one Greenfield baseline, not a historical migration sequence");
+    .sort((a, b) => a.version - b.version || a.name.localeCompare(b.name));
+  if (files.length === 0 || files[0]?.name !== "0001_baseline.sql" || files[0]?.version !== 1)
+    throw new Error("Factory requires 0001_baseline.sql as its initial migration");
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index];
+    if (!file || file.version !== index + 1)
+      throw new Error(
+        `Factory migration versions must be contiguous starting at 0001 (got ${file?.name ?? "missing"})`,
+      );
+  }
   return files;
 }
 
-/** A retained installation must match the sole native baseline exactly. */
+/** Applied versions must be a contiguous prefix [1..k] of the shipped migrations. */
 export function pendingMigrations(files: MigrationFile[], applied: number[]) {
-  if (
-    files.length !== 1 ||
-    files[0]?.name !== "0001_baseline.sql" ||
-    files[0]?.version !== 1 ||
-    applied.length !== 1 ||
-    applied[0] !== 1
-  )
+  if (files.length === 0 || files[0]?.name !== "0001_baseline.sql" || files[0]?.version !== 1)
+    throw new Error("Factory requires 0001_baseline.sql as its initial migration");
+  if (applied.length === 0 || applied.length > files.length)
     throw new Error(
-      "Factory requires its Greenfield baseline in a fresh database; historical migration state was not changed",
+      "Factory Greenfield baseline migration history is ahead of or incompatible with this image; existing schemas were not changed",
     );
-  return [];
+  for (let index = 0; index < applied.length; index++) {
+    if (applied[index] !== index + 1 || files[index]?.version !== index + 1)
+      throw new Error(
+        "Factory Greenfield baseline migration history is non-contiguous or incompatible with this image; existing schemas were not changed",
+      );
+  }
+  return files.slice(applied.length);
+}
+
+export function migrationDigest(file: MigrationFile, source: string) {
+  if (file.version === 1) return baselineDigest(source);
+  return createHash("sha256").update(source).digest("hex");
 }
 
 export function baselineDigest(source: string) {

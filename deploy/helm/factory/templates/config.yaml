@@ -42,9 +42,16 @@ data:
   FACTORY_OPENBAO_CA_FILE: "/run/factory/openbao/ca.crt"
   FACTORY_REGISTRY_CA_FILE: {{ ternary "/run/factory/registry/ca.crt" "/etc/ssl/certs/ca-certificates.crt" (not (empty .Values.registryCASecret)) | quote }}
   FACTORY_STATE_DIRECTORY: "/var/lib/factory"
+  {{- if include "factory.objectStorageEnabled" . }}
   FACTORY_OBJECT_S3_ENDPOINT: "http://{{ include "factory.name" . }}-objects.{{ .Release.Namespace }}.svc:3900"
   FACTORY_OBJECT_S3_BUCKET: "factory"
   FACTORY_OBJECT_S3_REGION: "garage"
+  {{- else }}
+  {{- $extOS := default (dict) .Values.externalObjectStorage }}
+  FACTORY_OBJECT_S3_ENDPOINT: {{ required "Set externalObjectStorage.endpoint when objectStorage.enabled is false" $extOS.endpoint | quote }}
+  FACTORY_OBJECT_S3_BUCKET: {{ required "Set externalObjectStorage.bucket when objectStorage.enabled is false" $extOS.bucket | quote }}
+  FACTORY_OBJECT_S3_REGION: {{ default "us-east-1" $extOS.region | quote }}
+  {{- end }}
   FACTORY_ATTACHMENT_FILE_BYTES: {{ .Values.attachments.fileBytes | quote }}
   FACTORY_ATTACHMENT_MESSAGE_BYTES: {{ .Values.attachments.messageBytes | quote }}
   FACTORY_STORAGE_CLASS: {{ .Values.storageClass | quote }}

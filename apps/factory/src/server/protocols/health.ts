@@ -12,7 +12,9 @@ export function createHealthProtocol(
   installationStateDirectory = process.env["FACTORY_STATE_DIRECTORY"] ?? "/var/lib/factory",
 ) {
   const { planningCacheURL, startupID, factoryOrigin } = services;
-  const readyFile = resolve(installationStateDirectory, "kubernetes-ready.json");
+  const readyFile =
+    process.env["FACTORY_READY_FILE"] ||
+    resolve(installationStateDirectory, "kubernetes-ready.json");
   let cachedStat: { mtimeMs: number; size: number; completed: boolean } | null = null;
   async function installationCompleted() {
     const info = await stat(readyFile).catch(() => null);

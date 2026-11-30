@@ -1,9 +1,12 @@
-{{- range $service := list
+{{- $services := list
   (dict "name" "factory" "port" 3000)
-  (dict "name" "postgres" "port" 5432)
   (dict "name" "forgejo" "port" 3000)
   (dict "name" "zero" "port" 4848)
-  (dict "name" "openbao" "port" 8200) }}
+  (dict "name" "openbao" "port" 8200) -}}
+{{- if include "factory.postgresEnabled" . -}}
+{{- $services = append $services (dict "name" "postgres" "port" 5432) -}}
+{{- end -}}
+{{- range $service := $services }}
 ---
 apiVersion: v1
 kind: Service
@@ -31,6 +34,7 @@ metadata:
   name: {{ include "factory.name" . }}-internal
   labels:
     {{- include "factory.labels" . | nindent 4 }}
+    app.kubernetes.io/component: factory-internal
 spec:
   # OIDC bootstrap and Zero may connect before public installation readiness.
   # This Service is never exposed by the chart's public Ingress.

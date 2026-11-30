@@ -169,8 +169,26 @@ test("native Starter catalog is explicit, immutable and passed unchanged rather 
   }
 });
 
-test("maintenance resources are independently configurable without changing the upgrade fence", async () => {
-  const defaultJob = (await resources()).find((resource) => resource.kind === "Job");
+test("maintenance fence is opt-in and independently configurable when enabled", async () => {
+  expect(
+    (await resources()).find(
+      (resource) => resource.kind === "Job" && resource.metadata.name === "portable-maintenance",
+    ),
+  ).toBeUndefined();
+  const enabledDefault = await helm([
+    "template",
+    "portable",
+    chart,
+    ...localValues,
+    "--set",
+    "maintenance.fenceOnUpgrade=true",
+  ]);
+  expect(enabledDefault.exitCode).toBe(0);
+  const defaultJob = parseAllDocuments(enabledDefault.stdout)
+    .map((document) => document.toJSON() as Resource)
+    .find(
+      (resource) => resource.kind === "Job" && resource.metadata.name === "portable-maintenance",
+    );
   expect(defaultJob?.spec?.template?.spec.containers[0]?.resources).toEqual({
     requests: { cpu: "50m", memory: "64Mi" },
     limits: { cpu: "1", memory: "256Mi" },
@@ -180,6 +198,8 @@ test("maintenance resources are independently configurable without changing the 
     "portable",
     chart,
     ...localValues,
+    "--set",
+    "maintenance.fenceOnUpgrade=true",
     "--set-string",
     "maintenance.resources.requests.cpu=10m",
     "--set-string",
@@ -189,7 +209,9 @@ test("maintenance resources are independently configurable without changing the 
   ]);
   expect(result.exitCode).toBe(0);
   const all = parseAllDocuments(result.stdout).map((document) => document.toJSON() as Resource);
-  const job = all.find((resource) => resource.kind === "Job");
+  const job = all.find(
+    (resource) => resource.kind === "Job" && resource.metadata.name === "portable-maintenance",
+  );
   expect(job?.spec?.template?.spec.containers[0]?.resources).toEqual({
     requests: { cpu: "10m", memory: "48Mi" },
     limits: { cpu: "1", memory: "256Mi" },
@@ -356,15 +378,8 @@ test("the repository chart is a Kubernetes installation, not a host Docker launc
   const application = all.find((resource) => resource.kind === "Deployment");
   const pod = application?.spec?.template?.spec;
   expect(pod?.serviceAccountName).toBe("portable");
-  expect(application?.spec?.strategy?.type).toBe("Recreate");
-  expect(pod?.containers[0]?.command).toEqual([
-    "flock",
-    "--nonblock",
-    "--no-fork",
-    "/var/lib/factory/bootstrap.lock",
-    "bun",
-    "scripts/kubernetes/start.ts",
-  ]);
+  expect(application?.spec?.strategy?.type).toBe("RollingUpdate");
+  expect(pod?.containers[0]?.command).toEqual(["bun", "scripts/kubernetes/start.ts"]);
   for (const resource of all.filter((value) => value.spec?.template)) {
     const definition = JSON.stringify(resource.spec);
     for (const forbidden of [
@@ -504,15 +519,73 @@ test("old external attachment configuration cannot silently switch retained file
   expect(result.stderr).toContain("Transfer retained external attachments");
 });
 
-test("every upgrade replaces Factory even when its image and configuration are unchanged", async () => {
-  const application = (await resources()).find((resource) => resource.kind === "Deployment");
-  // The pre-upgrade hook fences admissions. A no-op Pod template would leave
-  // that fence enabled forever because only the replacement bootstrap clears it.
+test("fenced upgrades replace Factory even when image and configuration are unchanged; normal rolling upgrades do not force unnecessary restarts", async () => {
+  const defaultApp = (await resources()).find((resource) => resource.kind === "Deployment");
+  expect(
+    defaultApp?.spec?.template?.metadata?.annotations?.["factory.dev/upgrade-revision"],
+  ).toBeUndefined();
+  const fenced = await helm([
+    "template",
+    "portable",
+    chart,
+    ...localValues,
+    "--set",
+    "maintenance.fenceOnUpgrade=true",
+  ]);
+  expect(fenced.exitCode).toBe(0);
+  const application = parseAllDocuments(fenced.stdout)
+    .map((document) => document.toJSON() as Resource)
+    .find((resource) => resource.kind === "Deployment");
   expect(application?.spec?.template?.metadata?.annotations?.["factory.dev/upgrade-revision"]).toBe(
     "1",
   );
   expect(await readFile(`${chart}/templates/factory.yaml`, "utf8")).toContain(
     "factory.dev/upgrade-revision: {{ .Release.Revision | quote }}",
+  );
+});
+
+test("optional external database, object storage, cert-manager, PDB, and ServiceMonitor render cleanly", async () => {
+  const result = await helm([
+    "template",
+    "portable",
+    chart,
+    ...localValues,
+    "--set",
+    "postgres.enabled=false",
+    "--set-string",
+    "externalDatabase.existingSecret=ext-pg",
+    "--set",
+    "objectStorage.enabled=false",
+    "--set-string",
+    "externalObjectStorage.endpoint=https://s3.example.com",
+    "--set-string",
+    "externalObjectStorage.bucket=factory-prod",
+    "--set-string",
+    "externalObjectStorage.existingSecret=ext-s3",
+    "--set",
+    "ingress.enabled=true",
+    "--set-string",
+    "ingress.tlsSecret=prod-tls",
+    "--set-string",
+    "ingress.certManagerIssuer=letsencrypt-prod",
+    "--set",
+    "podDisruptionBudget.enabled=true",
+    "--set",
+    "metrics.serviceMonitor.enabled=true",
+  ]);
+  expect(result.exitCode).toBe(0);
+  const all = parseAllDocuments(result.stdout).map((document) => document.toJSON() as Resource);
+  expect(all.some((r) => r.kind === "StatefulSet" && r.metadata.name === "portable-postgres")).toBe(
+    false,
+  );
+  expect(all.some((r) => r.kind === "StatefulSet" && r.metadata.name === "portable-objects")).toBe(
+    false,
+  );
+  expect(all.some((r) => r.kind === "PodDisruptionBudget")).toBe(true);
+  expect(all.some((r) => r.kind === "ServiceMonitor")).toBe(true);
+  const ingress = all.find((r) => r.kind === "Ingress");
+  expect(ingress?.metadata.annotations?.["cert-manager.io/cluster-issuer"]).toBe(
+    "letsencrypt-prod",
   );
 });
 
@@ -1081,7 +1154,7 @@ test("the application ServiceAccount has no cluster-wide Secret watch, update or
 });
 
 test("every workload container drops capabilities and uses the runtime seccomp profile", async () => {
-  const { all } = await renderAll();
+  const { all } = await renderAll(["--set", "maintenance.fenceOnUpgrade=true"]);
   const found = workloads(all);
   expect(found.map((item) => item.metadata.name).sort()).toEqual([
     "portable",
