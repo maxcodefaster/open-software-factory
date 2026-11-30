@@ -1100,23 +1100,45 @@
   }
 
   :root[data-factory-embedded="true"] #theia-left-side-panel,
+  :root[data-factory-embedded="true"] .theia-side-panel,
+  :root[data-factory-embedded="true"] .theia-app-sidebar-container,
   :root[data-factory-embedded="true"] .theia-app-sides,
   :root[data-factory-embedded="true"] .lm-TabBar.theia-app-centers,
   :root[data-factory-embedded="true"] .lm-TabBar.theia-app-bottom,
   :root[data-factory-embedded="true"] #theia-statusBar,
   :root[data-factory-embedded="true"] .factory-console-sidebar,
   :root[data-factory-embedded="true"] .factory-console-header {
-    background-color: rgb(var(--factory-surface-rgb, 250 250 247) / 68%);
+    background-color: rgb(var(--factory-surface-rgb, 250 250 247) / 82%);
   }
 
   :root[data-factory-embedded="true"][data-factory-theme="dark"] #theia-left-side-panel,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .theia-side-panel,
+  :root[data-factory-embedded="true"][data-factory-theme="dark"] .theia-app-sidebar-container,
   :root[data-factory-embedded="true"][data-factory-theme="dark"] .theia-app-sides,
   :root[data-factory-embedded="true"][data-factory-theme="dark"] .lm-TabBar.theia-app-centers,
   :root[data-factory-embedded="true"][data-factory-theme="dark"] .lm-TabBar.theia-app-bottom,
   :root[data-factory-embedded="true"][data-factory-theme="dark"] #theia-statusBar,
   :root[data-factory-embedded="true"][data-factory-theme="dark"] .factory-console-sidebar,
   :root[data-factory-embedded="true"][data-factory-theme="dark"] .factory-console-header {
-    background-color: rgb(var(--factory-surface-rgb, 20 27 25) / 64%);
+    background-color: rgb(var(--factory-surface-rgb, 20 27 25) / 84%);
+  }
+
+  :root[data-factory-embedded="true"] .theia-ViewContainer,
+  :root[data-factory-embedded="true"] .theia-ViewContainer .part,
+  :root[data-factory-embedded="true"] .theia-ViewContainer .body,
+  :root[data-factory-embedded="true"] .theia-Tree {
+    background-color: transparent;
+  }
+
+  :root[data-factory-embedded="true"] .theia-ViewContainer .part > .theia-header {
+    background-color: rgb(29 33 29 / 4%);
+  }
+
+  :root[data-factory-embedded="true"][data-factory-theme="dark"]
+    .theia-ViewContainer
+    .part
+    > .theia-header {
+    background-color: rgb(255 255 255 / 4%);
   }
 
   :root[data-factory-embedded="true"] #theia-main-content-panel,
@@ -1127,7 +1149,7 @@
   :root[data-factory-embedded="true"] .factory-console-stage,
   :root[data-factory-embedded="true"] .factory-terminal-host .xterm,
   :root[data-factory-embedded="true"] .factory-terminal-host .xterm-viewport {
-    background-color: rgb(var(--factory-editor-rgb, 247 245 239) / 90%);
+    background-color: rgb(var(--factory-editor-rgb, 247 245 239) / 92%);
   }
 
   :root[data-factory-embedded="true"][data-factory-theme="dark"] #theia-main-content-panel,
@@ -1140,7 +1162,7 @@
   :root[data-factory-embedded="true"][data-factory-theme="dark"]
     .factory-terminal-host
     .xterm-viewport {
-    background-color: rgb(var(--factory-editor-rgb, 21 26 23) / 90%);
+    background-color: rgb(var(--factory-editor-rgb, 21 26 23) / 92%);
   }
 }
 

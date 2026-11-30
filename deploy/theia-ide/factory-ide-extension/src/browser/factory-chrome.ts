@@ -2,6 +2,7 @@ import type { FrontendApplicationContribution } from "@theia/core/lib/browser/fr
 import { ApplicationShell } from "@theia/core/lib/browser/shell/application-shell";
 import { StatusBar, StatusBarAlignment } from "@theia/core/lib/browser/status-bar/status-bar";
 import { ThemeService } from "@theia/core/lib/browser/theming";
+import { ViewContainer } from "@theia/core/lib/browser/view-container";
 import type { Disposable } from "@theia/core/lib/common/disposable";
 import type URI from "@theia/core/lib/common/uri";
 import { inject, injectable } from "@theia/core/shared/inversify";
@@ -10,6 +11,8 @@ import { FileService } from "@theia/filesystem/lib/browser/file-service";
 import type { FileStat } from "@theia/filesystem/lib/common/files";
 import { MonacoThemingService } from "@theia/monaco/lib/browser/monaco-theming-service";
 import { FileNavigatorContribution } from "@theia/navigator/lib/browser/navigator-contribution";
+import { FILE_NAVIGATOR_ID } from "@theia/navigator/lib/browser/navigator-widget";
+import { EXPLORER_VIEW_CONTAINER_ID } from "@theia/navigator/lib/browser/navigator-widget-factory";
 import { WorkspaceService } from "@theia/workspace/lib/browser/workspace-service";
 import { installAccessibility } from "./factory-accessibility";
 import { bindFactoryFrameFocus } from "./factory-frame-focus";
@@ -201,6 +204,13 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
 
     if (width === 0 || width >= 600) {
       await this.navigator.openView({ activate: false, reveal: true }).catch(() => {});
+      const explorer = this.shell
+        .getWidgets("left")
+        .find((widget) => widget.id === EXPLORER_VIEW_CONTAINER_ID);
+      if (explorer instanceof ViewContainer) {
+        const filesPart = explorer.getParts().find((part) => part.wrapped.id === FILE_NAVIGATOR_ID);
+        if (filesPart?.collapsed) filesPart.collapsed = false;
+      }
     }
     await this.consoleContribution.openView({ activate: false, reveal: true }).catch(() => {});
 
