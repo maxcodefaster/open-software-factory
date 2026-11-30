@@ -48,7 +48,13 @@ function connectorSocket(role: "parent" | "child") {
 function nativeAppSocketFixture() {
   const hub = new RuntimeHub(async () => {});
   const child = connectorSocket("child");
-  const sent: any[] = [];
+  const sent: Array<{
+    type?: string;
+    streamId?: string;
+    appAuthorization?: string;
+    headers?: Record<string, string>;
+    [key: string]: unknown;
+  }> = [];
   child.send = ((raw: string) => {
     sent.push(JSON.parse(raw));
     return 1;
@@ -522,7 +528,7 @@ test("native Browser App uses real loopback WebSockets with the existing Child w
       await socket.send(messageType, data);
       const result = await reader.read();
       expect(result.value?.messageType).toBe(messageType);
-      expect(Buffer.from(result.value!.data)).toEqual(data);
+      expect(Buffer.from(result.value?.data ?? [])).toEqual(data);
     }
     expect(echoed).toHaveLength(3);
     hub.stop("attempt");

@@ -247,6 +247,112 @@ test("bound resource absence requires native NotFound, never a failed read", asy
       {},
     ),
   ).toBeNull();
+});
+
+test("shared installation Atespace skips per-Attempt Atespace/Policy creates and uses editor only", async () => {
+  const sharedTemplate = renderSubstrateTemplate(
+    "factory",
+    { workloadImage: `registry.example/workload@${"a".repeat(64)}`, workerSelector: { pool: "a" } },
+    nativeProjectBootstrap(),
+    nativeProjectDefinition,
+    "runtime-0123456789abcdef0123456789abcdef",
+  );
+  const sha = substrateTemplateSHA256(sharedTemplate);
+  const checks = boundNativeProvisioningChecks(
+    "Workspace",
+    "factory",
+    editorPrincipal,
+    sharedTemplate,
+    sha,
+    true,
+  );
+  const oldTime = "2026-01-01T00:00:00.000Z";
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  const state: BoundNativeProvisioningFacts = {
+    atespace: null,
+    policy: null,
+    template: null,
+    atespaceAttemptedAt: null,
+    policyAttemptedAt: null,
+    templateAttemptedAt: null,
+    atespaceRejected: false,
+    policyRejected: false,
+    templateRejected: false,
+  };
+  let createdTemplate: Record<string, unknown> | undefined;
+  const editorCalls: string[] = [];
+  const ownerCalls: string[] = [];
+  const result = await provisionBoundNativeResources({
+    label: "Workspace",
+    checks,
+    sharedAtespace: true,
+    editor: async (method, request) => {
+      editorCalls.push(method);
+      if (method === "GetAtespace")
+        return {
+          metadata: {
+            name: "factory",
+            uid: "00000000-0000-4000-8000-000000000010",
+            version: "1",
+            createTime: oldTime,
+          },
+        };
+      if (method === "GetAtespaceAccessPolicy")
+        return {
+          metadata: {
+            name: "default",
+            uid: "00000000-0000-4000-8000-000000000011",
+            version: "1",
+            createTime: oldTime,
+          },
+          bindings: [{ role: "editor", members: [editorPrincipal] }],
+        };
+      if (method === "GetActorTemplate") {
+        if (!createdTemplate) throw new SubstrateRPCError("NotFound", "absent");
+        return createdTemplate;
+      }
+      if (method === "CreateActorTemplate") {
+        const spec = (request as { actorTemplate: Record<string, unknown> }).actorTemplate;
+        createdTemplate = {
+          ...spec,
+          metadata: {
+            name: sharedTemplate.metadata.name,
+            atespace: "factory",
+            uid: "00000000-0000-4000-8000-000000000012",
+            version: "1",
+            createTime: now.toISOString(),
+          },
+        };
+        return createdTemplate;
+      }
+      throw new Error(`Unexpected editor method ${method}`);
+    },
+    owner: async (method) => {
+      ownerCalls.push(method);
+      throw new Error(`Owner should not be called for shared Atespace: ${method}`);
+    },
+    read: async () => structuredClone(state),
+    authorize: async () => {},
+    dispatch: async (kind) => {
+      state[`${kind}AttemptedAt`] = now;
+    },
+    reject: async (kind) => {
+      state[`${kind}Rejected`] = true;
+    },
+    remember: async (kind, value) => {
+      state[kind] = value;
+    },
+  });
+  expect(ownerCalls).toEqual([]);
+  expect(editorCalls).toEqual([
+    "GetAtespace",
+    "GetAtespaceAccessPolicy",
+    "GetActorTemplate",
+    "CreateActorTemplate",
+    "GetActorTemplate",
+  ]);
+  expect(result.atespace?.metadata.name).toBe("factory");
+  expect(result.template?.metadata.name).toBe("runtime-0123456789abcdef0123456789abcdef");
   const unknown = new SubstrateRPCError("Unavailable", "lost read");
   await expect(
     absentBoundNativeResource(

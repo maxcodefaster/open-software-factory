@@ -733,6 +733,14 @@
   box-shadow: var(--shadow-control);
 }
 
+:root[data-theme="dark"] .dock-appearance-option[aria-pressed="true"] {
+  background: rgb(255 255 255 / 16%);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 32%),
+    inset 0 1px 0 rgb(255 255 255 / 24%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 12%);
+}
+
 .dock-wallpaper-section {
   display: grid;
   gap: var(--space-1-5);

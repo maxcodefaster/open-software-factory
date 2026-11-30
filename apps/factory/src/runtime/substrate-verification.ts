@@ -142,6 +142,9 @@ export function createSubstrateVerification(
       workerSelector: config.workerSelector,
       egressHosts: config.egressHosts,
       ...(config.resources ? { resources: config.resources } : {}),
+      ...(config.atespace
+        ? { atespace: config.atespace, templateName: row.template.metadata.name }
+        : {}),
       atespaceUID: row.atespace.metadata.uid,
       templateUID: row.template.metadata.uid,
       templateVersion: row.template.metadata.version,
@@ -298,7 +301,10 @@ export function createSubstrateVerification(
           : undefined;
         const environment = prior?.intent.environment ??
           currentEnvironment ?? { version: 0, secretKey: null };
-        const atespace = `fa-${attemptID.replaceAll("-", "")}`;
+        const atespace = selectedConfiguration.atespace ?? `fa-${attemptID.replaceAll("-", "")}`;
+        const templateName = selectedConfiguration.atespace
+          ? `runtime-${attemptID.replaceAll("-", "")}`
+          : "runtime";
         const origin = new URL(config.connectorURL);
         const factoryOrigin = `https://${origin.host}`;
         const repositoryURL = new URL(
@@ -375,6 +381,7 @@ export function createSubstrateVerification(
             factoryCA: substrateBootstrapCA(config.factoryCAFile),
           },
           nativeProject.template,
+          templateName,
         );
         const intent: Provision["intent"] = {
           configuration: selectedConfiguration,
@@ -413,6 +420,7 @@ export function createSubstrateVerification(
           config.editorPrincipal,
           template,
           intent.templateSHA256,
+          Boolean(selectedConfiguration.atespace),
         );
         const identity = and(
           eq(substrateProvision.ownerId, verificationID),
@@ -424,6 +432,7 @@ export function createSubstrateVerification(
           checks,
           editor,
           owner,
+          ...(selectedConfiguration.atespace ? { sharedAtespace: true } : {}),
           read: () => saved(verificationID, attemptID, sql),
           authorize: () =>
             sql.begin((tx) =>

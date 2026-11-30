@@ -61,6 +61,7 @@ export function renderSubstrateTemplate(
   },
   bootstrap: SubstrateBootstrap,
   projectTemplate: SubstrateProjectTemplate,
+  templateName = "runtime",
 ) {
   const resources = substrateResourceReservation(config);
   const project = structuredClone(projectTemplate);
@@ -155,7 +156,7 @@ export function renderSubstrateTemplate(
     },
   );
   return {
-    metadata: { atespace, name: "runtime" },
+    metadata: { atespace, name: templateName },
     containers: [
       {
         name: "factory-control",
@@ -186,7 +187,9 @@ export function renderSubstrateTemplate(
     },
     snapshotConfig: {
       preferredFidelity: project.snapshotConfig?.preferredFidelity ?? "SNAPSHOT_FIDELITY_MEMORY",
-      goldenSnapshotConfig: { mode: "GOLDEN_SNAPSHOT_MODE_DISABLED" },
+      goldenSnapshotConfig: {
+        mode: project.snapshotConfig?.goldenSnapshotMode ?? "GOLDEN_SNAPSHOT_MODE_DISABLED",
+      },
     },
     volumes: [
       ...project.volumes,

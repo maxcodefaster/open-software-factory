@@ -5,7 +5,6 @@ import { readPersonalTicketDraft } from "../change/drafts";
 import { TicketAttentionControls } from "../inbox/ticket-people";
 import { InboxWorkspace } from "../inbox/workspace";
 import { ticketReference } from "../projects/ticket-content";
-import { RuntimeWorkspaceTabs } from "../runtime-workspace";
 import { getKnowledgeSources, restoreKnowledgePage } from "../server-functions/knowledge";
 import { serverCall } from "../server-functions/result";
 import { cancelTicketImplementation } from "../server-functions/tickets";
@@ -13,8 +12,12 @@ import { EpicProposalWorkspace } from "../tickets/epic-proposal-workspace";
 import { TicketDraftWorkspace } from "../tickets/ticket-draft-workspace";
 import { TicketWorkspace } from "../tickets/ticket-workspace";
 import { TrashWorkspace } from "../trash-workspace";
+import { loadRuntimeWorkspace } from "../workspace-chunks";
 import type { DocumentWindowModel } from "./document-window-model";
 
+const RuntimeWorkspaceTabs = lazy(async () => ({
+  default: (await loadRuntimeWorkspace()).RuntimeWorkspaceTabs,
+}));
 const KnowledgeWorkspace = lazy(async () => ({
   default: (await import("../knowledge/knowledge-workspace")).KnowledgeWorkspace,
 }));

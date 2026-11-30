@@ -221,6 +221,12 @@ export function createSubstrateWorkspaces(
               phase.config.editorPrincipal,
               phase.provision.intent.templateSHA256,
               phase.provision,
+              {
+                sharedAtespace: Boolean(phase.config.atespace),
+                ...(phase.provision.template?.metadata.name
+                  ? { templateName: phase.provision.template.metadata.name }
+                  : {}),
+              },
             );
             return phase.provision;
           }
@@ -253,6 +259,7 @@ export function createSubstrateWorkspaces(
           return provisionAndPrepareBoundResources(sql, {
             label: "Workspace",
             atespace: phase.atespace,
+            ...(phase.config.atespace ? { sharedAtespace: true } : {}),
             editorPrincipal: phase.config.editorPrincipal,
             template: plan.template,
             templateSHA256: plan.intent.templateSHA256,

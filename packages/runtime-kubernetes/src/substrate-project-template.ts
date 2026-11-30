@@ -108,6 +108,9 @@ export const substrateProjectTemplate = z
     snapshotConfig: z
       .strictObject({
         preferredFidelity: z.enum(["SNAPSHOT_FIDELITY_MEMORY", "SNAPSHOT_FIDELITY_ROOTFS"]),
+        goldenSnapshotMode: z
+          .enum(["GOLDEN_SNAPSHOT_MODE_DISABLED", "GOLDEN_SNAPSHOT_MODE_ENABLED"])
+          .optional(),
       })
       .optional(),
   })

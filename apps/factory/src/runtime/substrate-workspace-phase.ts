@@ -196,7 +196,7 @@ export async function classifyWorkspaceProvisionPhase(options: {
       if (
         await absentBoundNativeResource(options.editor, "GetActor", {
           actor: {
-            atespace: substrateAtespaceName(attemptID),
+            atespace: substrateAtespaceName(attemptID, latest.intent.configuration.atespace),
             name: `runtime-${attemptID.replaceAll("-", "")}`,
           },
         })
@@ -213,7 +213,7 @@ export async function classifyWorkspaceProvisionPhase(options: {
   const config = prior
     ? retainedSubstrateConfiguration(desiredConfiguration, prior.intent.configuration)
     : desiredConfiguration;
-  const atespace = substrateAtespaceName(attemptID);
+  const atespace = substrateAtespaceName(attemptID, config.atespace);
   if (!prior && !recordStart)
     await options.capacity?.requireReady(substrateResourceReservation(config));
   const [workspace] = await db

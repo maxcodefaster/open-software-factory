@@ -23,8 +23,12 @@ import { renderSubstrateTemplate, substrateBootstrapCA } from "./substrate-templ
 export type SubstrateDatabase = ReturnType<typeof createDatabase>;
 export type SubstrateSQL = SubstrateDatabase["client"] | DatabaseTransaction;
 
-export function substrateAtespaceName(attemptID: string) {
-  return `fa-${attemptID.replaceAll("-", "")}`;
+export function substrateAtespaceName(attemptID: string, sharedAtespace?: string) {
+  return sharedAtespace ?? `fa-${attemptID.replaceAll("-", "")}`;
+}
+
+export function substrateTemplateName(attemptID: string, sharedAtespace?: string) {
+  return sharedAtespace ? `runtime-${attemptID.replaceAll("-", "")}` : "runtime";
 }
 
 export async function withSubstrateAdvisoryLock<T>(
@@ -99,6 +103,9 @@ export function buildBoundSubstrateBase(
     workerSelector: config.workerSelector,
     egressHosts: config.egressHosts,
     ...(config.resources ? { resources: config.resources } : {}),
+    ...(config.atespace
+      ? { atespace: config.atespace, templateName: row.template.metadata.name }
+      : {}),
     atespaceUID: row.atespace.metadata.uid,
     templateUID: row.template.metadata.uid,
     templateVersion: row.template.metadata.version,
@@ -137,7 +144,8 @@ export function renderBoundSubstrateTemplate(options: {
   inputStop?: { version: number; openCodeVersion: string };
   browserToolsImage?: string;
 }) {
-  const atespace = substrateAtespaceName(options.attemptID);
+  const atespace = substrateAtespaceName(options.attemptID, options.config.atespace);
+  const templateName = substrateTemplateName(options.attemptID, options.config.atespace);
   const factoryOrigin = `https://${new URL(options.config.connectorURL).host}`;
   const repositoryURL = new URL(
     `/internal/runtime-source/${options.attemptID}/${runtimeSourceCapability(options.attemptID)}`,
@@ -187,7 +195,13 @@ export function renderBoundSubstrateTemplate(options: {
     childToken: tokens.child,
     factoryCA: substrateBootstrapCA(options.config.factoryCAFile),
   };
-  return renderSubstrateTemplate(atespace, options.config, bootstrap, options.nativeProject);
+  return renderSubstrateTemplate(
+    atespace,
+    options.config,
+    bootstrap,
+    options.nativeProject,
+    templateName,
+  );
 }
 
 const nativeResource = z.object({ metadata: nativeMetadata }).passthrough();
@@ -199,12 +213,13 @@ function requireRetainedResourceIdentity(
   attempted: Date | null,
   name: string,
   atespace?: string,
+  preExistingShared = false,
 ) {
   if (
     !attempted ||
     value.metadata.name !== name ||
     value.metadata.atespace !== atespace ||
-    Date.parse(value.metadata.createTime) < attempted.getTime() - 30_000 ||
+    (!preExistingShared && Date.parse(value.metadata.createTime) < attempted.getTime() - 30_000) ||
     (prior &&
       (prior.metadata.uid !== value.metadata.uid ||
         prior.metadata.version !== value.metadata.version))
@@ -218,7 +233,10 @@ export async function verifyRetainedWorkspaceResources(
   editorPrincipal: string,
   templateSHA256: string,
   original: BoundNativeProvisioningFacts,
+  options?: { sharedAtespace?: boolean; templateName?: string },
 ) {
+  const sharedAtespace = Boolean(options?.sharedAtespace);
+  const templateName = options?.templateName ?? original.template?.metadata.name ?? "runtime";
   for (const kind of boundNativeProvisioningKinds) {
     const method =
       kind === "atespace"
@@ -231,14 +249,15 @@ export async function verifyRetainedWorkspaceResources(
         ? { atespace: { name: atespace } }
         : kind === "policy"
           ? { atespace: { name: atespace }, name: "default" }
-          : { actorTemplate: { atespace, name: "runtime" } };
+          : { actorTemplate: { atespace, name: templateName } };
     const actual = nativeResource.parse(await editor(method, request));
     requireRetainedResourceIdentity(
       actual,
       original[kind],
       original[`${kind}AttemptedAt`],
-      kind === "atespace" ? atespace : kind === "policy" ? "default" : "runtime",
+      kind === "atespace" ? atespace : kind === "policy" ? "default" : templateName,
       kind === "template" ? atespace : undefined,
+      sharedAtespace && kind !== "template",
     );
     if (
       kind === "policy" &&
@@ -255,6 +274,7 @@ export async function provisionAndPrepareBoundResources<T extends BoundNativePro
   options: {
     label: "Workspace" | "isolated";
     atespace: string;
+    sharedAtespace?: boolean;
     editorPrincipal: string;
     template: ReturnType<typeof renderSubstrateTemplate>;
     templateSHA256: string;
@@ -276,9 +296,11 @@ export async function provisionAndPrepareBoundResources<T extends BoundNativePro
       options.editorPrincipal,
       options.template,
       options.templateSHA256,
+      options.sharedAtespace,
     ),
     editor: options.editor,
     owner: options.owner,
+    ...(options.sharedAtespace ? { sharedAtespace: true } : {}),
     authorize: options.authorize,
     read: options.read,
     dispatch: (kind) => dispatchProvisionResourceIn(sql, options.identity, kind),

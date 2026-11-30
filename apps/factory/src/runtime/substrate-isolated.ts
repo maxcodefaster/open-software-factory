@@ -161,7 +161,8 @@ export function createSubstrateIsolated(
       throw new Error("Native isolated inputs differ from their immutable provisioning intent");
     return provisionAndPrepareBoundResources(sql, {
       label: "isolated",
-      atespace: substrateAtespaceName(phase.attemptID),
+      atespace: substrateAtespaceName(phase.attemptID, phase.config.atespace),
+      ...(phase.config.atespace ? { sharedAtespace: true } : {}),
       editorPrincipal: phase.config.editorPrincipal,
       template: plan.template,
       templateSHA256: plan.intent.templateSHA256,

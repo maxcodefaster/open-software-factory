@@ -123,13 +123,13 @@ export function useZeroQuery<
   query: Accessor<QueryOrQueryRequest<TTable, TInput, TOutput, S, TReturn, C> | null>,
   options?: MaterializeOptions,
 ) {
-  const zero = useZero<S, undefined, C>();
+  const zero = useContext(ZeroContext) as Accessor<Zero<S, undefined, C> | undefined> | undefined;
   const { data, clear, publish } = createQueryData<HumanReadable<TReturn>>();
   const [completeness, setCompleteness] = createSignal<ResultType>("unknown");
   const [error, setError] = createSignal<ErroredQuery>();
   const [retry, setRetry] = createSignal(0);
   const selected = createQuerySelection(() => {
-    const client = zero();
+    const client = zero?.();
     const current = query();
     if (!client || !current) return undefined;
     const resolved = addContextToQuery(current, client.context);

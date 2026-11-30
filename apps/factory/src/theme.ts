@@ -54,17 +54,41 @@ export function readSystemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
+let themeSwitchFrame: number | undefined;
+
 export function applyThemeToDocument(
   resolved: ResolvedTheme,
   preference: ThemePreference,
   doc: Document | undefined = typeof document !== "undefined" ? document : undefined,
 ): void {
   if (!doc) return;
+  const previous = doc.documentElement.dataset["theme"];
+  const switching = previous !== undefined && previous !== resolved;
+  if (switching) {
+    doc.documentElement.dataset["themeSwitching"] = "true";
+  }
   doc.documentElement.dataset["theme"] = resolved;
   doc.documentElement.dataset["themePreference"] = preference;
   const meta = doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
     meta.content = resolved === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
+  }
+  if (switching) {
+    // Hold transitions paused through Solid's reactive DOM flush and the first
+    // painted frame so surfaces and active controls swap atomically.
+    const view = doc.defaultView;
+    if (view && typeof view.requestAnimationFrame === "function") {
+      if (themeSwitchFrame !== undefined) view.cancelAnimationFrame(themeSwitchFrame);
+      themeSwitchFrame = view.requestAnimationFrame(() => {
+        themeSwitchFrame = view.requestAnimationFrame(() => {
+          themeSwitchFrame = undefined;
+          delete doc.documentElement.dataset["themeSwitching"];
+        });
+      });
+    } else {
+      void doc.documentElement.offsetHeight;
+      delete doc.documentElement.dataset["themeSwitching"];
+    }
   }
 }
 

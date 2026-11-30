@@ -148,7 +148,9 @@ test.each([{ args: ["--serve"] }, { wakeupProbe: { httpGet: { path: "/ready", po
 );
 test("native work preparation argv is preserved for the Source-gated entrypoint", () => {
   const template = nativeTemplate();
-  Object.assign(template.containers[0]!, {
+  const workContainer = template.containers[0];
+  if (!workContainer) throw new Error("Missing work container");
+  Object.assign(workContainer, {
     command: ["/bin/sh", "-ec"],
     args: ["npm ci && npm run db:migrate"],
   });

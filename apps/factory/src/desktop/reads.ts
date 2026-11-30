@@ -21,6 +21,7 @@ import { createInvalidatedRead } from "../zero/invalidated-read";
 import {
   useZeroConversation,
   useZeroProjectChanges,
+  useZeroProjectRuntimes,
   useZeroTicketRequirement,
 } from "../zero/offline-reads";
 import { observeFactoryRead } from "../zero/reads";
@@ -87,6 +88,7 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
   const zeroRequirement = useZeroTicketRequirement(() => dependencies.selectedTicketID());
 
   const zeroChanges = useZeroProjectChanges(() => dependencies.selectedProjectID());
+  const zeroRuntimes = useZeroProjectRuntimes(() => dependencies.selectedProjectID());
 
   createEffect(
     () =>
@@ -212,6 +214,41 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
             branchState: "",
             version: item.version,
             ...(failure ? { failure } : {}),
+          };
+        });
+        return changed ? merged : previous;
+      });
+    },
+  );
+
+  createEffect(
+    () => [dependencies.selectedProjectID(), zeroRuntimes.runtimes()] as const,
+    ([projectID, syncedRuntimes]) => {
+      if (!projectID || syncedRuntimes.length === 0) return;
+      dependencies.setAttempts((previous) => {
+        if (previous.length === 0) return previous;
+        const byId = new Map(syncedRuntimes.map((item) => [item.id, item] as const));
+        let changed = false;
+        const merged = previous.map((existing) => {
+          const item = byId.get(existing.id);
+          if (!item) return existing;
+          const failure = item.failure ?? undefined;
+          const readyAt = item.readyAt ?? undefined;
+          if (
+            existing.state === item.state &&
+            existing.failure === failure &&
+            existing.readyAt === readyAt &&
+            existing.updatedAt === item.updatedAt
+          )
+            return existing;
+          changed = true;
+          return {
+            ...existing,
+            state: item.state,
+            updatedAt: item.updatedAt,
+            ...(failure ? { failure } : { failure: undefined }),
+            ...(readyAt ? { readyAt } : {}),
+            ...(Object.keys(item.appReadyAt).length > 0 ? { appReadyAt: item.appReadyAt } : {}),
           };
         });
         return changed ? merged : previous;

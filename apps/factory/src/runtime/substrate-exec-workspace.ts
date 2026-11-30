@@ -215,7 +215,7 @@ export function startExecution(ctx: SubstrateExecContext, userID: string) {
         created = await ctx.call("CreateActor", {
           actor: {
             metadata: ctx.ref,
-            actorTemplate: { atespace: ctx.atespace, name: "runtime" },
+            actorTemplate: { atespace: ctx.atespace, name: ctx.templateName },
             workerSelector: { matchLabels: ctx.retainedIntent.actorSelector },
           },
         });

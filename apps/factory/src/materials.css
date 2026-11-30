@@ -3,6 +3,13 @@
    popover, menu, dialog, card, and window shares one optical material grammar
    and one accessibility fallback surface. */
 
+:root[data-theme-switching="true"],
+:root[data-theme-switching="true"] [data-background] {
+  --duration-fast: 0s;
+  --duration-normal: 0s;
+  --duration-slow: 0s;
+}
+
 /* 1. Floating Popovers, Menus & Toolbars — elevated Liquid Glass with specular rim */
 .floating-menu,
 .ticket-action-menu,

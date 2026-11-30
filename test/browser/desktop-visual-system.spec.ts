@@ -279,6 +279,14 @@ test("switches Liquid Glass appearance between System, Light, and Dark across To
     "aria-pressed",
     "true",
   );
+  await expect(profilePopover.getByRole("button", { name: /Settings/ })).toHaveCSS(
+    "color",
+    "rgb(243, 245, 241)",
+  );
+  await expect(appearance.getByRole("button", { name: "Dark", exact: true })).toHaveCSS(
+    "color",
+    "rgb(243, 245, 241)",
+  );
   await page.screenshot({
     path: `${evidenceDirectory}/desktop-dark-account-menu.png`,
     fullPage: true,

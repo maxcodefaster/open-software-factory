@@ -101,6 +101,7 @@ export function boundNativeProvisioningChecks(
   editorPrincipal: string,
   template: ReturnType<typeof import("./substrate-template").renderSubstrateTemplate>,
   templateSHA256: string,
+  sharedAtespace = false,
 ) {
   const bindings = [{ role: "editor", members: [editorPrincipal] }];
   const declarations = {
@@ -132,11 +133,13 @@ export function boundNativeProvisioningChecks(
   return (kind: (typeof boundNativeProvisioningKinds)[number]) => ({
     ...declarations[kind],
     requireOriginal(value: Resource, original: Resource | null, attempted: Date | null) {
+      const preExistingShared = sharedAtespace && kind !== "template";
       if (
         !attempted ||
         value.metadata.name !== declarations[kind].name ||
         value.metadata.atespace !== (kind === "template" ? atespace : undefined) ||
-        Date.parse(value.metadata.createTime) < attempted.getTime() - 30_000 ||
+        (!preExistingShared &&
+          Date.parse(value.metadata.createTime) < attempted.getTime() - 30_000) ||
         (original &&
           (original.metadata.uid !== value.metadata.uid ||
             original.metadata.version !== value.metadata.version))
@@ -157,6 +160,7 @@ export async function provisionBoundNativeResources<T extends BoundNativeProvisi
   checks: ReturnType<typeof boundNativeProvisioningChecks>;
   editor: SubstrateCall;
   owner: SubstrateCall;
+  sharedAtespace?: boolean;
   read(): Promise<T>;
   authorize(): Promise<unknown>;
   dispatch(kind: Kind): Promise<unknown>;
@@ -169,8 +173,25 @@ export async function provisionBoundNativeResources<T extends BoundNativeProvisi
       throw new Error(
         `Native ${input.label} Create was rejected; foreign resources are never adopted`,
       );
-    const call = kind === "template" ? input.editor : input.owner;
     const check = input.checks(kind);
+    if (input.sharedAtespace && kind !== "template") {
+      // Shared installation Atespace and its Editor policy are bootstrapped once at pod startup.
+      if (!row[`${kind}AttemptedAt`]) {
+        await input.authorize();
+        await input.dispatch(kind);
+        row = await input.read();
+      }
+      const actual = boundNativeProvisioningResource.parse(
+        await input.editor(check.getMethod, check.getRequest),
+      );
+      check.requireOriginal(actual, row[kind], row[`${kind}AttemptedAt`]);
+      if (!row[kind]) {
+        await input.remember(kind, actual);
+        row = await input.read();
+      }
+      continue;
+    }
+    const call = kind === "template" ? input.editor : input.owner;
     if (!row[`${kind}AttemptedAt`]) {
       if (await absentBoundNativeResource(call, check.getMethod, check.getRequest))
         throw new Error(`Preexisting native ${input.label} resource was not adopted`);

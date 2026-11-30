@@ -437,6 +437,34 @@ describe("native Actor template rendering", () => {
     },
   );
 
+  test("enables goldenSnapshotConfig when opted in by the Project template", () => {
+    const f = fixture();
+    f.project = parseSubstrateProjectTemplate(
+      JSON.stringify({
+        ...f.project,
+        snapshotConfig: {
+          preferredFidelity: "SNAPSHOT_FIDELITY_MEMORY",
+          goldenSnapshotMode: "GOLDEN_SNAPSHOT_MODE_ENABLED",
+        },
+      }),
+    );
+    const template = renderSubstrateTemplate(
+      "factory",
+      f.config,
+      f.bootstrap,
+      f.project,
+      "runtime-0123456789abcdef0123456789abcdef",
+    );
+    expect(template.metadata).toEqual({
+      atespace: "factory",
+      name: "runtime-0123456789abcdef0123456789abcdef",
+    });
+    expect(template.snapshotConfig).toStrictEqual({
+      preferredFidelity: "SNAPSHOT_FIDELITY_MEMORY",
+      goldenSnapshotConfig: { mode: "GOLDEN_SNAPSHOT_MODE_ENABLED" },
+    });
+  });
+
   test.each(["work", "database", "cache"])("fails closed without the %s entry token", (name) => {
     const f = fixture();
     delete f.bootstrap.entryTokens[name];

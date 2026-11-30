@@ -117,7 +117,9 @@ export async function profile(ctx: SubstrateExecContext) {
         .object({
           preferredFidelity: z.enum(["SNAPSHOT_FIDELITY_ROOTFS", "SNAPSHOT_FIDELITY_MEMORY"]),
           goldenSnapshotConfig: z
-            .object({ mode: z.literal("GOLDEN_SNAPSHOT_MODE_DISABLED") })
+            .object({
+              mode: z.enum(["GOLDEN_SNAPSHOT_MODE_DISABLED", "GOLDEN_SNAPSHOT_MODE_ENABLED"]),
+            })
             .passthrough(),
         })
         .passthrough(),
@@ -125,14 +127,14 @@ export async function profile(ctx: SubstrateExecContext) {
     .passthrough()
     .parse(
       await ctx.call("GetActorTemplate", {
-        actorTemplate: { atespace: ctx.atespace, name: "runtime" },
+        actorTemplate: { atespace: ctx.atespace, name: ctx.templateName },
       }),
     );
   if (
     space.metadata.name !== ctx.atespace ||
     space.metadata.uid !== ctx.config.atespaceUID ||
     template.metadata.atespace !== ctx.atespace ||
-    template.metadata.name !== "runtime" ||
+    template.metadata.name !== ctx.templateName ||
     template.metadata.uid !== ctx.config.templateUID ||
     template.metadata.version !== ctx.config.templateVersion ||
     substrateTemplateSHA256(template) !== ctx.config.templateSHA256

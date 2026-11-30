@@ -9,6 +9,8 @@ import {
   untrack,
 } from "solid-js";
 import { pendingReviewThreads, type ReviewFeedback } from "#conversation-domain/visual-review";
+import { zeroQueries } from "#zero-schema";
+import { useZeroQuery } from "#zero-solid";
 import { serverCall } from "../server-functions/result";
 import { getVisualReview } from "../server-functions/review";
 import { observeFactoryRead } from "../zero/reads";
@@ -178,6 +180,37 @@ export function ReviewPanel(props: {
         refresh,
       }),
   );
+
+  const zeroReviews = useZeroQuery(() =>
+    props.active !== false && props.changeID
+      ? zeroQueries.reviews.byChange({ changeId: props.changeID })
+      : null,
+  );
+  const zeroDeliveryApprovals = useZeroQuery(() =>
+    props.active !== false && props.changeID
+      ? zeroQueries.approvals.deliveryByChange({ changeId: props.changeID })
+      : null,
+  );
+  const zeroReviewSignature = createMemo(() => {
+    const reviews = (zeroReviews.data() ?? [])
+      .map((item) => `${item.id}:${item.state}:${item.completedAt ?? ""}`)
+      .join("|");
+    const approvals = (zeroDeliveryApprovals.data() ?? [])
+      .map((item) => `${item.id}:${item.approvedAt}`)
+      .join("|");
+    return `${reviews}#${approvals}`;
+  });
+  let lastZeroReviewSignature = "";
+  createEffect(zeroReviewSignature, (signature) => {
+    if (!lastZeroReviewSignature) {
+      lastZeroReviewSignature = signature;
+      return;
+    }
+    if (signature !== lastZeroReviewSignature) {
+      lastZeroReviewSignature = signature;
+      void refresh(true);
+    }
+  });
 
   observeFactoryRead(
     () =>

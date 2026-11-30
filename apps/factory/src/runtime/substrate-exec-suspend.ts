@@ -2,7 +2,11 @@ import { and, eq, sql as expression, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { drizzleTransaction } from "#db/client";
 import { changeWriter, operation as operationTable, runtimeAttempt } from "#db/schema";
-import { nativeActor, nativeSnapshot } from "#runtime-kubernetes/substrate-control";
+import {
+  nativeActor,
+  nativeSnapshot,
+  SubstrateRPCError,
+} from "#runtime-kubernetes/substrate-control";
 import { type PendingWriterHandoff, requireStoppedAgentInputsIn } from "../agent/runtime-api";
 import { CommandError } from "../command-error";
 import {
@@ -312,6 +316,16 @@ export async function stopIn(
       throw new Error(
         "Unknown create outcome retained; absent Actor without an original UID is not confirmed deletion",
       );
+    if (ctx.config.atespace && ctx.templateName !== "runtime") {
+      try {
+        await ctx.call("DeleteActorTemplate", {
+          actorTemplate: { atespace: ctx.atespace, name: ctx.templateName },
+          options: { uid: ctx.config.templateUID, version: ctx.config.templateVersion },
+        });
+      } catch (error) {
+        if (!(error instanceof SubstrateRPCError && error.code === "NotFound")) throw error;
+      }
+    }
     await db
       .update(runtimeAttempt)
       .set({ deletedAt: expression`now()` })

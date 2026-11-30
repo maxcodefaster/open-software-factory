@@ -52,7 +52,7 @@ test("App grants open customer paths at the isolated origin root without a Facto
       `${hex}${channel === "app-forms" ? "app-forms" : `-${channel}`}.runtime.factory.example`,
     );
     expect(destination.pathname).toBe(
-      channel === "ide" ? `/runtime/${id}/ide/` : new URL(suffix!, origin).pathname,
+      channel === "ide" ? `/runtime/${id}/ide/` : new URL(suffix ?? "/", origin).pathname,
     );
     expect(destination.searchParams.get("factory-grant")).toBe("owned");
     if (channel === "app-forms") {

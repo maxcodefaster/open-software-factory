@@ -39,6 +39,14 @@ export const configurationSchema = z.strictObject({
       url.pathname === "/internal/runtime-connect"
     );
   }, "Native Connector requires an exact WSS Factory endpoint"),
+  atespace: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+    .optional(),
+  templateName: z
+    .string()
+    .regex(/^runtime(?:-[a-f0-9]{32})?$/)
+    .optional(),
   atespaceUID: z.uuid(),
   templateUID: z.uuid(),
   templateVersion: z.string().regex(/^[1-9][0-9]*$/),
@@ -115,6 +123,7 @@ export type SubstrateExecContext = {
   ownerID: string;
   attemptID: string;
   atespace: string;
+  templateName: string;
   actorName: string;
   ref: { atespace: string; name: string };
   tokens: ReturnType<typeof runtimeConnectorTokens>;
@@ -178,7 +187,10 @@ export function createSubstrateExecContext(
   const ownerID = workspaceID ?? verificationID ?? isolated?.isolatedID;
   if (!ownerID) throw new Error("Native execution owner is missing");
   const attemptID = runtimeIdentity(ownerID, config.generation).attemptID;
-  const atespace = `fa-${attemptID.replaceAll("-", "")}`;
+  const atespace = config.atespace ?? `fa-${attemptID.replaceAll("-", "")}`;
+  const templateName =
+    config.templateName ??
+    (config.atespace ? `runtime-${attemptID.replaceAll("-", "")}` : "runtime");
   const actorName = `runtime-${attemptID.replaceAll("-", "")}`;
   const ref = { atespace, name: actorName };
   const tokens = runtimeConnectorTokens(secret, attemptID, config.generation);
@@ -209,6 +221,7 @@ export function createSubstrateExecContext(
     ownerID,
     attemptID,
     atespace,
+    templateName,
     actorName,
     ref,
     tokens,
@@ -239,7 +252,7 @@ export function requireSubstrateActor(
     actor.metadata.name !== binding.actorName ||
     (binding.actorUID !== null && actor.metadata.uid !== binding.actorUID) ||
     actor.actorTemplate.atespace !== binding.atespace ||
-    actor.actorTemplate.name !== "runtime" ||
+    actor.actorTemplate.name !== (binding.intent.templateName ?? "runtime") ||
     actor.sourceTag ||
     !isDeepStrictEqual(actor.workerSelector?.matchLabels, binding.intent.actorSelector) ||
     !binding.attemptedAt ||
@@ -366,7 +379,7 @@ export function requireRecordedPause(actor: NativeActor, saved: Binding) {
   const previous = saved.checkpoint ? nativeSnapshot.parse(saved.checkpoint) : null;
   if (
     snapshot.actorTemplateUid !== saved.intent.templateUID ||
-    !isDeepStrictEqual(snapshot.sandboxRuntime, saved.intent.runtime) ||
+    !compatibleSandboxRuntime(snapshot.sandboxRuntime, saved.intent.runtime) ||
     !["s3:", "gs:"].includes(uri.protocol) ||
     uri.search ||
     uri.hash ||
