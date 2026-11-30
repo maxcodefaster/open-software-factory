@@ -320,35 +320,35 @@ test("native setup inspection reserves its last admitted step for questions inst
           choices: [{ index: 0, message, finish_reason }],
           usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         });
-      return new Response(
-        [
-          {
-            ...common,
-            object: "chat.completion.chunk",
-            choices: [
-              {
-                index: 0,
-                delta: path
-                  ? {
-                      ...message,
-                      tool_calls: message.tool_calls?.map((call, index) => ({ ...call, index })),
-                    }
-                  : message,
-                finish_reason: null,
-              },
-            ],
-          },
-          {
-            ...common,
-            object: "chat.completion.chunk",
-            choices: [{ index: 0, delta: {}, finish_reason }],
-            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-          },
-        ]
-          .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
-          .join("") + "data: [DONE]\n\n",
-        { headers: { "content-type": "text/event-stream" } },
-      );
+      const sseChunks = [
+        {
+          ...common,
+          object: "chat.completion.chunk",
+          choices: [
+            {
+              index: 0,
+              delta: path
+                ? {
+                    ...message,
+                    tool_calls: message.tool_calls?.map((call, index) => ({ ...call, index })),
+                  }
+                : message,
+              finish_reason: null,
+            },
+          ],
+        },
+        {
+          ...common,
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta: {}, finish_reason }],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        },
+      ]
+        .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+        .join("");
+      return new Response(`${sseChunks}data: [DONE]\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      });
     },
   });
   try {

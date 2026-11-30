@@ -189,16 +189,20 @@ if (helmUpgrade) {
   );
 }
 
-const deadline = Date.now() + 30_000;
-while (Date.now() < deadline) {
-  const ready = await fetch(`${baseURL}/health/ready`, {
-    signal: AbortSignal.timeout(2_000),
-  })
-    .then((r) => r.ok)
-    .catch(() => false);
-  if (ready) break;
-  await Bun.sleep(400);
-}
+const readyCheck = await run(
+  [
+    "kubectl",
+    "-n",
+    namespace,
+    "exec",
+    `deployment/${deployment}`,
+    "--",
+    "bun",
+    "-e",
+    'const r = await fetch("http://127.0.0.1:3000/health/ready?installation=complete"); if (!r.ok) process.exit(1); console.log(await r.text());',
+  ],
+  kenv,
+);
 console.log(
-  `[local-deploy] Rollout ready in ${elapsedSeconds(rolloutStart)} (total ${elapsedSeconds(totalStart)}) — ${baseURL}`,
+  `[local-deploy] Rollout ready in ${elapsedSeconds(rolloutStart)} (total ${elapsedSeconds(totalStart)}) — ${baseURL} ${readyCheck}`,
 );

@@ -107,13 +107,15 @@ Always invoke commands via `mise exec --` to use the pinned toolchain.
 
 | Command | Purpose |
 | --- | --- |
-| `mise exec -- bun run factory:up` | Start local development Factory and print admin credentials. |
-| `mise exec -- bun run factory:connect` | Keep local port-forwards open to a Helm-installed Factory without restarting it. |
-| `mise exec -- bun run factory:status` / `factory:restart` | Inspect or restart the local development installation. |
-| `mise exec -- bun run factory:reset` | Reset a named disposable installation (requires explicit confirmation; never touches Substrate resources). |
+| `mise exec -- bun run deploy` | Build with BuildKit caches and zero-downtime `RollingUpdate` deploy to the local Kubernetes cluster. |
+| `mise exec -- bun run upgrade` | Build, run `helm upgrade --reset-then-reuse-values --wait` (with forward DB migrations), and execute `helm test`. |
+| `mise exec -- bun run reset` | Reset stateful application PVCs for a fresh Greenfield install while preserving voice model cache and TLS/Substrate Secrets. |
+| `mise exec -- bun run status` | Print live Helm revision, Pods, `/health/ready`, DB migration/Zero publication status, and internal `/metrics`. |
+| `mise exec -- bun run connect` | Keep local port-forwards open to a Helm-installed Factory without restarting it. |
+| `mise exec -- bun run dev` / `build` | Run Vite dev server or build production client + SSR bundles. |
 | `mise exec -- bun run check` | Fast full source gate: `check:docs`, `db:check`, `zero:check`, `format:check`, `lint` (incl. architecture rules), `typecheck`, `test:unit`, `connector:check`, and `substrate:check`. |
 | `mise exec -- bun run check:docs` | Validate Markdown fences, local images, links, and heading anchors across all docs. |
-| `mise exec -- bun run db:check` / `db:generate` | Check or regenerate the sealed Greenfield Drizzle + PostgreSQL baseline (`packages/db/`). |
+| `mise exec -- bun run db:check` / `db:generate` / `db:migration:new <name>` | Check/regenerate the sealed Drizzle + PostgreSQL baseline (`packages/db/`) or scaffold a transactional forward migration (`0002_*.sql` ff.). |
 | `mise exec -- bun run zero:check` / `zero:generate` | Check or regenerate the allowlisted Zero planning schema (`packages/zero-schema/`). |
 | `mise exec -- bun run connector:check` / `substrate:check` | Run Go race tests and `go vet` for `runtime-connector` (host + Linux) and `substrate-control`. |
 
