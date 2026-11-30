@@ -13,6 +13,7 @@ import {
   saveProjectModels,
 } from "../server-functions/models";
 import { serverCall } from "../server-functions/result";
+import { SettingsCard } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 
 export function ProjectModelSettings(props: {
@@ -136,108 +137,118 @@ export function ProjectModelSettings(props: {
     <div class="model-settings-body">
       <Show
         when={view()}
-        fallback={<p role="status">{busy() ? "Loading models…" : "Models could not be loaded."}</p>}
+        fallback={
+          <div class="settings-loading-skeleton" role="status">
+            {busy() ? "Loading models…" : "Models could not be loaded."}
+          </div>
+        }
       >
         {(current) => (
           <>
-            <form class="settings-section" onSubmit={(event) => void save(event)}>
-              <div class="settings-rows">
-                <For each={modelRoles}>
-                  {(role) => {
-                    const label = () => roleLabel(role);
-                    const effective = () =>
-                      management() ? current().projectEffective[role] : current().effective[role];
-                    const allowed = () => allowedFor(current(), role);
-                    const locked = () => lockedFor(current(), role);
-                    return (
-                      <section
-                        class="settings-row model-role-row"
-                        aria-label={`${label()} configuration`}
-                      >
-                        <div class="settings-row-copy">
-                          <label for={`${role}-project-model`}>
-                            <strong>{label()}</strong>
-                          </label>
-                          <small>
-                            {role === "planning" ? "Research and requirements" : "Implementation"}
-                          </small>
-                          <div class="model-effective">
-                            <strong>{effective().modelId}</strong>
-                            <small>
-                              {effective().source === "personal"
-                                ? "My selection"
-                                : effective().source === "project"
-                                  ? "Inherited from Project"
-                                  : "Inherited from Factory"}
-                              {!effective().available ? " · unavailable" : ""}
-                            </small>
-                          </div>
-                          <Show when={locked()}>
-                            <p class="model-settings-note">
-                              {management() ? "Locked by Factory policy" : effective().lockedReason}
-                            </p>
-                          </Show>
-                          <Show when={effective().ignoredReason}>
-                            <p class="model-settings-note">{effective().ignoredReason}</p>
-                          </Show>
-                        </div>
-                        <div class="settings-row-control model-selection">
-                          <select
-                            id={`${role}-project-model`}
-                            value={selection(role) ?? ""}
-                            disabled={busy() || locked()}
-                            onChange={(event) => select(role, event.currentTarget.value || null)}
-                          >
-                            <option value="">Use inherited default</option>
-                            <Show
-                              when={selection(role) && !allowed().includes(selection(role) ?? "")}
-                            >
-                              <option value={selection(role) ?? ""}>
-                                {selection(role)} · no longer permitted
-                              </option>
+            <form onSubmit={(event) => void save(event)}>
+              <SettingsCard
+                title={management() ? "Project model defaults" : "Personal model overrides"}
+                description={
+                  management()
+                    ? "Default models for this Project. Unset values inherit from Factory."
+                    : "Your preferred models for new work. Unset values follow inherited defaults."
+                }
+                footerHint={
+                  <span role="status">
+                    {saved()
+                      ? "Model settings saved."
+                      : "Applies to new work; running builds keep their original model."}
+                  </span>
+                }
+                footer={
+                  <button type="submit" class="primary-button" disabled={busy() || !dirty()}>
+                    {busy() ? "Saving…" : "Save models"}
+                  </button>
+                }
+              >
+                <div class="settings-rows">
+                  <For each={modelRoles}>
+                    {(role) => {
+                      const label = () => roleLabel(role);
+                      const effective = () =>
+                        management() ? current().projectEffective[role] : current().effective[role];
+                      const allowed = () => allowedFor(current(), role);
+                      const locked = () => lockedFor(current(), role);
+                      return (
+                        <section
+                          class="settings-row model-role-row"
+                          aria-label={`${label()} configuration`}
+                        >
+                          <div class="settings-row-copy">
+                            <label for={`${role}-project-model`}>
+                              <strong>{label()}</strong>
+                            </label>
+                            <div class="model-effective">
+                              <span>{effective().modelId}</span>
+                              <small>
+                                ·{" "}
+                                {effective().source === "personal"
+                                  ? "My selection"
+                                  : effective().source === "project"
+                                    ? "Project default"
+                                    : "Factory default"}
+                                {!effective().available ? " · unavailable" : ""}
+                              </small>
+                            </div>
+                            <Show when={locked()}>
+                              <small>
+                                {management()
+                                  ? "Locked by Factory policy"
+                                  : effective().lockedReason}
+                              </small>
                             </Show>
-                            <For each={allowed()}>{(id) => <option value={id}>{id}</option>}</For>
-                          </select>
-                          <button
-                            type="button"
-                            class="quiet-button"
-                            disabled={busy() || selection(role) == null}
-                            onClick={() => select(role, null)}
-                            aria-label={`Reset ${label()}`}
-                          >
-                            Reset
-                          </button>
-                          <Show when={management()}>
+                            <Show when={effective().ignoredReason}>
+                              <small>{effective().ignoredReason}</small>
+                            </Show>
+                          </div>
+                          <div class="settings-row-control model-selection">
+                            <select
+                              id={`${role}-project-model`}
+                              value={selection(role) ?? ""}
+                              disabled={busy() || locked()}
+                              onChange={(event) => select(role, event.currentTarget.value || null)}
+                            >
+                              <option value="">Use inherited default</option>
+                              <Show
+                                when={selection(role) && !allowed().includes(selection(role) ?? "")}
+                              >
+                                <option value={selection(role) ?? ""}>
+                                  {selection(role)} · no longer permitted
+                                </option>
+                              </Show>
+                              <For each={allowed()}>{(id) => <option value={id}>{id}</option>}</For>
+                            </select>
                             <button
                               type="button"
                               class="quiet-button"
-                              disabled={busy()}
-                              onClick={() => setPermissionsRole(role)}
+                              disabled={busy() || selection(role) == null}
+                              onClick={() => select(role, null)}
+                              aria-label={`Reset ${label()}`}
                             >
-                              {label()} permissions
+                              Reset
                             </button>
-                          </Show>
-                        </div>
-                      </section>
-                    );
-                  }}
-                </For>
-              </div>
-              <p class="model-settings-note">
-                Selections apply to new work. Running implementations keep their original model.
-              </p>
-              <footer class="model-settings-actions">
-                <span role="status">
-                  {saved()
-                    ? "Model settings saved"
-                    : management()
-                      ? "Editing Project defaults"
-                      : "Editing my models"}
-                </span>
-                <button type="submit" class="primary-button" disabled={busy() || !dirty()}>
-                  {busy() ? "Saving…" : "Save models"}
-                </button>
-              </footer>
+                            <Show when={management()}>
+                              <button
+                                type="button"
+                                class="quiet-button"
+                                disabled={busy()}
+                                onClick={() => setPermissionsRole(role)}
+                              >
+                                Permissions
+                              </button>
+                            </Show>
+                          </div>
+                        </section>
+                      );
+                    }}
+                  </For>
+                </div>
+              </SettingsCard>
             </form>
 
             <SettingsDialog

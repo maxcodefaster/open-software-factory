@@ -53,7 +53,7 @@ export function createKnowledgeState(options: {
         ? zeroQueries.knowledge.page({ projectId, pageId })
         : null;
     },
-    { ttl: "none" },
+    { ttl: "5m" },
   );
   useZeroPreload(
     () => {

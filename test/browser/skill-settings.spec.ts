@@ -373,7 +373,7 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
       .fill("Use our blue #1646a0 and generous spacing.");
     await editor.getByRole("button", { name: "Back to library", exact: true }).click();
     await library.getByRole("button", { name: "Resume draft", exact: true }).click();
-    await chooseSettingsPage(author, "Login & security", "Account");
+    await chooseSettingsPage(author, "Profile & security", "Account");
     await chooseSettingsPage(author, "Skills");
     await expect(editor.getByLabel("Name", { exact: true })).toHaveValue("Corporate design");
     await expect(editor.getByLabel("Instructions", { exact: true })).toHaveValue(
@@ -442,13 +442,14 @@ test("skill gallery preserves discovery, private drafts, scoped choices, imports
       libraryActions(manager).getByRole("menuitem", { name: "Manage", exact: true }),
     ).toHaveCount(0);
     await libraryAction(manager, "Manage");
-    await expect(managed.getByRole("button", { name: "Browse skills", exact: true })).toBeVisible();
-    const managementScope = managed.getByRole("combobox", {
-      name: "Manage defaults for",
-      exact: true,
-    });
-    await expect(managementScope).toBeVisible();
-    await expect(managementScope).toHaveValue("project");
+    const skillScopeGroup = managed.getByRole("group", { name: "Skill scope", exact: true });
+    await expect(
+      skillScopeGroup.getByRole("button", { name: "My skills", exact: true }),
+    ).toBeVisible();
+    await expect(skillScopeGroup.getByRole("button", { name: /^Project ·/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     const queue = managed.getByRole("region", { name: "Sharing review queue" });
     await expect(queue).toBeVisible();
     await expect(

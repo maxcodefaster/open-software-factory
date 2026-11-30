@@ -13,7 +13,10 @@ const root = resolve(import.meta.dirname, "../..");
 async function buildFactory(environment: Environment, signal?: AbortSignal) {
   await runProcess(["mise", "exec", "--", "bun", "--no-env-file", "run", "factory:build"], {
     cwd: root,
-    env: environment,
+    env: {
+      FACTORY_SKIP_PRECOMPRESS: "1",
+      ...environment,
+    },
     output: "inherit",
     signal,
   });

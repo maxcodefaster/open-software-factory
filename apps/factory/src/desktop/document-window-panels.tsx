@@ -5,6 +5,7 @@ import { readPersonalTicketDraft } from "../change/drafts";
 import { TicketAttentionControls } from "../inbox/ticket-people";
 import { InboxWorkspace } from "../inbox/workspace";
 import { ticketReference } from "../projects/ticket-content";
+import { RuntimeWorkspaceTabs } from "../runtime-workspace";
 import { getKnowledgeSources, restoreKnowledgePage } from "../server-functions/knowledge";
 import { serverCall } from "../server-functions/result";
 import { cancelTicketImplementation } from "../server-functions/tickets";
@@ -226,6 +227,36 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
               onOpenPreview={
                 model.selectedChange() && model.ticketPreviewTarget(model.selectedChange()?.id)
                   ? () => void model.openTicketPreview()
+                  : undefined
+              }
+              livePreview={
+                model.selectedChange() &&
+                model.ticketPreviewTarget(model.selectedChange()?.id)?.attemptId
+                  ? () => {
+                      const target = model.ticketPreviewTarget(model.selectedChange()?.id);
+                      if (!target?.attemptId) return null;
+                      const syntheticTab = {
+                        id: `qa-stage-preview:${target.id}`,
+                        view: "preview" as const,
+                        label: target.label,
+                        attemptID: target.attemptId,
+                        appChannel: target.appChannel ?? ("app" as const),
+                        ...(target.changeId ? { changeID: target.changeId } : {}),
+                      };
+                      return (
+                        <RuntimeWorkspaceTabs
+                          projectID={model.selectedProjectID() ?? ""}
+                          tabs={[syntheticTab]}
+                          activeTabID={syntheticTab.id}
+                          attempts={model.attempts()}
+                          previews={model.appPreviews()}
+                          pending={model.pending()}
+                          userID={model.bootstrap.session.user.id}
+                          canDevelop={model.canDevelopProject()}
+                          onRetryMainPreview={model.retryMainPreview}
+                        />
+                      );
+                    }
                   : undefined
               }
               active={

@@ -285,8 +285,12 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await expect(add).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(add.locator("svg")).toHaveCount(0);
   await expect(area.locator("nav.environment-tabs")).toHaveCount(0);
-  await expect(area.getByRole("combobox", { name: "Environment", exact: true })).toBeVisible();
-  await expect(area.getByRole("combobox")).toHaveCount(1);
+  await expect(area.getByRole("group", { name: "Environment", exact: true })).toBeVisible();
+  await expect(
+    area
+      .getByRole("group", { name: "Environment", exact: true })
+      .getByRole("button", { name: "Development", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(save).toHaveCount(0);
   await expect(area.getByText("Saved", { exact: true })).toHaveCount(0);
   await expectNativeEnvironmentControls(area);
@@ -445,15 +449,17 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await area.getByRole("button", { name: "Cancel import", exact: true }).click();
   await search.fill("missing");
   await area
-    .getByRole("combobox", { name: "Environment", exact: true })
-    .selectOption("main-preview");
+    .getByRole("group", { name: "Environment", exact: true })
+    .getByRole("button", { name: "Main-Preview", exact: true })
+    .click();
   await expect(area.getByText("No variables in Main-Preview.")).toBeVisible();
   await expect(search).toHaveValue("");
   await expectNativeEnvironmentControls(area);
   await expect(save).toHaveCount(0);
   await area
-    .getByRole("combobox", { name: "Environment", exact: true })
-    .selectOption("development");
+    .getByRole("group", { name: "Environment", exact: true })
+    .getByRole("button", { name: "Development", exact: true })
+    .click();
   await expect(names).toHaveCount(5);
 
   for (const width of [1024, 760, 390, 320]) {
@@ -603,8 +609,9 @@ test("pending saves lock draft actions, retry the same command, and preserve rea
 
   canManage = false;
   await area
-    .getByRole("combobox", { name: "Environment", exact: true })
-    .selectOption("main-preview");
+    .getByRole("group", { name: "Environment", exact: true })
+    .getByRole("button", { name: "Main-Preview", exact: true })
+    .click();
   await expect(area.getByRole("article", { name: "API_KEY", exact: true })).toBeVisible();
   await expect(area.getByRole("button", { name: "Add variable", exact: true })).toHaveCount(0);
   await expect(area.getByRole("button", { name: /^Actions for/ })).toHaveCount(0);

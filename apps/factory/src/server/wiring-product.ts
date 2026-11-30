@@ -10,6 +10,7 @@ import { createTicketDocumentController } from "../change/document";
 import { createImplementationOrders } from "../change/implementation-orders";
 import { createTicketTrashController } from "../change/trash";
 import { CommandError } from "../command-error";
+import { createBroadcastPhraser, registerBroadcastPhraser } from "../conversations/api";
 import { createDeliveryController } from "../delivery/controller";
 import { createChangeIntegration } from "../delivery/integration";
 import { reportFailure } from "../failure-log";
@@ -312,6 +313,32 @@ export async function wireProduct({
     await setupReadiness.start(projectID, userID, false, recovering);
     await setupInspection.start(projectID, userID, projectID);
   });
+
+  registerBroadcastPhraser(
+    createBroadcastPhraser({
+      database,
+      resolveModel: async (projectID, userID) => {
+        const model = await database.client.begin(async (sql) => {
+          const modelID = await modelSettingsController.resolve("planning", sql, {
+            projectID,
+            userID,
+          });
+          const reference = await modelConnections.reference("planning", sql);
+          return {
+            modelID,
+            connectionID: reference?.connectionID ?? null,
+            connectionVersion: reference?.version ?? null,
+          };
+        });
+        const connection =
+          model.connectionID && model.connectionVersion
+            ? await modelConnections.resolve(model.connectionID, model.connectionVersion)
+            : installationPlanningConnection();
+        if (!connection || !model.modelID) return undefined;
+        return { modelID: model.modelID, connection };
+      },
+    }),
+  );
 
   const projectSetup = createProjectSetupController({
     database,

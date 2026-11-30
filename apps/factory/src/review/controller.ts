@@ -527,8 +527,6 @@ export function createVisualReviewController(
             "Feedback changed. Reload before replying or resolving.",
           );
         if (input.action !== "reply") {
-          if (feedback.kind !== "thread")
-            throw new CommandError("conflict", "Comments do not resolve");
           if (feedback.authorID !== userID)
             await projectDevelopmentAuthorityIn(sql, userID, change.projectID);
           await db

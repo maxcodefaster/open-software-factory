@@ -42,6 +42,7 @@ export {
   type DeveloperIDESession,
   handleEditorFrameMessage,
   postActivityNavigation,
+  postThemePreference,
   postWorkspaceSelection,
   scheduleFrameReload,
   type TimerAPI,

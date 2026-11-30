@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import {
   factoryDarkTheme,
   factoryTheme,
+  factoryThemeIDForMode,
+  parseFactoryThemeMessage,
 } from "../../../deploy/theia-ide/factory-ide-extension/src/browser/factory-theme";
 import { luminance } from "../../../test/support/visual-contrast";
 
@@ -47,4 +49,13 @@ test("Factory IDE themes use full upstream TextMate token palettes and semantic 
   expect(factoryDarkTheme.uiTheme).toBe("vs-dark");
   expect(factoryDarkTheme.json.semanticHighlighting).toBe(true);
   expect(factoryDarkTheme.json.tokenColors.length).toBeGreaterThan(100);
+});
+
+test("Factory IDE theme sync parses valid host theme messages and maps light/dark theme IDs", () => {
+  expect(parseFactoryThemeMessage({ type: "factory:set-theme", theme: "dark" })).toBe("dark");
+  expect(parseFactoryThemeMessage({ type: "factory:set-theme", theme: "light" })).toBe("light");
+  expect(parseFactoryThemeMessage({ type: "factory:set-theme", theme: "sepia" })).toBeUndefined();
+  expect(parseFactoryThemeMessage({ type: "other", theme: "dark" })).toBeUndefined();
+  expect(factoryThemeIDForMode("light")).toBe("factory-light");
+  expect(factoryThemeIDForMode("dark")).toBe("factory-dark");
 });

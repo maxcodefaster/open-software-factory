@@ -5,7 +5,7 @@
   min-height: 0;
   flex: 1;
   border: 0;
-  background: var(--color-paper);
+  background: var(--terminal-background);
 }
 .runtime-frame {
   position: relative;

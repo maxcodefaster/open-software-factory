@@ -113,3 +113,21 @@ export const factoryTerminalTheme = {
   brightCyan: "#315d64",
   brightWhite: "#202521",
 };
+
+export type FactoryThemeMode = "light" | "dark";
+
+export function factoryThemeIDForMode(mode: FactoryThemeMode): string {
+  return mode === "dark" ? factoryDarkTheme.id : factoryTheme.id;
+}
+
+export function parseFactoryThemeMessage(value: unknown): FactoryThemeMode | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("type" in value) ||
+    value.type !== "factory:set-theme" ||
+    !("theme" in value)
+  )
+    return undefined;
+  return value.theme === "dark" ? "dark" : value.theme === "light" ? "light" : undefined;
+}

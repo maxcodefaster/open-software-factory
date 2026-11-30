@@ -54,6 +54,7 @@ export function RecordingStage(props: {
   onFocusFeedback(item: ReviewFeedback): void;
   onError(message: string): void;
   onStageReady(handle: RecordingStageHandle): void;
+  onRequestStageFullscreen?: (() => void) | undefined;
 }) {
   const [media, setMedia] = createSignal<RecordingMediaState>(initialMediaState());
   const [fullscreen, setFullscreen] = createSignal(false);
@@ -300,10 +301,30 @@ export function RecordingStage(props: {
               onPlay={togglePlayback}
               onSeek={seek}
               onFeedback={props.onFocusFeedback}
-              onFullscreen={() => void toggleFullscreen()}
+              onFullscreen={() => {
+                if (props.onRequestStageFullscreen) props.onRequestStageFullscreen();
+                else void toggleFullscreen();
+              }}
             />
           )}
         </Show>
+        <Show when={props.showRecordingComposer}>{props.composer}</Show>
+        <RecordingScenarioSummary
+          view={props.view}
+          selectedScenario={props.selectedScenario}
+          onSelectScenario={(scenario) => {
+            if (scenario.observationKind === "source" || scenario.hasRecordingPosition === false)
+              video?.pause();
+            props.onSelectedScenario(scenario.id);
+            if (
+              video &&
+              props.view.recording?.state === "complete" &&
+              scenario.observationKind !== "source" &&
+              scenario.hasRecordingPosition !== false
+            )
+              seek(scenario.startedMs / 1000, scenario.id);
+          }}
+        />
       </div>
       <Show when={videoFailed()}>
         <p role="alert" class="review-error">
@@ -320,23 +341,6 @@ export function RecordingStage(props: {
           </button>
         </p>
       </Show>
-      <Show when={props.showRecordingComposer}>{props.composer}</Show>
-      <RecordingScenarioSummary
-        view={props.view}
-        selectedScenario={props.selectedScenario}
-        onSelectScenario={(scenario) => {
-          if (scenario.observationKind === "source" || scenario.hasRecordingPosition === false)
-            video?.pause();
-          props.onSelectedScenario(scenario.id);
-          if (
-            video &&
-            props.view.recording?.state === "complete" &&
-            scenario.observationKind !== "source" &&
-            scenario.hasRecordingPosition !== false
-          )
-            seek(scenario.startedMs / 1000, scenario.id);
-        }}
-      />
     </div>
   );
 }

@@ -54,5 +54,5 @@ export default defineConfig({
       : {}),
   },
   retries: Number(process.env["FACTORY_BROWSER_RETRIES"] ?? 0),
-  workers: 1,
+  workers: Number(process.env["FACTORY_BROWSER_WORKERS"] ?? 1),
 });

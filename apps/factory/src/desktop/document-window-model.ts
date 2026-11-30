@@ -75,12 +75,12 @@ export interface DocumentWindowModel {
   openBoard: () => void;
   openOrchestrator: (
     beside?: boolean,
-    options?: { toggle?: boolean; full?: boolean },
+    options?: { toggle?: boolean; full?: boolean; companion?: SplitPaneSlot | null },
   ) => Promise<void> | void;
-  openWikiSpace: (beside?: boolean) => Promise<void>;
-  openIDESpace: (beside?: boolean) => Promise<void>;
-  openPreviewSpace: (beside?: boolean) => Promise<void>;
-  openTicketBeside: (ticketID: string) => void;
+  openWikiSpace: (beside?: boolean, companion?: SplitPaneSlot | null) => Promise<void>;
+  openIDESpace: (beside?: boolean, companion?: SplitPaneSlot | null) => Promise<void>;
+  openPreviewSpace: (beside?: boolean, companion?: SplitPaneSlot | null) => Promise<void>;
+  openTicketBeside: (ticketID: string, companion?: SplitPaneSlot | null) => void;
   closeTicketArtifact: () => void;
   openTicketPreview: (beside?: boolean) => Promise<void>;
   openTicketIDE: (beside?: boolean) => Promise<void>;

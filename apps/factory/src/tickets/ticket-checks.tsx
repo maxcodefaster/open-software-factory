@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import type { CandidateReviewResult } from "#conversation-domain/candidate-review";
 import { deliveryCleanupProgress } from "#interface-domain/ticket-progress";
+import { forgejoSsoURL } from "../source-review";
 import { isActiveTurnState } from "./ticket-state-helpers";
 
 export type TicketCheckDetails = {
@@ -160,10 +161,12 @@ export function TicketChecks(props: {
                   : "The coding agent is implementing the approved requirements. Checks and independent review follow source submission."}
             </p>
           </Show>
-          <Show when={props.details?.actionRunUrl}>
-            <a href={props.details?.actionRunUrl} target="_blank" rel="noreferrer">
-              Open Forgejo checks
-            </a>
+          <Show when={forgejoSsoURL(props.details?.actionRunUrl)}>
+            {(href) => (
+              <a href={href()} target="_blank" rel="noreferrer">
+                Open Forgejo checks
+              </a>
+            )}
           </Show>
           <Show
             when={

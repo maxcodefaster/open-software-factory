@@ -168,10 +168,14 @@ export function buildWebVttCaptions(
       (scenario) =>
         scenario.observationKind !== "source" && scenario.hasRecordingPosition !== false,
     )
-    .map(
-      (scenario) =>
-        `${time(scenario.startedMs)} --> ${time(Math.max(scenario.startedMs + 1, scenario.endedMs ?? durationMs))}\n${text([scenario.title, scenario.expected ? `Expected: ${scenario.expected}` : "", scenario.observed ? `Observed: ${scenario.observed}` : ""].filter(Boolean).join("\n"))}`,
-    );
+    .map((scenario) => {
+      const note =
+        scenario.status === "failed" || scenario.status === "unverified"
+          ? scenario.observed || scenario.expected || ""
+          : "";
+      const caption = [scenario.title, note ? note.slice(0, 120) : ""].filter(Boolean).join("\n");
+      return `${time(scenario.startedMs)} --> ${time(Math.max(scenario.startedMs + 1, scenario.endedMs ?? durationMs))}\n${text(caption)}`;
+    });
   return `WEBVTT\n\n${cues.join("\n\n")}\n`;
 }
 
@@ -228,6 +232,6 @@ export function recordingEmptyMessage(recording: VisualReview["recording"] | und
 export function scenarioStatusLabel(status: VisualReview["scenarios"][number]["status"]): string {
   if (status === "passed") return "Passed";
   if (status === "failed") return "Failed";
-  if (status === "unverified") return "Unverified";
-  return "Unfinished";
+  if (status === "unverified") return "Check manually";
+  return "In progress";
 }

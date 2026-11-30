@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 import type { Ticket } from "../change/contracts";
 import { Icon, type IconName } from "../icon";
 import { ticketReference } from "../projects/ticket-content";
+import { setThemePreference, type ThemePreference, themePreference } from "../theme";
 import "./command-palette.css";
 
 export type CommandPaletteEntry = {
@@ -100,6 +101,33 @@ export function CommandPalette(props: CommandPaletteProps) {
           keywords: "wallpaper background theme appearance art",
           run: props.onOpenWallpaper,
         },
+        ...(
+          [
+            {
+              id: "system" as const,
+              label: "Appearance: System",
+              keywords: "appearance theme dark light system auto mode",
+            },
+            {
+              id: "light" as const,
+              label: "Appearance: Light",
+              keywords: "appearance theme light bright day mode",
+            },
+            {
+              id: "dark" as const,
+              label: "Appearance: Dark",
+              keywords: "appearance theme dark night mode glass",
+            },
+          ] satisfies readonly { id: ThemePreference; label: string; keywords: string }[]
+        ).map((option) => ({
+          id: `action:theme:${option.id}`,
+          group: "Actions" as const,
+          label: option.label,
+          meta: themePreference() === option.id ? "Active" : "Appearance",
+          icon: "preview" as const,
+          keywords: option.keywords,
+          run: () => setThemePreference(option.id),
+        })),
         {
           id: "action:trash",
           group: "Actions",

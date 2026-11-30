@@ -229,9 +229,8 @@ test("end-to-end Orchestrator UX: single composer, decoupled threads, DB state p
   await page.locator('.lane[aria-label="ideas"] .lane-add-ticket').click();
   await expect(page.locator(".ticket-draft-workspace")).toBeVisible();
   await expect(page.locator(".stage-pane-chat")).toBeHidden();
-  await expect(
-    page.locator(".ticket-draft-workspace .ticket-editor-voice-anchor .voice-trigger-button"),
-  ).toBeAttached();
+  // Floating voice FAB removed from Ticket editor canvas (must not clutter before typing).
+  await expect(page.locator(".ticket-draft-workspace .ticket-editor-voice-anchor")).toHaveCount(0);
 
   await page.getByLabel("Ticket title", { exact: true }).fill("Manual offline spec");
   const desc = page.locator('.ticket-draft-workspace [contenteditable="true"]').first();
@@ -274,7 +273,7 @@ test("end-to-end Orchestrator UX: single composer, decoupled threads, DB state p
   await expect(page.getByRole("region", { name: "Settings", exact: true })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Settings navigation" })
-    .getByRole("button", { name: "Login & security", exact: true })
+    .getByRole("button", { name: "Profile & security", exact: true })
     .click();
   const profileSection = page.locator(".access-profile-section");
   await expect(profileSection).toBeVisible();

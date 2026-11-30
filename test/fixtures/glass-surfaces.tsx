@@ -18,6 +18,10 @@ import { fixtureValue } from "./value";
 
 const parameters = new URLSearchParams(location.search);
 const surface = parameters.get("surface") ?? "wiki";
+const requestedTheme = parameters.get("theme");
+if (requestedTheme === "dark" || requestedTheme === "light") {
+  document.documentElement.dataset.theme = requestedTheme;
+}
 const requestedBackground = parameters.get("background");
 const background = isDesktopBackgroundKey(requestedBackground)
   ? requestedBackground

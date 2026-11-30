@@ -129,6 +129,17 @@ export function SettingsWorkspace(props: {
       : selection();
 
   const groups = () => [
+    {
+      id: "ai-tools",
+      scope: (props.project ? "project" : props.systemManager ? "system" : "personal") as Scope,
+      label: "AI & Agents",
+      categories: [
+        "skills",
+        "mcp",
+        ...(canSeeModels() ? (["models"] as Category[]) : []),
+        ...(props.project || props.systemManager ? (["usage", "limits"] as Category[]) : []),
+      ] as Category[],
+    },
     ...(props.project
       ? [
           {
@@ -145,17 +156,6 @@ export function SettingsWorkspace(props: {
           },
         ]
       : []),
-    {
-      id: "ai-tools",
-      scope: (props.project ? "project" : props.systemManager ? "system" : "personal") as Scope,
-      label: "AI & Tools",
-      categories: [
-        ...(canSeeModels() ? (["models"] as Category[]) : []),
-        "skills",
-        "mcp",
-        ...(props.project || props.systemManager ? (["usage", "limits"] as Category[]) : []),
-      ] as Category[],
-    },
     {
       id: "account",
       scope: "personal" as const,
@@ -184,9 +184,9 @@ export function SettingsWorkspace(props: {
       models: "Models",
       skills: "Skills",
       mcp: "MCP connections",
-      usage: "Insights",
-      limits: "Usage & limits",
-      security: scope === "system" ? "Company sign-in" : "Login & security",
+      usage: "Self-Learning",
+      limits: canManage() ? "Usage & limits" : "My usage",
+      security: scope === "system" ? "Company sign-in" : "Profile & security",
       repositories: "Repository mirrors",
     })[value];
 
@@ -365,7 +365,7 @@ export function SettingsWorkspace(props: {
                 />
               </div>
             </Show>
-            <Show when={category() === "security"}>
+            <Show when={visited().has("security")}>
               <div hidden={category() !== "security"}>
                 <SecuritySettings
                   company={selection().scope === "system"}
@@ -375,7 +375,7 @@ export function SettingsWorkspace(props: {
                 />
               </div>
             </Show>
-            <Show when={category() === "usage" && (props.project || props.systemManager)}>
+            <Show when={visited().has("usage") && (props.project || props.systemManager)}>
               <div hidden={category() !== "usage"}>
                 <LearningSettings
                   project={props.project}
@@ -384,7 +384,7 @@ export function SettingsWorkspace(props: {
                 />
               </div>
             </Show>
-            <Show when={category() === "limits" && (props.project || props.systemManager)}>
+            <Show when={visited().has("limits") && (props.project || props.systemManager)}>
               <div hidden={category() !== "limits"}>
                 <UsageSettings project={props.project} systemManager={props.systemManager} />
               </div>
@@ -413,7 +413,7 @@ export function SettingsWorkspace(props: {
                 </div>
               )}
             </Show>
-            <Show when={category() === "people" && canManage()}>
+            <Show when={visited().has("people") && canManage()}>
               <div hidden={category() !== "people"}>
                 <AccessSettings
                   userID={props.userID}

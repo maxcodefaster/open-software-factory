@@ -86,6 +86,10 @@ export function createTicketWorkspaceActions(options: {
     (["branch-pending", "starting"].includes(options.props.change?.state ?? "") ||
       options.props.change?.buildTurnState === "pending" ||
       options.props.change?.implementationState === "starting");
+  const hasBlockingReviewFindings = () =>
+    (options.props.delivery?.reviewFindings ?? []).some(
+      (finding) => finding.severity === "blocking",
+    );
   const canDeliver = () =>
     !options.props.current.ticket.trashedAt &&
     options.props.canDevelop &&
@@ -93,7 +97,8 @@ export function createTicketWorkspaceActions(options: {
     options.props.change.implementationState === "committed" &&
     !implementationBusy() &&
     options.props.delivery?.verificationState === "succeeded" &&
-    options.props.delivery?.reviewState === "passed" &&
+    (options.props.delivery?.reviewState === "passed" ||
+      (options.props.delivery?.reviewState === "incomplete" && !hasBlockingReviewFindings())) &&
     !(
       effectiveOpenReviewThreads(
         options.openReviewThreads(),
@@ -320,6 +325,7 @@ export function createTicketWorkspaceActions(options: {
       });
     if (
       !ticket.trashedAt &&
+      !canDeliver() &&
       (options.props.change?.state === "active" ||
         (["starting", "failed"].includes(options.props.change?.state ?? "") &&
           ["stopped", "failed"].includes(options.props.change?.runtimeState ?? ""))) &&

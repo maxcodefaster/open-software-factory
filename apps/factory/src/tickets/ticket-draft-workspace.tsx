@@ -45,13 +45,8 @@ export function TicketDraftWorkspace(props: {
   let frame: HTMLDivElement | undefined;
   let popover: HTMLDivElement | undefined;
   let formatting: HTMLDivElement | undefined;
-  let voiceAnchor: HTMLDivElement | undefined;
-  const [descriptionFocused, setDescriptionFocused] = createSignal(false);
   const [linkOpen, setLinkOpen] = createSignal(false);
-  const draftBlocks = [
-    ...documentBlocks,
-    { id: "voice" as const, label: "Voice dictation", keywords: ["voice", "dictate", "mic"] },
-  ] as const;
+  const draftBlocks = [...documentBlocks] as const;
   const choices = () => filterDocumentBlocks(draftBlocks, menu()?.query ?? "");
   function position(element: HTMLDivElement | undefined, range: Range | undefined, below: boolean) {
     const anchor = range?.getBoundingClientRect();
@@ -152,11 +147,6 @@ export function TicketDraftWorkspace(props: {
     const current = menu();
     if (current) {
       editor?.removeSlash();
-      if (id === "voice") {
-        setMenu(undefined);
-        voiceAnchor?.querySelector<HTMLButtonElement>("button")?.click();
-        return;
-      }
       editor?.format(id);
     }
     setMenu(undefined);
@@ -222,8 +212,8 @@ export function TicketDraftWorkspace(props: {
             field="description"
             editable={!props.pending}
             class="ticket-inline-description ticket-description markdown-body"
-            placeholder="Describe the problem or intended outcome… Type / for blocks or /voice to dictate."
-            onFocus={() => setDescriptionFocused(true)}
+            placeholder="Describe the problem or intended outcome… Type / for blocks."
+            onFocus={() => {}}
             onSelection={select}
             onEditor={(_element, handle) => {
               editor = handle;
@@ -258,18 +248,6 @@ export function TicketDraftWorkspace(props: {
             <p role="alert">{error()}</p>
           </Show>
         </div>
-        <Show when={!props.pending}>
-          <div
-            ref={voiceAnchor}
-            class={`ticket-editor-voice-anchor${descriptionFocused() ? " is-active" : ""}`}
-          >
-            <VoiceInputButton
-              compact
-              disabled={props.pending}
-              onTranscript={(transcript) => insertVoice(transcript, false)}
-            />
-          </div>
-        </Show>
         <Show when={selection()}>
           <div
             class={`selection-toolbar${linkOpen() ? " is-link-editing" : ""}`}

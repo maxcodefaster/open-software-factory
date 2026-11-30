@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import {
   type Accessor,
   createEffect,
@@ -79,6 +80,7 @@ export function ReviewPanel(props: {
   onDraftChange?(dirty: boolean): void;
   onClose?(): void;
   onOpenPreview?: (() => void) | undefined;
+  livePreview?: (() => JSX.Element) | undefined;
   onActions?(actions: Accessor<ReviewActions | undefined> | undefined): void;
 }) {
   const [loadState, setLoadState] = createSignal<machine.ReviewLoadState>({ kind: "loading" });
@@ -255,7 +257,7 @@ export function ReviewPanel(props: {
     }
     const hasBody = Boolean(draft().body.trim());
     if (composerPhase().kind === "open" && hasBody) return;
-    if (!hasBody) setDraft((prev) => ({ ...prev, kind: "comment" }));
+    if (!hasBody) setDraft((prev) => ({ ...prev, kind: "thread" }));
     setComposerPhase((prev) =>
       machine.openComposerAt(prev, calculateAddFeedbackPosition(surface?.clientWidth), hasBody),
     );
@@ -323,6 +325,7 @@ export function ReviewPanel(props: {
         }
       />
       <ReviewPanelBody
+        changeID={props.changeID}
         state={{
           loadState: loadState(),
           commandState: commandState(),
@@ -341,9 +344,15 @@ export function ReviewPanel(props: {
         feedbackID={props.feedbackID}
         userID={props.userID}
         canDevelop={props.canDevelop}
+        livePreview={props.livePreview}
+        onOpenPreview={props.onOpenPreview}
         mediaURL={mediaURL}
         surfaceRect={() => surface?.getBoundingClientRect()}
         composer={composerPlacement}
+        onSubmitGeneral={(event) => {
+          setComposerPhase((prev) => ({ kind: "closed", position: prev.position }));
+          void submitReviewFeedback(commandContext, event);
+        }}
         onReload={() => void reloadReview()}
         setComposerPhase={setComposerPhase}
         onSelectedScenario={setSelectedScenario}

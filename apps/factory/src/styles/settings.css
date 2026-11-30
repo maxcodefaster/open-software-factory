@@ -94,7 +94,7 @@
 .model-provider-setup {
   display: grid;
   gap: var(--space-4);
-  max-width: var(--settings-canvas-max, 50rem);
+  max-width: var(--settings-canvas-max, 52rem);
   margin-bottom: 0;
 }
 

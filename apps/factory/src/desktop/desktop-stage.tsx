@@ -14,7 +14,12 @@ import { CopyButton } from "../ui/feedback";
 import { workspacePanelID } from "../workspace-tabbar";
 import { AssistantPanel, type AssistantPanelModel } from "./assistant-panel";
 import { DesktopRuntimePanes } from "./desktop-runtime-panes";
-import { resolveSplitLayout, type SplitPaneSlot } from "./desktop-space-state";
+import {
+  planSplitDrop,
+  resolveSplitLayout,
+  shouldSwapForLeftSlot,
+  type SplitPaneSlot,
+} from "./desktop-space-state";
 import type { DocumentWindowModel } from "./document-window-model";
 import { isSettingsTabActive } from "./document-window-model";
 import { DocumentWindowPanels } from "./document-window-panels";
@@ -250,34 +255,41 @@ export function DesktopStage(props: {
     const container = event.currentTarget as HTMLElement;
     const related = event.relatedTarget as Node | null;
     if (related && container.contains(related)) return;
+    // Pointer coordinates stay inside the stage when browsers fire transient dragleave across
+    // child borders or overlays; only clear dropSide when the pointer truly leaves the stage.
+    const rect = container.getBoundingClientRect();
+    if (
+      event.clientX > rect.left &&
+      event.clientX < rect.right &&
+      event.clientY > rect.top &&
+      event.clientY < rect.bottom
+    ) {
+      return;
+    }
     setDropSide(null);
   }
 
-  function positionExistingPane(slot: SplitPaneSlot, side: "left" | "right"): boolean {
-    const currentSlot = slotFor(slot);
-    if (!currentSlot) return false;
-    if (!layout().split) return true;
-    const shouldSwap =
-      (currentSlot === "primary" && side === "right") ||
-      (currentSlot === "secondary" && side === "left");
-    if (shouldSwap) doc.swapPanes();
-    return true;
+  function applyDesiredLeft(desiredLeft: SplitPaneSlot) {
+    const unswapped = resolveSplitLayout({
+      space: space(),
+      runtimeSplit: doc.runtimeSplit(),
+      ticketArtifactMode: doc.ticketArtifactMode(),
+      ticketChatOpen: doc.ticketChatOpen(),
+      secondaryPane: doc.secondaryPane(),
+      panesSwapped: false,
+      ticketLabel: ticketRef(),
+    });
+    doc.setPanesSwapped(shouldSwapForLeftSlot(unswapped, desiredLeft));
   }
 
-  function placeDroppedSlot(slot: SplitPaneSlot, side: "left" | "right") {
-    const apply = () => {
-      const current = layout();
-      if (!current.split) return;
-      const desiredPrimary = side === "left";
-      const isPrimary = current.primary === slot;
-      const isSecondary = current.secondary === slot;
-      if (!isPrimary && !isSecondary) return;
-      if ((desiredPrimary && isSecondary) || (!desiredPrimary && isPrimary)) {
-        doc.swapPanes();
-      }
-    };
-    apply();
-    queueMicrotask(apply);
+  function positionExistingPane(slot: SplitPaneSlot, side: "left" | "right"): boolean {
+    const current = layout();
+    const currentSlot = slotFor(slot);
+    if (!currentSlot) return false;
+    if (!current.split) return true;
+    const plan = planSplitDrop(current, slot, side);
+    applyDesiredLeft(plan.desiredLeft);
+    return true;
   }
 
   async function handleDrop(event: DragEvent) {
@@ -287,6 +299,7 @@ export function DesktopStage(props: {
     }
     event.preventDefault();
     const side = sideFromPointer(event);
+    const before = layout();
     resetDrag();
     const payload = readDockDragPayload(event);
     if (!payload) return;
@@ -297,25 +310,34 @@ export function DesktopStage(props: {
     }
 
     if (payload.kind === "orchestrator") {
-      await doc.openOrchestrator(true);
-      placeDroppedSlot("chat", side);
+      if (positionExistingPane("chat", side)) return;
+      const plan = planSplitDrop(before, "chat", side);
+      await doc.openOrchestrator(true, { companion: plan.companion });
+      applyDesiredLeft(plan.desiredLeft);
       return;
-    } else if (payload.kind === "ide") {
+    }
+    if (payload.kind === "ide") {
       if (positionExistingPane("ide", side)) return;
-      doc.setPanesSwapped(false);
-      await doc.openIDESpace(true);
-      placeDroppedSlot("ide", side);
-    } else if (payload.kind === "preview") {
+      const plan = planSplitDrop(before, "ide", side);
+      await doc.openIDESpace(true, plan.companion);
+      applyDesiredLeft(plan.desiredLeft);
+      return;
+    }
+    if (payload.kind === "preview") {
       if (positionExistingPane("preview", side)) return;
-      doc.setPanesSwapped(false);
-      await doc.openPreviewSpace(true);
-      placeDroppedSlot("preview", side);
-    } else if (payload.kind === "wiki") {
+      const plan = planSplitDrop(before, "preview", side);
+      await doc.openPreviewSpace(true, plan.companion);
+      applyDesiredLeft(plan.desiredLeft);
+      return;
+    }
+    if (payload.kind === "wiki") {
       if (space() === "wiki" && positionExistingPane("document", side)) return;
-      doc.setPanesSwapped(false);
-      await doc.openWikiSpace(true);
-      placeDroppedSlot("document", side);
-    } else if (payload.kind === "ticket") {
+      const plan = planSplitDrop(before, "document", side);
+      await doc.openWikiSpace(true, plan.companion);
+      applyDesiredLeft(plan.desiredLeft);
+      return;
+    }
+    if (payload.kind === "ticket") {
       if (
         space() === "ticket" &&
         doc.activeWorkspaceTab()?.ticketID === payload.ticketID &&
@@ -323,9 +345,9 @@ export function DesktopStage(props: {
       ) {
         return;
       }
-      doc.setPanesSwapped(false);
-      doc.openTicketBeside(payload.ticketID);
-      placeDroppedSlot("document", side);
+      const plan = planSplitDrop(before, "document", side);
+      doc.openTicketBeside(payload.ticketID, plan.companion);
+      applyDesiredLeft(plan.desiredLeft);
     }
   }
 

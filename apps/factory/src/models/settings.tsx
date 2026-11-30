@@ -1,4 +1,9 @@
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import {
+  SettingsAuthorityBadge,
+  type SettingsScopeOption,
+  SettingsScopeTabs,
+} from "../ui/settings-controls";
 import { ProjectModelSettings } from "./project-settings";
 import { SystemModelSettings } from "./system-settings";
 
@@ -13,13 +18,26 @@ export function ModelSettings(props: {
   scope?: ModelScope | undefined;
   onModelsChanged?: (() => Promise<void>) | undefined;
 }) {
-  const scopes = createMemo(() => {
-    const items: Array<{ id: ModelScope; label: string }> = [];
-    if (props.systemManager) items.push({ id: "system", label: "Factory defaults" });
+  const scopes = createMemo((): SettingsScopeOption<ModelScope>[] => {
+    const items: SettingsScopeOption<ModelScope>[] = [];
+    if (props.systemManager)
+      items.push({
+        id: "system",
+        label: "Factory defaults",
+        hint: "Installation-wide defaults and API connections",
+      });
     if (props.project && props.projectManager)
-      items.push({ id: "project", label: `Project · ${props.project.name}` });
+      items.push({
+        id: "project",
+        label: `Project · ${props.project.name}`,
+        hint: "Shared defaults for this Project",
+      });
     if (props.project && props.developer !== false)
-      items.push({ id: "personal", label: `My overrides · ${props.project.name}` });
+      items.push({
+        id: "personal",
+        label: "My overrides",
+        hint: `Your personal model overrides for ${props.project.name}`,
+      });
     return items;
   });
 
@@ -45,32 +63,44 @@ export function ModelSettings(props: {
 
   const activeScope = () => selectedScope();
 
-  const description = () =>
+  const authority = () =>
     activeScope() === "system"
-      ? "Defaults, API connections, and allowed choices for everyone in Factory."
+      ? {
+          label: "Factory admin",
+          tone: "system" as const,
+          detail: "Changes apply to all Projects unless overridden.",
+        }
       : activeScope() === "project"
-        ? `Defaults for ${props.project?.name}. Developers can use permitted personal overrides.`
-        : "Your model choices for this Project. Unset values follow inherited defaults.";
+        ? {
+            label: "Project defaults",
+            tone: "project" as const,
+            detail: `Shared defaults for ${props.project?.name ?? "this Project"}.`,
+          }
+        : {
+            label: "Personal overrides",
+            tone: "personal" as const,
+            detail: "Only affects your own new work in this Project.",
+          };
 
   return (
     <section class="settings-configuration" aria-label="Agent settings">
       <div class="model-settings-scope-wrap">
         <div class="settings-scope-bar">
-          <p class="settings-scope-description">{description()}</p>
           <Show when={scopes().length > 1}>
-            <label class="settings-scope-picker">
-              Scope
-              <select
-                aria-label="Models scope"
-                value={activeScope()}
-                onChange={(event) => setSelectedScope(event.currentTarget.value as ModelScope)}
-              >
-                <For each={scopes()} keyed={(item) => item.id}>
-                  {(item) => <option value={item().id}>{item().label}</option>}
-                </For>
-              </select>
-            </label>
+            <SettingsScopeTabs
+              label="Models scope"
+              options={scopes()}
+              value={activeScope()}
+              onChange={(next) => setSelectedScope(next)}
+            />
           </Show>
+          <div class="settings-scope-bar-controls">
+            <SettingsAuthorityBadge
+              label={authority().label}
+              tone={authority().tone}
+              detail={authority().detail}
+            />
+          </div>
         </div>
       </div>
       <Show

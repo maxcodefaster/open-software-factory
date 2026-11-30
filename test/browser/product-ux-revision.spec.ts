@@ -87,7 +87,7 @@ test("Models and Skills are visible entry points in Settings", async ({ page }) 
   const aiTools = page
     .getByRole("navigation", { name: "Settings navigation" })
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "AI & Tools", exact: true }) });
+    .filter({ has: page.getByRole("heading", { name: "AI & Agents", exact: true }) });
   await expect(aiTools.getByRole("button", { name: "Models", exact: true })).toBeVisible({
     timeout: 3_000,
   });

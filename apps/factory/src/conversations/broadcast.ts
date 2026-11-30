@@ -20,27 +20,85 @@ function shortTicketRef(ticketID: string): string {
   return clean ? `TCK-${clean}` : "TCK";
 }
 
-function defaultBroadcastBody(
+function looksGerman(text: string): boolean {
+  return /[äöüßÄÖÜ]|\b(?:und|der|die|das|für|mit|nicht|bitte|oder|eine|einen|einem|auf|bei|über|wird|soll)\b/i.test(
+    text,
+  );
+}
+
+/**
+ * Composes a lively, concise Chief-of-Staff message (1-2 short sentences, zero
+ * robotic status stamps) in the Ticket's language so the Orchestrator stream
+ * reads like a capable staff engineer checking in.
+ */
+export function composeChiefOfStaffBroadcast(
   gate: WorkerGateKind,
   ref: string,
   title: string,
   summary?: string,
 ): string {
   const detail = summary?.trim();
+  const german = looksGerman(`${title} ${detail ?? ""}`);
+  const cleanDetail =
+    detail && detail.toLowerCase() !== title.toLowerCase() && detail.length <= 160
+      ? detail.replace(/[.!?]+$/, "")
+      : undefined;
+
   if (gate === "needs-reply") {
-    return detail
-      ? `Need your input on ${ref}: ${detail}`
-      : `Need your input on ${ref} (${title}).`;
+    if (german) {
+      return cleanDetail
+        ? `Kurze Rückfrage zu ${title} (${ref}): ${cleanDetail} — magst du kurz antworten?`
+        : `Ich brauche kurz deine Entscheidung zu ${title} (${ref}), bevor ich weitergehe.`;
+    }
+    return cleanDetail
+      ? `Quick question on ${title} (${ref}): ${cleanDetail} — mind weighing in?`
+      : `Quick question on ${title} (${ref}) before we lock the spec — mind taking a look?`;
   }
   if (gate === "ready-for-review") {
-    return detail
-      ? `${ref} is ready for review — ${detail}`
-      : `${ref} (${title}) is ready for review.`;
+    if (german) {
+      return cleanDetail
+        ? `${title} (${ref}) steht zur Prüfung bereit — ${cleanDetail}. Schau gern kurz drüber.`
+        : `${title} (${ref}) ist durchgebaut und die Checks sind grün — magst du kurz drüberschauen?`;
+    }
+    return cleanDetail
+      ? `${title} (${ref}) is ready for your eye — ${cleanDetail}.`
+      : `${title} (${ref}) is built and checks are green — want to take a quick look?`;
   }
   if (gate === "blocked") {
-    return detail ? `${ref} needs attention: ${detail}` : `${ref} (${title}) hit a blocker.`;
+    if (german) {
+      return cleanDetail
+        ? `${title} (${ref}) hängt gerade: ${cleanDetail}. Soll ich es anders angehen?`
+        : `${title} (${ref}) braucht kurz deine Aufmerksamkeit, bevor es weitergeht.`;
+    }
+    return cleanDetail
+      ? `${title} (${ref}) hit a snag: ${cleanDetail}. Want to take a quick look?`
+      : `${title} (${ref}) hit a blocker and needs your input before continuing.`;
   }
-  return detail ? `${ref} delivered — ${detail}` : `${ref} (${title}) was delivered.`;
+  if (german) {
+    return cleanDetail
+      ? `${title} (${ref}) ist live — ${cleanDetail}.`
+      : `${title} (${ref}) ist gemerged und live.`;
+  }
+  return cleanDetail
+    ? `${title} (${ref}) is shipped — ${cleanDetail}.`
+    : `${title} (${ref}) is merged and live.`;
+}
+
+export type BroadcastPhraser = (input: {
+  projectId: string;
+  userId: string;
+  ticketId: string;
+  gate: WorkerGateKind;
+  ref: string;
+  title: string;
+  summary?: string | undefined;
+  entryIds: readonly string[];
+}) => void;
+
+let activePhraser: BroadcastPhraser | undefined;
+
+export function registerBroadcastPhraser(phraser: BroadcastPhraser | undefined): void {
+  activePhraser = phraser;
 }
 
 /**
@@ -67,12 +125,16 @@ export async function broadcastWorkerGateIn(
     .limit(1);
   const title = ticketRow?.title?.trim() || "Ticket";
   const ref = shortTicketRef(input.ticketId);
-  const body = defaultBroadcastBody(input.gate, ref, title, input.summary);
+  const body = composeChiefOfStaffBroadcast(input.gate, ref, title, input.summary);
 
   // Target existing main Orchestrator conversations for this project (prefer specific user if given,
   // otherwise all existing project orchestrator threads so the active user always sees the update).
   const conversations = await db
-    .select({ id: ticketConversation.id, mode: ticketConversation.mode })
+    .select({
+      id: ticketConversation.id,
+      mode: ticketConversation.mode,
+      createdBy: ticketConversation.createdBy,
+    })
     .from(ticketConversation)
     .where(
       and(
@@ -89,6 +151,7 @@ export async function broadcastWorkerGateIn(
     summary: input.summary?.trim() || title,
   };
 
+  const createdEntryIds: string[] = [];
   for (const conv of conversations) {
     const existing = await db
       .select({ id: conversationEntry.id })
@@ -105,7 +168,7 @@ export async function broadcastWorkerGateIn(
       .limit(1);
     if (existing.length > 0) continue;
 
-    await appendConversationEntry(transaction, conv.id, {
+    const inserted = await appendConversationEntry(transaction, conv.id, {
       kind: "agent-message",
       actor: "project-agent",
       mode: conv.mode,
@@ -114,6 +177,28 @@ export async function broadcastWorkerGateIn(
       citations: [],
       inReplyToEntryId: null,
       requirementRevisionId: null,
+    });
+    if (inserted?.id) createdEntryIds.push(inserted.id);
+  }
+
+  const phraserUserId = input.userId ?? conversations[0]?.createdBy;
+  if (createdEntryIds.length > 0 && activePhraser && phraserUserId) {
+    const phraser = activePhraser;
+    queueMicrotask(() => {
+      try {
+        phraser({
+          projectId: input.projectId,
+          userId: phraserUserId,
+          ticketId: input.ticketId,
+          gate: input.gate,
+          ref,
+          title,
+          summary: input.summary,
+          entryIds: createdEntryIds,
+        });
+      } catch {
+        // Non-blocking: the instant fallback message is already persisted.
+      }
     });
   }
 }

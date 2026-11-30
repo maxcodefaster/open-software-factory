@@ -59,11 +59,12 @@
 .signin-form {
   min-height: 0;
   padding: var(--space-8);
-  border: 1px solid var(--line-default);
+  border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-xl);
   background: var(--material-window);
+  background-image: var(--glass-sheen);
   box-shadow: var(--shadow-window);
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-window);
 }
 
 .signin-copy {
@@ -181,9 +182,16 @@
 
 .signin-form button {
   margin-top: var(--space-3);
+  border-color: color-mix(in srgb, var(--color-river-deep) 64%, white 36%);
   color: var(--color-ink-inverse);
-  background: var(--color-ink);
-  box-shadow: var(--shadow-control);
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen);
+  box-shadow: var(--shadow-primary);
+}
+
+.signin-form button:hover:not(:disabled) {
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen-hover);
 }
 
 @media (max-width: 760px) {

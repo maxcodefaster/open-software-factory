@@ -164,6 +164,17 @@ export function postWorkspaceSelection(
     frame?.contentWindow?.postMessage({ type: "factory:select-workspace", workspaceID }, origin);
 }
 
+export function postThemePreference(
+  frame: HTMLIFrameElement | undefined,
+  origin: string | undefined,
+  allowed: boolean,
+  ready: boolean,
+  theme: "light" | "dark",
+) {
+  if (allowed && ready && origin)
+    frame?.contentWindow?.postMessage({ type: "factory:set-theme", theme }, origin);
+}
+
 export function postActivityNavigation<Target extends { id: string; workspaceID: string }>(
   frame: HTMLIFrameElement | undefined,
   origin: string | undefined,

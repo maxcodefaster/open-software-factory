@@ -70,18 +70,6 @@ export function WindowHeader(props: WindowHeaderProps) {
 
       <div class="desktop-pane-header-actions">
         {props.actions}
-        <Show when={props.split && Boolean(props.onSwap)}>
-          <button
-            type="button"
-            class="bare-icon window-utility-button"
-            aria-label="Swap left and right panes"
-            data-tip="Swap left & right panes"
-            data-tip-speed="quick"
-            onClick={() => props.onSwap?.()}
-          >
-            <span aria-hidden="true">⇄</span>
-          </button>
-        </Show>
         <Show when={Boolean(props.onClose)}>
           <button
             type="button"

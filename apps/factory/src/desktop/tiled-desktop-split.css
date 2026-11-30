@@ -34,10 +34,10 @@
 .stage-drop-zone {
   display: grid;
   place-items: center;
-  border: 2px dashed var(--line-default);
+  border: 1.5px dashed var(--glass-border-strong);
   border-radius: var(--radius-window);
-  background: color-mix(in srgb, var(--material-chrome) 46%, transparent);
-  backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--material-chrome) 52%, transparent);
+  backdrop-filter: blur(10px) saturate(1.4);
   transition:
     background var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
@@ -48,19 +48,21 @@
 .stage-drop-zone[data-active="true"] {
   border-style: solid;
   border-color: var(--color-river-deep);
-  background: color-mix(in srgb, var(--material-accent) 68%, transparent);
+  background: color-mix(in srgb, var(--color-river-deep) 18%, var(--material-chrome));
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--color-river-deep) 24%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-river-deep) 34%, transparent),
     var(--shadow-window);
 }
 
 .stage-drop-pill {
   padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-pill);
-  background: var(--material-window);
+  background: var(--material-popover);
+  background-image: var(--glass-sheen);
   color: var(--color-ink);
-  box-shadow: var(--shadow-control);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: var(--backdrop-popover);
   font: var(--weight-semibold) var(--text-sm) / 1.2 var(--font-interface);
   transition:
     background var(--duration-fast) var(--ease-standard),
@@ -69,8 +71,10 @@
 }
 
 .stage-drop-zone[data-active="true"] .stage-drop-pill {
-  border-color: var(--color-river-deep);
-  background: var(--color-river-deep);
+  border-color: color-mix(in srgb, var(--color-river-deep) 64%, white 36%);
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen);
+  box-shadow: var(--shadow-primary);
   color: var(--color-ink-inverse);
   transform: scale(1.04);
 }
@@ -109,11 +113,11 @@
 }
 
 .tiled-split-pane:not(.is-solo-board) {
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-window);
   background: var(--glass-strong);
   box-shadow: var(--shadow-window);
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-window);
 }
 
 .tiled-split-pane[hidden] {

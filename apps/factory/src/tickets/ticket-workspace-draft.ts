@@ -3,6 +3,11 @@ import type { RequirementContent } from "#requirement-domain/content";
 import { ticketDocumentInput } from "#requirement-domain/document";
 import type { TicketDocumentSave, TicketDraft } from "../change/contracts";
 import {
+  appendRequirementSectionMarkdown,
+  composeRequirementMarkdown,
+  parseRequirementMarkdown,
+} from "./requirement-markdown";
+import {
   canEditTicketSpecification,
   createDraftBlock,
   normalizedRequirement,
@@ -106,6 +111,9 @@ export function createTicketDraft(options: {
   const [draftNonGoals, setDraftNonGoals] = draftSignal((source) =>
     (source.requirement.nonGoals.length ? source.requirement.nonGoals : [""]).map(createDraftBlock),
   );
+  const [draftBodyMarkdown, setDraftBodyMarkdown] = draftSignal((source) =>
+    composeRequirementMarkdown(source.requirement, source.description),
+  );
 
   const separateSummary = () =>
     Boolean((options.props.latestRevision || proposal()) && draftSummary() !== draftDescription());
@@ -115,6 +123,29 @@ export function createTicketDraft(options: {
   function updateDescription(description: string) {
     setDraftDescription(description);
     if (!options.props.latestRevision && !proposal()) setDraftSummary(description);
+  }
+
+  function updateUnifiedMarkdown(markdown: string) {
+    setDraftBodyMarkdown(markdown);
+    const parsed = parseRequirementMarkdown(markdown);
+    setDraftSummary(parsed.summary);
+    setDraftAcceptance(
+      (parsed.acceptanceCriteria.length ? parsed.acceptanceCriteria : [""]).map(createDraftBlock),
+    );
+    setDraftNonGoals((parsed.nonGoals.length ? parsed.nonGoals : [""]).map(createDraftBlock));
+    if (!separateSummary()) {
+      setDraftDescription(parsed.summary);
+    }
+  }
+
+  function insertSectionMarkdown(section: "acceptance" | "non-goal"): string {
+    const next = appendRequirementSectionMarkdown(draftBodyMarkdown(), section);
+    beginEditing();
+    updateUnifiedMarkdown(next);
+    onSettled(() => {
+      if (ownsEditor()) scheduleAutosave();
+    });
+    return next;
   }
 
   const currentRequirement = (): RequirementContent =>
@@ -143,6 +174,7 @@ export function createTicketDraft(options: {
     setDraftNonGoals(
       (requirement.nonGoals.length ? requirement.nonGoals : [""]).map(createDraftBlock),
     );
+    setDraftBodyMarkdown(composeRequirementMarkdown(requirement, source.description));
     setSaveState((prev) =>
       prev.kind === "pristine"
         ? { kind: "pristine", saved: prev.saved }
@@ -278,6 +310,7 @@ export function createTicketDraft(options: {
           setDraftSummary(draft.requirement.summary);
           setDraftAcceptance(draft.requirement.acceptanceCriteria.map(createDraftBlock));
           setDraftNonGoals(draft.requirement.nonGoals.map(createDraftBlock));
+          setDraftBodyMarkdown(composeRequirementMarkdown(draft.requirement, draft.description));
         }
       }
       if (draft && !mismatchedProposal && !proposalID) onSettled(scheduleAutosave);
@@ -579,6 +612,9 @@ export function createTicketDraft(options: {
     setDescription: setDraftDescription,
     summary: draftSummary,
     setSummary: setDraftSummary,
+    bodyMarkdown: draftBodyMarkdown,
+    updateUnifiedMarkdown,
+    insertSectionMarkdown,
     acceptance: draftAcceptance,
     nonGoals: draftNonGoals,
     updateDescription,

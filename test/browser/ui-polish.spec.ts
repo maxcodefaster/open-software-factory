@@ -32,19 +32,19 @@ const desktopViewport = { width: 1440, height: 900 };
 const auditViewports = [desktopViewport, { width: 390, height: 844 }];
 const settingsGroups = [
   {
+    scope: "ai-tools",
+    heading: "AI & Agents",
+    labels: ["Skills", "MCP connections", "Models", "Self-Learning", "Usage & limits"],
+  },
+  {
     scope: "project",
     heading: "Project · UI polish",
     labels: ["Environments", "Inputs & delivery", "Releases", "Members", "Setup"],
   },
   {
-    scope: "ai-tools",
-    heading: "AI & Tools",
-    labels: ["Models", "Skills", "MCP connections", "Insights", "Usage & limits"],
-  },
-  {
     scope: "account",
     heading: "Account",
-    labels: ["Login & security"],
+    labels: ["Profile & security"],
   },
   {
     scope: "system",

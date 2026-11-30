@@ -199,14 +199,19 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) navigations.push(frame.url());
   });
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsPage(page, "Usage & limits", "AI & Tools");
+  await page.locator(".dock-avatar-trigger").click();
+  await page
+    .locator("#profile-popover")
+    .getByRole("button", { name: /Settings/ })
+    .click();
+  await chooseSettingsPage(page, "Usage & limits", "AI & Agents");
   const usage = page.getByRole("region", { name: "Usage & limits" });
   await expect(usage).toBeVisible();
-  const scopeSelect = usage.getByRole("combobox", { name: "Usage scope", exact: true });
-  await expect(scopeSelect).toBeVisible();
-  await scopeSelect.selectOption("system");
+  const factoryScope = usage
+    .getByRole("group", { name: "Usage scope", exact: true })
+    .getByRole("button", { name: "Factory", exact: true });
+  await expect(factoryScope).toBeVisible();
+  await factoryScope.click();
   await expect(usage.getByText("Partial estimate.", { exact: false })).toBeVisible({
     timeout: 5000,
   });
@@ -273,10 +278,16 @@ test("Usage settings retain exact saves and show truthful totals, prices and mea
     .getByRole("button")
     .filter({ hasText: projectSlug })
     .click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsPage(page, "Usage & limits", "AI & Tools");
-  if (await scopeSelect.isVisible()) await scopeSelect.selectOption("project");
+  await page.locator(".dock-avatar-trigger").click();
+  await page
+    .locator("#profile-popover")
+    .getByRole("button", { name: /Settings/ })
+    .click();
+  await chooseSettingsPage(page, "Usage & limits", "AI & Agents");
+  const projectScope = usage
+    .getByRole("group", { name: "Usage scope", exact: true })
+    .getByRole("button", { name: /^Project ·/ });
+  if (await projectScope.isVisible()) await projectScope.click();
   await expect(usage.getByText("Coding allowance $5", { exact: false })).toBeVisible();
   await expect(usage.getByRole("button", { name: "Edit limits", exact: true })).toHaveCount(0);
   await expect(usage.getByRole("button", { name: "Contract prices", exact: true })).toHaveCount(0);

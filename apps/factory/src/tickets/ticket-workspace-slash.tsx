@@ -565,22 +565,6 @@ export type TicketEditorPopoversController = ReturnType<typeof createTicketEdito
 export function TicketEditorPopovers(props: { controller: TicketEditorPopoversController }) {
   return (
     <>
-      <Show when={props.controller.voiceEditable()}>
-        <div
-          ref={props.controller.setEditorVoiceElement}
-          class={`ticket-editor-voice-anchor${props.controller.editorVoiceActive() ? " is-active" : ""}`}
-          role="toolbar"
-          aria-label="Voice dictation"
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <VoiceInputButton
-            compact
-            onStateChange={props.controller.handleEditorVoiceStateChange}
-            onTranscript={props.controller.applyEditorVoiceTranscript}
-          />
-        </div>
-      </Show>
-
       <Show when={props.controller.selectionToolbar()}>
         {(_toolbar) => (
           <div

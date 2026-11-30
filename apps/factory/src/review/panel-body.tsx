@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { ReviewFeedback, VisualReview } from "#conversation-domain/visual-review";
+import { Icon } from "../icon";
+import { ReviewComposer } from "./composer";
 import { executeReviewCommand, type PanelCommandContext } from "./panel-commands";
 import * as machine from "./panel-machine";
 import { ReviewFeedbackList } from "./panel-sections";
@@ -19,6 +21,7 @@ export type ReviewPanelBodyState = {
 };
 
 export function ReviewPanelBody(props: {
+  changeID: string;
   state: ReviewPanelBodyState;
   compact: boolean;
   hasExternalActions: boolean;
@@ -28,9 +31,12 @@ export function ReviewPanelBody(props: {
   feedbackID: string | undefined;
   userID: string;
   canDevelop: boolean;
+  livePreview?: (() => JSX.Element) | undefined;
+  onOpenPreview?: (() => void) | undefined;
   mediaURL(id: string): string;
   surfaceRect(): DOMRect | undefined;
   composer(): JSX.Element;
+  onSubmitGeneral(event: SubmitEvent): void;
   onReload(): void;
   setComposerPhase(updater: (prev: machine.ComposerPhase) => machine.ComposerPhase): void;
   onSelectedScenario(id: string): void;
@@ -43,6 +49,57 @@ export function ReviewPanelBody(props: {
   commandContext: PanelCommandContext;
 }) {
   const view = () => machine.reviewViewOf(props.state.loadState);
+  const [stageMode, setStageMode] = createSignal<"recording" | "preview">("recording");
+  const [stageFullscreen, setStageFullscreen] = createSignal(false);
+  const [pseudoFullscreen, setPseudoFullscreen] = createSignal(false);
+  let stageShell: HTMLDivElement | undefined;
+
+  const isFullscreen = () => stageFullscreen() || pseudoFullscreen();
+  const hasPreview = () => Boolean(props.livePreview || props.onOpenPreview);
+
+  createEffect(
+    () => props.changeID,
+    () => {
+      setStageMode("recording");
+      setPseudoFullscreen(false);
+    },
+  );
+
+  const onFullscreenChange = () => {
+    const active = Boolean(stageShell && document.fullscreenElement === stageShell);
+    setStageFullscreen(active);
+    if (!active) setPseudoFullscreen(false);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && pseudoFullscreen()) {
+      setPseudoFullscreen(false);
+    }
+  };
+  document.addEventListener("fullscreenchange", onFullscreenChange);
+  window.addEventListener("keydown", onKeyDown);
+  onCleanup(() => {
+    document.removeEventListener("fullscreenchange", onFullscreenChange);
+    window.removeEventListener("keydown", onKeyDown);
+  });
+
+  const toggleStageFullscreen = async () => {
+    if (!stageShell) return;
+    if (document.fullscreenElement === stageShell) {
+      await document.exitFullscreen().catch(() => {});
+      setPseudoFullscreen(false);
+      return;
+    }
+    if (pseudoFullscreen()) {
+      setPseudoFullscreen(false);
+      return;
+    }
+    try {
+      await stageShell.requestFullscreen();
+    } catch {
+      setPseudoFullscreen(true);
+    }
+  };
+
   return (
     <Show
       when={view()}
@@ -64,59 +121,138 @@ export function ReviewPanelBody(props: {
       }
     >
       {(currentView) => {
-        const inlineComposerOpen = () =>
+        const floatingPinnedComposerOpen = () =>
           !props.compact &&
           props.state.showComposer &&
-          props.state.composerPhase.capture?.context.source !== "recording";
-        const emptyDiscussion = () =>
+          props.state.composerPhase.capture?.context.source === "recording";
+        const showInlineGeneralBar = () =>
           !props.compact &&
-          props.state.visibleFeedback.length === 0 &&
-          !inlineComposerOpen() &&
-          !currentView().feedback.some((item) => item.state === "resolved");
+          !props.readOnly &&
+          !floatingPinnedComposerOpen() &&
+          props.state.composerPhase.kind !== "marking";
         return (
-          <div class="review-layout" data-empty-discussion={emptyDiscussion() ? "true" : "false"}>
+          <div class="review-layout">
             <Show when={!props.compact}>
-              <RecordingStage
-                view={currentView()}
-                viewKey={props.viewKey}
-                mediaURL={props.mediaURL}
-                active={props.active}
-                readOnly={props.readOnly}
-                locked={machine.isCommandLocked(props.state.commandState)}
-                hasDraftBody={Boolean(props.state.draft.body.trim())}
-                markingVideo={props.state.composerPhase.kind === "marking"}
-                selectedScenario={props.state.selectedScenario}
-                showRecordingComposer={
-                  props.state.showComposer &&
-                  props.state.composerPhase.capture?.context.source === "recording"
-                }
-                composer={props.composer()}
-                onCancelMarking={() => props.setComposerPhase(machine.cancelVideoMarking)}
-                onSelectedScenario={props.onSelectedScenario}
-                onOpenComposer={() => props.setComposerPhase(machine.openComposerKeepingPosition)}
-                onCapturedFrame={(captured: PanelReviewCapture) =>
-                  props.setComposerPhase((prev) => machine.startVideoMarking(prev, captured))
-                }
-                onSelectFramePoint={(x, y, rect) =>
-                  props.setComposerPhase((prev) =>
-                    machine.selectVideoFramePoint(
-                      prev,
-                      x,
-                      y,
-                      calculateComposerPosition(props.surfaceRect(), rect, x, y),
-                    ),
-                  )
-                }
-                onFocusFeedback={props.onFocusFeedback}
-                onError={props.onError}
-                onStageReady={props.onStageReady}
-              />
+              <div
+                ref={stageShell}
+                class={`review-stage-shell${pseudoFullscreen() ? " is-pseudo-fullscreen" : ""}${isFullscreen() ? " is-fullscreen" : ""}`}
+                data-stage-mode={stageMode()}
+              >
+                <div class="review-stage-bar">
+                  <div class="review-stage-switch" role="tablist" aria-label="QA view mode">
+                    <button
+                      type="button"
+                      role="tab"
+                      class="review-stage-tab"
+                      aria-selected={stageMode() === "recording" ? "true" : "false"}
+                      onClick={() => setStageMode("recording")}
+                    >
+                      <Icon name="play" />
+                      <span>Recording</span>
+                    </button>
+                    <Show when={hasPreview()}>
+                      <button
+                        type="button"
+                        role="tab"
+                        class="review-stage-tab"
+                        aria-selected={stageMode() === "preview" ? "true" : "false"}
+                        onClick={() => {
+                          if (props.livePreview) {
+                            setStageMode("preview");
+                          } else {
+                            props.onOpenPreview?.();
+                          }
+                        }}
+                      >
+                        <Icon name="preview" />
+                        <span>Live Preview</span>
+                      </button>
+                    </Show>
+                  </div>
+                  <div class="review-stage-bar-end">
+                    <button
+                      type="button"
+                      class="review-stage-fullscreen-btn"
+                      aria-label={isFullscreen() ? "Exit fullscreen" : "Fullscreen QA stage"}
+                      title={isFullscreen() ? "Exit fullscreen (Esc)" : "Fullscreen"}
+                      onClick={() => void toggleStageFullscreen()}
+                    >
+                      <Icon name={isFullscreen() ? "close" : "fullscreen"} />
+                      <span>{isFullscreen() ? "Exit" : "Fullscreen"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <Show
+                  when={stageMode() === "preview" && props.livePreview}
+                  fallback={
+                    <RecordingStage
+                      view={currentView()}
+                      viewKey={props.viewKey}
+                      mediaURL={props.mediaURL}
+                      active={props.active && stageMode() === "recording"}
+                      readOnly={props.readOnly}
+                      locked={machine.isCommandLocked(props.state.commandState)}
+                      hasDraftBody={Boolean(props.state.draft.body.trim())}
+                      markingVideo={props.state.composerPhase.kind === "marking"}
+                      selectedScenario={props.state.selectedScenario}
+                      showRecordingComposer={floatingPinnedComposerOpen()}
+                      composer={props.composer()}
+                      onCancelMarking={() => props.setComposerPhase(machine.cancelVideoMarking)}
+                      onSelectedScenario={props.onSelectedScenario}
+                      onOpenComposer={() =>
+                        props.setComposerPhase(machine.openComposerKeepingPosition)
+                      }
+                      onCapturedFrame={(captured: PanelReviewCapture) =>
+                        props.setComposerPhase((prev) => machine.startVideoMarking(prev, captured))
+                      }
+                      onSelectFramePoint={(x, y, rect) =>
+                        props.setComposerPhase((prev) =>
+                          machine.selectVideoFramePoint(
+                            prev,
+                            x,
+                            y,
+                            calculateComposerPosition(
+                              stageShell?.getBoundingClientRect() ?? props.surfaceRect(),
+                              rect,
+                              x,
+                              y,
+                            ),
+                          ),
+                        )
+                      }
+                      onFocusFeedback={props.onFocusFeedback}
+                      onError={props.onError}
+                      onStageReady={props.onStageReady}
+                      onRequestStageFullscreen={() => void toggleStageFullscreen()}
+                    />
+                  }
+                >
+                  {(renderPreview) => (
+                    <div class="review-live-preview-stage">{renderPreview()()}</div>
+                  )}
+                </Show>
+              </div>
             </Show>
-            <div
-              class="review-discussion"
-              data-inline-composer={inlineComposerOpen() ? "true" : undefined}
-            >
-              <Show when={inlineComposerOpen()}>{props.composer()}</Show>
+
+            <div class="review-discussion">
+              <Show when={showInlineGeneralBar()}>
+                <ReviewComposer
+                  attachmentScopeKey={`feedback:${props.changeID}:general`}
+                  body={props.state.draft.body}
+                  kind="thread"
+                  busy={machine.isCommandBusy(props.state.commandState)}
+                  locked={Boolean(machine.pendingRetryCommand(props.state.commandState))}
+                  active={props.state.showComposer && !floatingPinnedComposerOpen()}
+                  inlineBar={true}
+                  placeholder="Add general feedback… (Enter to post)"
+                  onBody={(body) => props.setDraft((prev) => ({ ...prev, kind: "thread", body }))}
+                  onKind={(kind) => props.setDraft((prev) => ({ ...prev, kind }))}
+                  onSubmit={props.onSubmitGeneral}
+                  onCancel={() => props.setDraft((prev) => ({ ...prev, body: "" }))}
+                  onDismiss={() => props.setDraft((prev) => ({ ...prev, body: "" }))}
+                />
+              </Show>
               <ReviewFeedbackList
                 view={currentView()}
                 visibleFeedback={props.state.visibleFeedback}
@@ -133,7 +269,10 @@ export function ReviewPanelBody(props: {
                 onReply={(id, value) =>
                   props.setDraft((prev) => ({ ...prev, replies: { ...prev.replies, [id]: value } }))
                 }
-                onSeek={(item) => props.onSeek(item, currentView())}
+                onSeek={(item) => {
+                  setStageMode("recording");
+                  props.onSeek(item, currentView());
+                }}
                 onAction={(item, action, reply) =>
                   executeReviewCommand(props.commandContext, "update", {
                     commandId: crypto.randomUUID(),

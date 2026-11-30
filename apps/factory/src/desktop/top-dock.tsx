@@ -1,12 +1,15 @@
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import type { DesktopBackgroundKey } from "#interface-domain/background";
 import type { UserProfileSnapshot } from "../access/profile-settings";
 import { emptyResponseSchema, protocolRequest } from "../api-client";
+import { desktopBackgrounds } from "../artworks";
 import { plainErrorMessage } from "../command-error";
 import { Icon, type IconName } from "../icon";
 import type { InboxItem } from "../inbox/contracts";
 import { ticketReference } from "../projects/ticket-content";
 import { getSignOutDestination } from "../server-functions/access";
 import { serverCall } from "../server-functions/result";
+import { setThemePreference, type ThemePreference, themePreference } from "../theme";
 import type { DesktopProject, FactoryDesktopProps } from "./contracts";
 import type { DesktopSpaceKind, SplitPaneSlot } from "./desktop-space-state";
 import type { DesktopMenuOverlay } from "./window-state-machine";
@@ -91,6 +94,10 @@ export interface TopDockModel {
     category: "people" | "security" | "monitoring";
   }) => void;
   openShortcuts?: () => void;
+  canManageProject?: () => boolean;
+  backgroundSaves?: () => Record<string, boolean>;
+  desktopBackgroundKey?: () => DesktopBackgroundKey;
+  chooseDesktopBackground?: (key: DesktopBackgroundKey) => Promise<void>;
   setError: (message: string) => void;
 }
 
@@ -120,7 +127,14 @@ export function TopDock(props: {
   const model = untrack(() => props.model);
   const [signingOut, setSigningOut] = createSignal(false);
   const [avatarFailed, setAvatarFailed] = createSignal(false);
+  const [hoveredBackground, setHoveredBackground] = createSignal<DesktopBackgroundKey>();
   const currentUser = () => model.userProfile?.() ?? model.bootstrap.session.user;
+  const activeBackground = () => {
+    const key = hoveredBackground() ?? model.desktopBackgroundKey?.() ?? desktopBackgrounds[0]?.key;
+    return desktopBackgrounds.find((item) => item.key === key) ?? desktopBackgrounds[0];
+  };
+  const savingBackground = () =>
+    Boolean(model.backgroundSaves?.()[model.selectedProjectID() ?? ""]);
   const rawAvatarSrc = () => userAvatarUrl(currentUser());
   createEffect(rawAvatarSrc, () => {
     setAvatarFailed(false);
@@ -514,6 +528,99 @@ export function TopDock(props: {
                   )}
                 </Show>
               </div>
+              <fieldset class="dock-appearance-section" aria-label="Appearance">
+                <legend>Appearance</legend>
+                <div class="dock-appearance-segmented">
+                  <For
+                    each={
+                      [
+                        { id: "system", label: "System" },
+                        { id: "light", label: "Light" },
+                        { id: "dark", label: "Dark" },
+                      ] as readonly { id: ThemePreference; label: string }[]
+                    }
+                  >
+                    {(option) => (
+                      <button
+                        type="button"
+                        class="dock-appearance-option"
+                        aria-pressed={themePreference() === option.id ? "true" : "false"}
+                        onClick={() => setThemePreference(option.id)}
+                      >
+                        {option.label}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </fieldset>
+              <Show
+                when={
+                  model.selectedProject() &&
+                  model.desktopBackgroundKey &&
+                  model.chooseDesktopBackground
+                }
+              >
+                <fieldset
+                  class="dock-wallpaper-section"
+                  aria-label="Project background"
+                  aria-busy={savingBackground() ? "true" : "false"}
+                  onPointerLeave={() => setHoveredBackground(undefined)}
+                >
+                  <div class="dock-wallpaper-header">
+                    <legend>Wallpaper</legend>
+                    <Show
+                      when={savingBackground()}
+                      fallback={
+                        <Show when={model.canManageProject && !model.canManageProject()}>
+                          <small class="dock-wallpaper-lock">Managers only</small>
+                        </Show>
+                      }
+                    >
+                      <small class="dock-wallpaper-lock" role="status">
+                        Saving…
+                      </small>
+                    </Show>
+                  </div>
+                  <div class="dock-wallpaper-grid">
+                    <For each={desktopBackgrounds}>
+                      {(background) => {
+                        const selected = () => model.desktopBackgroundKey?.() === background.key;
+                        const canManage = () => model.canManageProject?.() ?? true;
+                        return (
+                          <button
+                            type="button"
+                            class="dock-wallpaper-swatch"
+                            aria-label={`${background.title} by ${background.artist}`}
+                            aria-pressed={selected() ? "true" : "false"}
+                            data-selected={selected() ? "true" : "false"}
+                            title={`${background.title} — ${background.artist} (${background.date})`}
+                            disabled={!canManage()}
+                            aria-disabled={savingBackground() ? "true" : undefined}
+                            onPointerEnter={() => setHoveredBackground(background.key)}
+                            onFocus={() => setHoveredBackground(background.key)}
+                            onBlur={() => setHoveredBackground(undefined)}
+                            onClick={() => void model.chooseDesktopBackground?.(background.key)}
+                          >
+                            <img src={background.image} alt="" loading="lazy" />
+                            <Show when={selected()}>
+                              <span class="dock-wallpaper-check" aria-hidden="true">
+                                ✓
+                              </span>
+                            </Show>
+                          </button>
+                        );
+                      }}
+                    </For>
+                  </div>
+                  <Show when={activeBackground()}>
+                    {(bg) => (
+                      <p class="dock-wallpaper-caption">
+                        <strong>{bg().title}</strong> · {bg().artist}
+                      </p>
+                    )}
+                  </Show>
+                </fieldset>
+              </Show>
               <button
                 type="button"
                 class="dock-signout-button"

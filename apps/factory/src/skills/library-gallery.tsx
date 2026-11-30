@@ -5,6 +5,11 @@ import type {
   SkillScope,
 } from "#conversation-domain/skill-library";
 import type { SkillRevision } from "#conversation-domain/skills";
+import {
+  SettingsAuthorityBadge,
+  type SettingsScopeOption,
+  SettingsScopeTabs,
+} from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 import { skillCover, skillSummary } from "./cover";
 import { type SkillFilters, skillAvailability } from "./gallery-state";
@@ -18,37 +23,66 @@ export function SkillManageContextBar(props: {
   projectId: string | undefined;
   projectName: string | undefined;
   onExitManage: () => void;
+  onEnterManage: (target: "project" | "system") => void;
   onChangeTarget: (target: "project" | "system") => void;
 }) {
+  const activeValue = (): SkillScope => (props.managing ? props.managementScope : "personal");
+  const options = (): SettingsScopeOption<SkillScope>[] => {
+    const items: SettingsScopeOption<SkillScope>[] = [
+      { id: "personal", label: "My skills", hint: "Your personal skill choices" },
+    ];
+    if (props.canManageProject && props.projectId) {
+      items.push({
+        id: "project",
+        label: `Project · ${props.projectName ?? "This Project"}`,
+        hint: "Shared defaults for this Project",
+      });
+    }
+    if (props.canManageSystem) {
+      items.push({
+        id: "system",
+        label: "Factory",
+        hint: "Installation-wide defaults for everyone",
+      });
+    }
+    return items;
+  };
+  const authority = () =>
+    activeValue() === "system"
+      ? {
+          label: "Managing Factory defaults",
+          tone: "system" as const,
+          detail: "Changes apply to everyone in Factory unless overridden.",
+        }
+      : activeValue() === "project"
+        ? {
+            label: "Managing Project defaults",
+            tone: "project" as const,
+            detail: `Shared defaults for ${props.projectName ?? "this Project"}.`,
+          }
+        : {
+            label: "Personal choices",
+            tone: "personal" as const,
+            detail: "Only affects your own sessions.",
+          };
+
   return (
     <div class="skill-library-context">
-      <nav aria-label="Skill library views">
-        <button
-          type="button"
-          class="quiet-button"
-          aria-pressed={props.managing ? "false" : "true"}
-          onClick={props.onExitManage}
-        >
-          Browse skills
-        </button>
-      </nav>
-      <label>
-        Manage defaults for
-        <select
-          value={props.managementScope}
-          onChange={(event) =>
-            props.onChangeTarget(event.currentTarget.value as "project" | "system")
-          }
-        >
-          <Show when={props.canManageProject && props.projectId}>
-            <option value="project">{props.projectName ?? "This Project"}</option>
-          </Show>
-          <Show when={props.canManageSystem}>
-            <option value="system">Everyone in Factory</option>
-          </Show>
-        </select>
-      </label>
-      <p>Shared defaults, not personal choices.</p>
+      <SettingsScopeTabs
+        label="Skill scope"
+        options={options()}
+        value={activeValue()}
+        onChange={(next) => {
+          if (next === "personal") props.onExitManage();
+          else if (!props.managing) props.onEnterManage(next);
+          else props.onChangeTarget(next);
+        }}
+      />
+      <SettingsAuthorityBadge
+        label={authority().label}
+        tone={authority().tone}
+        detail={authority().detail}
+      />
     </div>
   );
 }

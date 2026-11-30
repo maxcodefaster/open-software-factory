@@ -135,6 +135,7 @@ export type TicketWorkspaceProps = {
   onCancelImplementation?(): void;
   onOpenIDE(): void;
   onOpenPreview?: (() => void) | undefined;
+  livePreview?: (() => JSX.Element) | undefined;
   active?: boolean | undefined;
   onApproveDelivery(changeID: string): void;
   onRetryReview?(changeID: string): void;

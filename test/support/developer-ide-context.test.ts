@@ -90,6 +90,7 @@ function mountedEditor(commands: {
         ensureWorkspaceSource: async () => ({ ok: true, value: await commands.checkSource?.() }),
       },
       "../wait-elapsed": { createWaitElapsed: () => () => 0 },
+      "../theme": { resolvedTheme: () => "light" },
     },
     stubs: ["../ide-messages"],
     timers: {

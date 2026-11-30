@@ -21,6 +21,7 @@ export const saveDesktopState = createServerFn({ method: "POST" })
       const id = z.uuid().parse(projectID);
       const state = desktopStateInput.parse(input);
       const context = factoryFunctionContext();
+      await context.beforeWrite(false);
       return context.desktopState.save(context.actorID, id, state);
     }),
   );

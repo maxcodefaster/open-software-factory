@@ -1,4 +1,4 @@
-import { type Accessor, For, Match, Show, Switch } from "solid-js";
+import { type Accessor, createSignal, Match, Show, Switch } from "solid-js";
 import type { TechnicalDesignRevision } from "../change/contracts";
 import { Icon } from "../icon";
 import { ChangeGuide } from "../review/change-guide";
@@ -130,102 +130,11 @@ export function TicketReviewSection(props: {
             onThreadCount={props.onThreadCount}
             onActions={props.onActions}
             onOpenPreview={props.workspace.onOpenPreview}
+            livePreview={props.workspace.livePreview}
           />
         </section>
       )}
     </Show>
-  );
-}
-
-function SpecificationBlockList(props: {
-  heading: string;
-  headingLevel?: 2 | 3 | undefined;
-  listClass: string;
-  itemClass: string;
-  markerClass?: string | undefined;
-  numbered?: boolean | undefined;
-  ticketID: string;
-  field: "acceptance" | "non-goal";
-  labelPrefix: string;
-  placeholder: string;
-  addLabel: string;
-  editable: boolean;
-  items: ReadonlyArray<{ value: () => string; setValue: (value: string) => void }>;
-  richTextHandlers: (options: RichTextHandlerOptions) => RichTextHandlers;
-  onRegister: (index: number) => (element: HTMLElement) => void;
-  onAdd: () => number;
-  onInteract?: (() => void) | undefined;
-}) {
-  const populatedCount = () => props.items.filter((item) => item.value().trim().length > 0).length;
-  const elements = new Map<number, HTMLElement>();
-  let pendingFocusIndex: number | undefined;
-  const registerElement = (index: number) => {
-    const notify = props.onRegister(index);
-    return (element: HTMLElement) => {
-      elements.set(index, element);
-      notify(element);
-      if (pendingFocusIndex === index) {
-        pendingFocusIndex = undefined;
-        queueMicrotask(() => element.focus());
-      }
-    };
-  };
-  const handleAdd = () => {
-    const nextIndex = props.onAdd();
-    pendingFocusIndex = nextIndex;
-    queueMicrotask(() => {
-      const target = elements.get(nextIndex);
-      if (target && pendingFocusIndex === nextIndex) {
-        pendingFocusIndex = undefined;
-        target.focus();
-      }
-    });
-  };
-  return (
-    <div class="specification-block">
-      <div class="specification-block-heading">
-        <Show when={props.headingLevel === 2} fallback={<h3>{props.heading}</h3>}>
-          <h2>{props.heading}</h2>
-        </Show>
-        <Show when={populatedCount() > 0}>
-          <span class="specification-block-count" aria-hidden="true">
-            {populatedCount()}
-          </span>
-        </Show>
-      </div>
-      <div class={`${props.listClass} specification-block-list`}>
-        <For each={props.items}>
-          {(item, index) => (
-            <div class={`specification-list-item ${props.itemClass}`}>
-              <span class={props.markerClass} aria-hidden="true">
-                {props.numbered ? index() + 1 : "·"}
-              </span>
-              <RichTextSurface
-                attachmentScopeKey={`ticket:${props.ticketID}:${props.field}:${index()}`}
-                value={item.value()}
-                label={`${props.labelPrefix} ${index() + 1}`}
-                field={props.field}
-                editable={props.editable}
-                placeholder={props.placeholder}
-                class="specification-rich-text markdown-body"
-                onElement={registerElement(index())}
-                onFocus={() => props.onInteract?.()}
-                {...props.richTextHandlers({
-                  slash: true,
-                  update: item.setValue,
-                })}
-              />
-            </div>
-          )}
-        </For>
-      </div>
-      <Show when={props.editable}>
-        <button type="button" class="workspace-action specification-add-button" onClick={handleAdd}>
-          <Icon name="plus" />
-          <span>{props.addLabel}</span>
-        </button>
-      </Show>
-    </div>
   );
 }
 
@@ -235,37 +144,38 @@ export function TicketSpecificationSection(props: {
   canEditSpecification: boolean;
   specificationVisible: boolean;
   showChapterHeading: boolean;
-  acceptanceVisible: boolean;
-  nonGoalsVisible: boolean;
+  clampedUnderReview?: boolean | undefined;
   canClarify: boolean;
   clarifyDisabled: boolean;
-  onRevealAcceptance: () => void;
-  onRevealNonGoal: () => void;
-  onInteractAcceptance: () => void;
-  onInteractNonGoal: () => void;
+  onInsertAcceptance: () => void;
+  onInsertNonGoal: () => void;
   onClarify: () => void;
+  onRegisterBody?: ((element: HTMLElement) => void) | undefined;
   richTextHandlers: (options: RichTextHandlerOptions) => RichTextHandlers;
-  onRegisterAcceptance: (index: number) => (element: HTMLElement) => void;
-  onRegisterNonGoal: (index: number) => (element: HTMLElement) => void;
 }) {
-  const summaryText = () =>
-    props.draft.separateSummary() ? props.draft.summary() : props.draft.description();
-  const hasStructuredBlocks = () => props.acceptanceVisible || props.nonGoalsVisible;
+  const [expandedInReview, setExpandedInReview] = createSignal(false);
+  const bodyText = () => props.draft.bodyMarkdown();
+  const isLongBody = () => {
+    const text = bodyText().trim();
+    if (!text) return false;
+    return text.length > 320 || text.split("\n").length > 6;
+  };
+  const showClamped = () =>
+    Boolean(props.clampedUnderReview && !expandedInReview() && isLongBody());
   const showCanvasSuggestions = () =>
     props.canEditSpecification &&
-    !summaryText().trim() &&
-    !hasStructuredBlocks() &&
+    !bodyText().trim() &&
     !props.workspace.change &&
     !props.workspace.delivery &&
     !props.draft.proposal() &&
     !props.workspace.current.technicalDesigns?.length;
-  const isOpenCanvas = () => !props.showChapterHeading && !hasStructuredBlocks();
+  const isOpenCanvas = () => !props.showChapterHeading;
 
   return (
     <section
       id="ticket-product"
       tabindex="-1"
-      class={`ticket-requirements ticket-chapter${props.workspace.change ? " is-review-context" : ""}${isOpenCanvas() ? " is-open-canvas" : ""}`}
+      class={`ticket-requirements ticket-chapter${props.workspace.change ? " is-review-context" : ""}${isOpenCanvas() ? " is-open-canvas" : ""}${showClamped() ? " is-clamped" : ""}`}
       aria-label="Ticket requirements"
     >
       <Show when={props.showChapterHeading}>
@@ -274,28 +184,41 @@ export function TicketSpecificationSection(props: {
         </div>
       </Show>
       <div class="ticket-requirements-intro">
-        <RichTextSurface
-          attachmentScopeKey={`ticket:${props.workspace.current.ticket.id}:summary`}
-          value={summaryText()}
-          label={props.draft.separateSummary() ? "Specification summary" : "Ticket description"}
-          field="summary"
-          editable={props.canEditSpecification}
-          placeholder="Write freely, paste screenshots, or type / for blocks…"
-          class="ticket-inline-description ticket-specification-summary markdown-body"
-          {...props.richTextHandlers({
-            slash: true,
-            update: (value) => {
-              if (!props.draft.separateSummary()) props.draft.setDescription(value);
-              props.draft.setSummary(value);
-            },
-          })}
-        />
+        <div class={`ticket-body-clamp-wrap${showClamped() ? " is-clamped" : ""}`}>
+          <RichTextSurface
+            attachmentScopeKey={`ticket:${props.workspace.current.ticket.id}:summary`}
+            value={bodyText()}
+            label={props.draft.separateSummary() ? "Specification summary" : "Ticket description"}
+            field="summary"
+            editable={props.canEditSpecification}
+            placeholder="Write freely, paste screenshots, or type / for blocks…"
+            class="ticket-inline-description ticket-specification-summary markdown-body"
+            {...(props.onRegisterBody ? { onElement: props.onRegisterBody } : {})}
+            {...props.richTextHandlers({
+              slash: true,
+              update: (value) => props.draft.updateUnifiedMarkdown(value),
+            })}
+          />
+          <Show when={showClamped()}>
+            <div class="ticket-body-clamp-fade" aria-hidden="true" />
+          </Show>
+        </div>
+        <Show when={props.clampedUnderReview && isLongBody()}>
+          <button
+            type="button"
+            class="ticket-body-clamp-toggle"
+            aria-expanded={expandedInReview() ? "true" : "false"}
+            onClick={() => setExpandedInReview((open) => !open)}
+          >
+            {expandedInReview() ? "Show less" : "Show more"}
+          </button>
+        </Show>
         <Show when={showCanvasSuggestions()}>
           <div class="ticket-canvas-suggestions">
             <button
               type="button"
               class="workspace-action ticket-canvas-suggestion"
-              onClick={props.onRevealAcceptance}
+              onClick={props.onInsertAcceptance}
             >
               <Icon name="plus" />
               <span>Acceptance criteria</span>
@@ -303,7 +226,7 @@ export function TicketSpecificationSection(props: {
             <button
               type="button"
               class="workspace-action ticket-canvas-suggestion"
-              onClick={props.onRevealNonGoal}
+              onClick={props.onInsertNonGoal}
             >
               <Icon name="plus" />
               <span>Out of scope</span>
@@ -329,55 +252,6 @@ export function TicketSpecificationSection(props: {
         onOpen={props.workspace.dependencies.onOpen}
         onRemove={props.workspace.dependencies.onRemove}
       />
-
-      <Show when={props.specificationVisible && hasStructuredBlocks()}>
-        <section class="spec-section revision-section" aria-label="Specification">
-          <div
-            class={`specification-document ${props.canEditSpecification ? "editable" : "locked"}`}
-          >
-            <Show when={props.acceptanceVisible}>
-              <SpecificationBlockList
-                heading="Acceptance criteria"
-                headingLevel={props.showChapterHeading ? 3 : 2}
-                listClass="criteria-list"
-                itemClass="acceptance-item"
-                markerClass="requirement-marker"
-                numbered={true}
-                ticketID={props.workspace.current.ticket.id}
-                field="acceptance"
-                labelPrefix="Acceptance criterion"
-                placeholder="Add a verifiable outcome"
-                addLabel="Add criterion"
-                editable={props.canEditSpecification}
-                items={props.draft.acceptance()}
-                richTextHandlers={props.richTextHandlers}
-                onRegister={props.onRegisterAcceptance}
-                onAdd={props.draft.appendAcceptance}
-                onInteract={props.onInteractAcceptance}
-              />
-            </Show>
-            <Show when={props.nonGoalsVisible}>
-              <SpecificationBlockList
-                heading="Out of scope"
-                headingLevel={props.showChapterHeading ? 3 : 2}
-                listClass="plain-list"
-                itemClass="non-goal-item"
-                ticketID={props.workspace.current.ticket.id}
-                field="non-goal"
-                labelPrefix="Non-goal"
-                placeholder="Add an explicit exclusion"
-                addLabel="Add exclusion"
-                editable={props.canEditSpecification}
-                items={props.draft.nonGoals()}
-                richTextHandlers={props.richTextHandlers}
-                onRegister={props.onRegisterNonGoal}
-                onAdd={props.draft.appendNonGoal}
-                onInteract={props.onInteractNonGoal}
-              />
-            </Show>
-          </div>
-        </section>
-      </Show>
     </section>
   );
 }
@@ -444,6 +318,40 @@ export function TicketVersionHistoryDrawer(props: {
         onSelect={props.onSelect}
         onClose={props.onClose}
       />
+    </Show>
+  );
+}
+
+export function TicketTechnicalNotesDrawer(props: {
+  open: boolean;
+  workspace: TicketWorkspaceProps;
+  technical: TechnicalDesignRevision | undefined;
+  onEditing: (read: () => boolean) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Show when={props.open && props.technical}>
+      <aside class="ticket-technical-drawer" aria-label="Technical notes">
+        <header class="ticket-technical-drawer-header">
+          <strong>Technical notes</strong>
+          <button
+            type="button"
+            class="bare-icon"
+            aria-label="Close technical notes"
+            onClick={props.onClose}
+          >
+            <Icon name="close" />
+          </button>
+        </header>
+        <div class="ticket-technical-drawer-body">
+          <TicketTechnicalSection
+            workspace={props.workspace}
+            show={true}
+            technical={props.technical}
+            onEditing={props.onEditing}
+          />
+        </div>
+      </aside>
     </Show>
   );
 }

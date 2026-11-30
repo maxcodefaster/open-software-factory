@@ -199,8 +199,8 @@ test("real Settings show monitoring, save learning policy and isolate private ev
     await expect(nav).toBeVisible();
     await nav
       .locator("section")
-      .filter({ hasText: "AI & Tools" })
-      .getByRole("button", { name: "Insights", exact: true })
+      .filter({ hasText: "AI & Agents" })
+      .getByRole("button", { name: "Self-Learning", exact: true })
       .click();
     const monitor = page.getByRole("region", { name: "Factory monitoring" });
     await expect(monitor.getByRole("heading", { name: "Work, quality & cost" })).toBeVisible();
@@ -212,9 +212,10 @@ test("real Settings show monitoring, save learning policy and isolate private ev
     await expect(
       monitor.locator(".work-proposal-heading").getByText(proposal.title, { exact: true }),
     ).toBeVisible();
-    await monitor.getByRole("button", { name: /^History & evidence/ }).click();
     const stream = monitor.getByRole("region", { name: "Learning history overview" });
+    await expect(stream).toBeVisible();
     await expect(stream.locator(".learning-flow-node")).toHaveCount(2);
+    await expect(stream.locator(".learning-flow-anchor")).toHaveCount(2);
     await expect(stream).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect
       .poll(() =>
@@ -356,8 +357,8 @@ test("real Settings show monitoring, save learning policy and isolate private ev
         exact: true,
       }),
     ).toBeVisible();
-    await monitor.locator(".work-history > summary").click();
     await expect(stream.locator(".learning-flow-node")).toHaveCount(1);
+    await expect(stream.locator(".learning-flow-anchor")).toHaveCount(2);
     await expect(stream.getByRole("button", { name: /Review of 1 work case/ })).toBeVisible();
     await expect(
       stream.getByRole("button", { name: new RegExp(editProposal.content.title) }),

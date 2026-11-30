@@ -1,6 +1,8 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": ".factory/test-results/tsconfig.tsbuildinfo",
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],

@@ -181,16 +181,23 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
           const existing = previousById.get(item.id);
           const failure = item.failure ?? undefined;
           if (existing) {
-            const nextState =
-              item.state === "delivering" ||
-              item.state === "delivered" ||
-              item.state === "failed" ||
-              item.state === "cancelled"
-                ? item.state
-                : existing.state;
-            if (existing.state !== nextState || existing.failure !== failure) {
+            const nextBranchName = item.branchName || existing.branchName;
+            const nextBaseSha = item.baseSha || existing.baseSha;
+            if (
+              existing.state !== item.state ||
+              existing.failure !== failure ||
+              existing.branchName !== nextBranchName ||
+              existing.baseSha !== nextBaseSha
+            ) {
               changed = true;
-              return { ...existing, state: nextState, ...(failure ? { failure } : {}) };
+              return {
+                ...existing,
+                branchName: nextBranchName,
+                baseSha: nextBaseSha,
+                state: item.state,
+                version: Math.max(existing.version ?? 0, item.version),
+                ...(failure ? { failure } : {}),
+              };
             }
             return existing;
           }
@@ -199,8 +206,8 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
             id: item.id,
             projectId: item.projectId,
             ticketId: item.ticketId,
-            branchName: "",
-            baseSha: "",
+            branchName: item.branchName,
+            baseSha: item.baseSha,
             state: item.state,
             branchState: "",
             version: item.version,
@@ -313,6 +320,7 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
     },
     async () => {
       await refreshTicketDetail();
+      dependencies.setSyncError("");
     },
     (cause) =>
       dependencies.setSyncError(
@@ -333,7 +341,10 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
           }
         : null;
     },
-    () => refreshConversation(),
+    async () => {
+      await refreshConversation();
+      dependencies.setSyncError("");
+    },
     (cause) =>
       dependencies.setSyncError(
         cause instanceof Error
@@ -349,7 +360,10 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
         ? { projectId, scope: "knowledge", resourceId: projectId }
         : null;
     },
-    (signal) => dependencies.refreshKnowledge(signal),
+    async (signal) => {
+      await dependencies.refreshKnowledge(signal);
+      dependencies.setSyncError("");
+    },
     (cause) =>
       dependencies.setSyncError(
         cause instanceof Error ? plainErrorMessage(cause.message) : "Wiki updates are unavailable",

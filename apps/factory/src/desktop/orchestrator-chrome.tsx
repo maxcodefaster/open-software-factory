@@ -12,11 +12,36 @@ interface CompletedReceipt {
   readonly label: string;
 }
 
+function naturalInboxBroadcastCopy(item: InboxItem, title: string): string {
+  const ref = item.ticketId ? ` (${ticketReference(item.ticketId)})` : "";
+  const german = /[äöüßÄÖÜ]|\b(?:und|der|die|das|für|mit|nicht|bitte|oder|eine|einen)\b/i.test(
+    title,
+  );
+  if (item.target === "review") {
+    return german
+      ? `${title}${ref} ist fertig zur Prüfung — schau gern kurz drüber.`
+      : `${title}${ref} is ready for a quick review — want to take a look?`;
+  }
+  if (item.target === "coding") {
+    return german
+      ? `Kurzer Stopp bei ${title}${ref} — der Build braucht dein OK, bevor es weitergeht.`
+      : `Quick check-in on ${title}${ref} — the build needs your input to continue.`;
+  }
+  if (item.target === "conversation") {
+    return german
+      ? `Ich hab noch eine kurze Frage zu ${title}${ref}, bevor wir die Spec festzurren.`
+      : `Quick question on ${title}${ref} before we lock down the spec.`;
+  }
+  return german
+    ? `${title}${ref} steht bereit — magst du kurz reinschauen?`
+    : `${title}${ref} needs a quick look when you have a moment.`;
+}
+
 function inboxKindTag(item: InboxItem): string {
   if (item.target === "review") return "Ready for review";
   if (item.target === "coding") return "Build needs you";
   if (item.target === "conversation") return "Needs your reply";
-  return "Needs you";
+  return "Ready for review";
 }
 
 function isRunningChange(change: Change, projectID: string | undefined): boolean {
@@ -537,7 +562,7 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
           {(item) => {
             const ticketID = () => item().ticketId ?? undefined;
             const title = () => item().ticketTitle || item().title;
-            const isReview = () => item().target === "review";
+            const isReview = () => item().target === "review" || item().target === "ticket";
             const ctaLabel = () => (isReview() ? "Review →" : "Reply →");
             const openAction = () => {
               const id = ticketID();
@@ -565,7 +590,9 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
                   </Show>
                   <span class="orchestrator-broadcast-state">{inboxKindTag(item())}</span>
                 </span>
-                <span class="orchestrator-broadcast-body">{title()}</span>
+                <span class="orchestrator-broadcast-body">
+                  {naturalInboxBroadcastCopy(item(), title())}
+                </span>
                 <span class="orchestrator-broadcast-cta">{ctaLabel()}</span>
               </button>
             );

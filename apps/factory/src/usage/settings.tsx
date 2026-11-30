@@ -4,6 +4,12 @@ import type { currentComputeView, UsageSettingsView } from "#conversation-domain
 import { plainErrorMessage } from "../command-error";
 import { serverCall } from "../server-functions/result";
 import { getCurrentCompute, getUsage, saveUsage } from "../server-functions/usage";
+import {
+  SettingsAuthorityBadge,
+  SettingsCard,
+  type SettingsScopeOption,
+  SettingsScopeTabs,
+} from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 import "./settings.css";
 import { ContractPrices } from "./contract-prices";
@@ -168,50 +174,57 @@ export function UsageSettings(props: {
     return parts.join(" · ");
   };
 
+  const scopeOptions = createMemo((): SettingsScopeOption<"project" | "system">[] => {
+    const items: SettingsScopeOption<"project" | "system">[] = [];
+    if (effectiveProjectID()) {
+      items.push({ id: "project", label: `Project · ${props.project?.name ?? "Active project"}` });
+    }
+    if (props.systemManager || !effectiveProjectID()) {
+      items.push({ id: "system", label: "Factory" });
+    }
+    return items;
+  });
+
+  const authority = () => {
+    const current = view();
+    if (!activeProjectID()) {
+      return {
+        label: "Factory admin",
+        tone: "system" as const,
+        detail: "Installation-wide usage, allowances, and contract prices.",
+      };
+    }
+    if (current && !current.canEdit) {
+      return {
+        label: "Your usage · View only",
+        tone: "readonly" as const,
+        detail: "Project Manager access required to edit limits.",
+      };
+    }
+    return {
+      label: "Project limits",
+      tone: "project" as const,
+      detail: "View team usage and edit optional Project limits.",
+    };
+  };
+
   return (
     <section class="usage-settings" aria-label="Usage & limits">
       <div class="settings-scope-bar">
-        <p>
-          {(() => {
-            const current = view();
-            return current
-              ? `This calendar month · ${current.timezone}. Estimates use observed consumption and saved rates.`
-              : "Observed consumption, compute allocation, and optional allowances.";
-          })()}
-        </p>
-        <div class="settings-section-actions">
-          <Show when={canSwitchScope()}>
-            <label class="settings-scope-picker">
-              Scope
-              <select
-                aria-label="Usage scope"
-                value={selectedScope()}
-                onChange={(event) =>
-                  setSelectedScope(event.currentTarget.value as "project" | "system")
-                }
-              >
-                <option value="project">Project · {props.project?.name ?? "Active project"}</option>
-                <option value="system">Factory</option>
-              </select>
-            </label>
-          </Show>
-          <Show when={view()?.canEdit}>
-            <button
-              type="button"
-              class="quiet-button"
-              onClick={() => {
-                setError("");
-                setLimitsOpen(true);
-              }}
-            >
-              Edit limits
-            </button>
-          </Show>
-          <Show when={!activeProjectID() && view()?.canEdit}>
-            <button type="button" class="quiet-button" onClick={() => setPricesOpen(true)}>
-              Contract prices
-            </button>
-          </Show>
+        <Show when={canSwitchScope()}>
+          <SettingsScopeTabs
+            label="Usage scope"
+            options={scopeOptions()}
+            value={selectedScope()}
+            onChange={(next) => setSelectedScope(next)}
+          />
+        </Show>
+        <div class="settings-scope-bar-controls">
+          <SettingsAuthorityBadge
+            label={authority().label}
+            tone={authority().tone}
+            detail={authority().detail}
+          />
         </div>
       </div>
 
@@ -243,48 +256,73 @@ export function UsageSettings(props: {
         when={view()}
         fallback={
           <Show when={!error()}>
-            <p role="status">Loading usage…</p>
+            <div class="settings-loading-skeleton" role="status">
+              Loading usage…
+            </div>
           </Show>
         }
       >
         {(value) => (
           <>
-            <div class="usage-totals">
-              <section>
-                <span>Coding</span>
-                <strong>{usd(coding()?.knownNanoUSD ?? "0")}</strong>
-                <small>
-                  {coding()?.warning
-                    ? "Allowance needs attention"
-                    : "Measured separately from Project-agent work"}
-                </small>
-              </section>
-              <section>
-                <span>Project agent</span>
-                <strong>{usd(value().projectAgentTotal.knownNanoUSD)}</strong>
-                <small>Research, Requirements, Wiki and setup</small>
-              </section>
-            </div>
-            <Show
-              when={
-                value().summary.some((row) => row.incomplete) ||
-                coding()?.incomplete ||
-                value().projectAgentTotal.incomplete
+            <SettingsCard
+              title="Monthly consumption"
+              description={`This calendar month · ${value().timezone}. Estimated from observed tokens and saved rates.`}
+              footerHint="Start thresholds are estimates, not invoice caps. Limits never stop IDE access or ongoing calls."
+              footer={
+                <>
+                  <Show when={value().canEdit}>
+                    <button
+                      type="button"
+                      class="quiet-button"
+                      onClick={() => {
+                        setError("");
+                        setLimitsOpen(true);
+                      }}
+                    >
+                      Edit limits
+                    </button>
+                  </Show>
+                  <Show when={!activeProjectID() && value().canEdit}>
+                    <button type="button" class="quiet-button" onClick={() => setPricesOpen(true)}>
+                      Contract prices
+                    </button>
+                  </Show>
+                </>
               }
             >
-              <p class="usage-note" role="status">
-                Partial estimate. Missing counters or prices are unknown, not free usage.
-              </p>
-            </Show>
-            <Show when={!value().allowed}>
-              <p role="status">
-                {value().reason === "accounting-incomplete"
-                  ? "New Coding work waits for complete accounting."
-                  : "The Coding start allowance is used. Existing work has its finish reserve."}
-              </p>
-            </Show>
-            <section class="settings-section" aria-label="Active limits">
-              <div class="settings-rows">
+              <div class="usage-totals">
+                <section>
+                  <span>Coding</span>
+                  <strong>{usd(coding()?.knownNanoUSD ?? "0")}</strong>
+                  <small>
+                    {coding()?.warning ? "Allowance needs attention" : "Implementation runs"}
+                  </small>
+                </section>
+                <section>
+                  <span>Project agent</span>
+                  <strong>{usd(value().projectAgentTotal.knownNanoUSD)}</strong>
+                  <small>Research, Requirements &amp; Wiki</small>
+                </section>
+              </div>
+              <Show
+                when={
+                  value().summary.some((row) => row.incomplete) ||
+                  coding()?.incomplete ||
+                  value().projectAgentTotal.incomplete
+                }
+              >
+                <p class="usage-note" role="status">
+                  Partial estimate. Missing counters or prices are unknown, not free.
+                </p>
+              </Show>
+              <Show when={!value().allowed}>
+                <p role="status" class="usage-note">
+                  {value().reason === "accounting-incomplete"
+                    ? "New Coding work waits for complete accounting."
+                    : "Coding start allowance reached; existing work uses its finish reserve."}
+                </p>
+              </Show>
+              <div class="settings-rows usage-limits-summary">
                 <div class="settings-row">
                   <div class="settings-row-copy">
                     <strong>Active limits</strong>
@@ -294,21 +332,21 @@ export function UsageSettings(props: {
                         Resets{" "}
                         {coding()?.reset
                           ? new Date(coding()?.reset ?? "").toLocaleDateString()
-                          : "at the next calendar month"}
+                          : "next calendar month"}
                         .
                       </small>
                     </Show>
                   </div>
                 </div>
               </div>
-            </section>
+            </SettingsCard>
+
             <Show when={value().summary.length}>
-              <section class="settings-section usage-breakdown" aria-label="Model usage">
-                <div class="settings-section-header">
-                  <div>
-                    <h3>{value().detailScope === "own" ? "Your model usage" : "Model usage"}</h3>
-                  </div>
-                </div>
+              <SettingsCard
+                title={value().detailScope === "own" ? "Your model usage" : "Model usage"}
+                description="Observed token usage and estimated spend by model."
+                class="usage-breakdown"
+              >
                 <section class="usage-table" aria-label="Model usage table" tabindex="0">
                   <table>
                     <thead>
@@ -344,20 +382,13 @@ export function UsageSettings(props: {
                     </tbody>
                   </table>
                 </section>
-              </section>
+              </SettingsCard>
             </Show>
-            <section class="settings-section">
-              <div class="settings-section-header">
-                <div>
-                  <h3>Compute allocation</h3>
-                  <p>
-                    {value().allocation.sandboxes} execution{" "}
-                    {value().allocation.sandboxes === 1 ? "Sandbox" : "Sandboxes"} ·{" "}
-                    {value().allocation.cpuMilli} millicores · {value().allocation.memoryMiB} MiB
-                    reserved. Includes preparation and pending cleanup.
-                  </p>
-                </div>
-              </div>
+
+            <SettingsCard
+              title="Compute allocation"
+              description={`${value().allocation.sandboxes} execution ${value().allocation.sandboxes === 1 ? "Sandbox" : "Sandboxes"} · ${value().allocation.cpuMilli} millicores · ${value().allocation.memoryMiB} MiB reserved.`}
+            >
               <Show
                 when={compute()}
                 fallback={<p class="usage-note">Current CPU and memory are unavailable.</p>}
@@ -376,7 +407,7 @@ export function UsageSettings(props: {
                               <span>
                                 {observation.status === "available" ||
                                 observation.status === "stale"
-                                  ? `${Math.round(observation.cpuMilli ?? 0)} millicores · ${Math.round(observation.memoryMiB ?? 0)} MiB`
+                                  ? `${Math.round(observation.cpuMilli ?? 0)} mCPU · ${Math.round(observation.memoryMiB ?? 0)} MiB`
                                   : "Current usage unavailable"}
                               </span>
                               <small>
@@ -385,7 +416,7 @@ export function UsageSettings(props: {
                                   : observation.status === "forbidden"
                                     ? "Cluster access denied"
                                     : "No current observation"}{" "}
-                                · Running since{" "}
+                                · Since{" "}
                                 {new Date(observation.startedAt).toLocaleString(undefined, {
                                   month: "short",
                                   day: "numeric",
@@ -404,12 +435,7 @@ export function UsageSettings(props: {
                   </>
                 )}
               </Show>
-            </section>
-            <p class="usage-note">
-              Start thresholds are estimates, not invoice caps. Limits do not stop IDE access or
-              ongoing calls. Usage details are retained for twelve months. No prompts or responses
-              are included.
-            </p>
+            </SettingsCard>
 
             <SettingsDialog
               open={limitsOpen()}

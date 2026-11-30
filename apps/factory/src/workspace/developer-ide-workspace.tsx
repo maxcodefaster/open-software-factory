@@ -14,6 +14,7 @@ import {
   getWorkspaceSource,
   stopDeveloperIDE,
 } from "../server-functions/workspaces";
+import { resolvedTheme } from "../theme";
 import { createWaitElapsed, waitLabel } from "../wait-elapsed";
 import { developerIDEOrigin } from "./developer-ide-origin";
 import * as ide from "./developer-ide-state";
@@ -167,6 +168,12 @@ export function DeveloperIDEWorkspace(props: {
         sourceID,
         selectedID,
       ),
+  );
+
+  createEffect(
+    () => [props.allowed, ready(), editorOrigin(), resolvedTheme()] as const,
+    ([allowed, editorReady, origin, theme]) =>
+      ide.postThemePreference(frame, origin, allowed, editorReady, theme),
   );
 
   createEffect(

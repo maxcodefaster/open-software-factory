@@ -5,6 +5,7 @@
 @import "./styles/workspace-window.css";
 @import "./styles/ticket.css";
 @import "./styles/conversation.css";
+@import "./materials.css";
 
 @keyframes agent-toggle-open {
   from {
@@ -348,10 +349,12 @@ dt {
   position: absolute;
   z-index: var(--layer-menu);
   top: calc(100% + var(--space-1-5));
-  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
   color: var(--ink);
   background: var(--material-popover);
   box-shadow: var(--shadow-float);
+  backdrop-filter: var(--backdrop-popover);
   animation: menu-in var(--duration-normal) var(--ease-enter);
 }
 
@@ -665,11 +668,12 @@ main.loading[data-background] > span {
   position: relative;
   z-index: 1;
   padding: var(--space-1-5) var(--space-3-5);
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-pill);
-  background: var(--glass-strong);
-  backdrop-filter: blur(12px) saturate(1.2);
-  color: var(--color-ink-muted);
+  background: var(--material-chrome);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: var(--backdrop-chrome);
+  color: var(--color-ink);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }

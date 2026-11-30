@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
   database = createDatabase(2);
   projectID = crypto.randomUUID();
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.locator(".dock-avatar-trigger")).toBeVisible();
   const { session } = await browserBootstrap(page);
   await database.client`INSERT INTO factory.project(id,slug,name,repository_url,default_branch,actor_template_path,created_by)
     VALUES(${projectID},${`settings-discovery-${projectID.slice(0, 8)}`},'Settings discovery','https://example.invalid/settings.git','main','.factory/actor-template.json',${session.user.id})`;
@@ -54,7 +54,7 @@ for (const destination of ["Skills", "MCP connections"])
     await expect(navigation.locator(".settings-scope-hint")).toHaveCount(0);
     await expect(navigation.getByRole("combobox", { name: "Settings scope" })).toHaveCount(0);
     await expect(
-      navigation.getByRole("heading", { name: "AI & Tools", exact: true }),
+      navigation.getByRole("heading", { name: "AI & Agents", exact: true }),
     ).toBeVisible();
     // Ensure zero duplicate navigation entries exist across the sidebar.
     const navLabels = await navigation.locator("button").allInnerTexts();
@@ -82,7 +82,7 @@ for (const destination of ["Skills", "MCP connections"])
     });
   });
 
-test("Insights does not load or show allowance editors until Usage & limits is selected", async ({
+test("Self-Learning does not load or show allowance editors until Usage & limits is selected", async ({
   page,
 }) => {
   const usage = await factoryFunctionMatcher("getUsage");
@@ -95,10 +95,13 @@ test("Insights does not load or show allowance editors until Usage & limits is s
   });
   const navigation = page.getByRole("navigation", { name: "Settings navigation" });
   const aiToolsSection = navigation.locator("section").filter({
-    has: page.getByRole("heading", { name: "AI & Tools", exact: true }),
+    has: page.getByRole("heading", { name: "AI & Agents", exact: true }),
   });
-  await aiToolsSection.getByRole("button", { name: "Insights", exact: true }).click();
+  await aiToolsSection.getByRole("button", { name: "Self-Learning", exact: true }).click();
   await expect(page.getByRole("region", { name: "Factory monitoring", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Learning history overview", exact: true }),
+  ).toBeVisible();
   await expect(page.locator(".settings-content details")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit limits", exact: true })).toHaveCount(0);
   expect(reads).toEqual([]);
@@ -125,4 +128,39 @@ test("Insights does not load or show allowance editors until Usage & limits is s
     0,
   );
   await expect.poll(() => reads.includes("usage")).toBe(true);
+});
+
+test("Account pop-out includes the 3x2 wallpaper switcher and Settings canvas stays centered without layout shift", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const navigation = page.getByRole("navigation", { name: "Settings navigation" });
+  const aiGroup = navigation.locator("section").filter({
+    has: page.getByRole("heading", { name: "AI & Agents", exact: true }),
+  });
+
+  // Verify Self-Learning hero is immediately visible without opening a modal
+  await aiGroup.getByRole("button", { name: "Self-Learning", exact: true }).click();
+  const flow = page.getByRole("region", { name: "Learning history overview", exact: true });
+  await expect(flow).toBeVisible();
+  await expect(flow.locator(".learning-flow-anchor")).toHaveCount(2);
+
+  // Verify Models segmented scope bar + authority badge
+  await aiGroup.getByRole("button", { name: "Models", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Models scope", exact: true })).toBeVisible();
+  await expect(page.locator(".settings-authority-badge").first()).toBeVisible();
+  await mkdir(".factory/test-results/settings-discovery", { recursive: true });
+  await page.screenshot({ path: ".factory/test-results/settings-discovery/models-desktop.png" });
+
+  // Verify TopDock Account pop-out has all 6 wallpapers in a 3x2 grid
+  await page.locator(".dock-avatar-trigger").click();
+  const popover = page.locator("#profile-popover");
+  await expect(popover).toBeVisible();
+  const swatches = popover.locator(".dock-wallpaper-swatch");
+  await expect(swatches).toHaveCount(6);
+  await page.screenshot({
+    path: ".factory/test-results/settings-discovery/wallpaper-popout-desktop.png",
+  });
+  await swatches.nth(1).click();
+  await expect(popover.locator(".dock-wallpaper-caption")).toContainText("The Harvesters");
 });

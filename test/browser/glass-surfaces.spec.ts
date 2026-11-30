@@ -38,6 +38,11 @@ async function expectGlass(element: Locator) {
   await expect(element).toHaveCSS("backdrop-filter", /blur\(28px\)/);
 }
 
+async function expectPopoverGlass(element: Locator) {
+  await expect(element).toHaveCSS("background-color", /^rgba\(.+, 0\.84\)$/);
+  await expect(element).toHaveCSS("backdrop-filter", /blur\(32px\)/);
+}
+
 async function capture(page: Page, name: string) {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -60,7 +65,7 @@ for (const width of [1440, 768, 390]) {
     if (width <= 760) {
       await page.getByRole("button", { name: /browse wiki pages$/i }).click();
       await expect(navigation).toBeVisible();
-      await expect(navigation).toHaveCSS("background-color", "rgb(252, 252, 248)");
+      await expectPopoverGlass(navigation);
       await capture(page, `wiki-menu-${width}`);
     } else {
       await expect(navigation).toBeVisible();
@@ -73,7 +78,7 @@ for (const width of [1440, 768, 390]) {
     await page.getByRole("button", { name: "Page options", exact: true }).click();
     const menu = page.getByRole("menu", { name: "Page options", exact: true });
     await expect(menu).toBeVisible();
-    await expect(menu).toHaveCSS("background-color", "rgb(252, 252, 248)");
+    await expectPopoverGlass(menu);
     const edit = menu.getByRole("menuitem", { name: "Edit page", exact: true });
     await expect(edit).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Sources", exact: true })).toHaveCount(0);
@@ -212,6 +217,36 @@ test("standalone glass follows a different Project background", async ({ page })
   }
 });
 
+test("dark mode applies deep obsidian Liquid Glass and respects reduced transparency", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [surface, selector] of [
+    ["wiki", ".workspace-window"],
+    ["archive", ".ticket-archive"],
+    ["signin", ".signin-form"],
+  ] as const) {
+    await page.goto(
+      `${origin}/glass-surfaces.html?surface=${surface}&background=river-landscape&theme=dark`,
+    );
+    await expectGlass(page.locator(selector));
+    await expect(page.locator(selector)).toHaveCSS("background-color", "rgba(20, 27, 25, 0.68)");
+    await capture(page, `${surface}-dark-1440`);
+  }
+
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+  });
+  await page.goto(
+    `${origin}/glass-surfaces.html?surface=signin&background=river-landscape&theme=dark`,
+  );
+  await expect(page.locator(".signin-form")).toHaveCSS("background-color", "rgb(20, 27, 25)");
+  await expect(page.locator(".signin-form")).toHaveCSS("backdrop-filter", "none");
+  await session.detach();
+});
+
 for (const width of [1440, 768, 390]) {
   test(`link editing stays anchored without moving dense document content at ${width}px`, async ({
     page,
@@ -278,7 +313,7 @@ for (const width of [1440, 768, 390]) {
     await expect(link).toBeFocused();
     await expect(toolbar).toHaveAttribute("data-placement", "floating");
     await expect(page.locator(".editor-popover-shelf")).toHaveCount(0);
-    await expect(toolbar).toHaveCSS("background-color", "rgb(252, 252, 248)");
+    await expectPopoverGlass(toolbar);
     const selected = await wordBounds();
     expect(selected.top).toBe(beforeOpening.top);
     expect(await viewport.evaluate((element) => element.scrollTop)).toBe(scrollTop);
@@ -337,7 +372,7 @@ for (const width of [1440, 768, 390]) {
     const original = await editor.innerText();
     const selected = await selectFirstWord(page, editor, 9, "Customers");
     const toolbar = page.getByRole("toolbar", { name: "Text formatting", exact: true });
-    await expect(toolbar).toHaveCSS("background-color", "rgb(252, 252, 248)");
+    await expectPopoverGlass(toolbar);
     await toolbar.getByRole("button", { name: "Link", exact: true }).click();
     const link = toolbar.getByRole("textbox", { name: "Link URL", exact: true });
     await expect(link).toBeFocused();
@@ -402,7 +437,7 @@ test("Wiki uses the same link editor and restores its selection on Escape", asyn
   await toolbar.getByRole("button", { name: "Link", exact: true }).click();
   const link = toolbar.getByRole("textbox", { name: "Link address", exact: true });
   await expect(link).toBeFocused();
-  await expect(toolbar).toHaveCSS("background-color", "rgb(252, 252, 248)");
+  await expectPopoverGlass(toolbar);
   await expect
     .poll(async () => {
       const box = await toolbar.boundingBox();

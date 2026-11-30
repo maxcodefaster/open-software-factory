@@ -4,6 +4,7 @@ import {
   type ModelProvider,
   modelProvider,
 } from "#conversation-domain/model-connection";
+import { SettingsCard } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 import {
   type Catalogue,
@@ -35,19 +36,24 @@ export function ModelConnectionCredentials(props: {
   const configuredConnections = () => props.data.connections.filter((entry) => entry.configured);
 
   return (
-    <section class="settings-section model-credentials" aria-label="API connections">
-      <div class="settings-section-header">
-        <div>
-          <h3>API connections</h3>
-          <p>Keys encrypted in OpenBao. Saved keys are never shown here or sent to chat.</p>
-        </div>
-        <div class="settings-section-actions">
-          <button type="button" class="quiet-button" disabled={locked()} onClick={props.onAdd}>
-            Add connection
-          </button>
-        </div>
-      </div>
-
+    <SettingsCard
+      title="API connections"
+      description="Keys encrypted in OpenBao. Saved keys are never shown here."
+      class="model-credentials"
+      ariaLabel="API connections"
+      footerHint={
+        <Show when={savedNotice()}>
+          <span role="status">
+            Connection encrypted in OpenBao. Choose it above and click Save &amp; check.
+          </span>
+        </Show>
+      }
+      footer={
+        <button type="button" class="quiet-button" disabled={locked()} onClick={props.onAdd}>
+          Add connection
+        </button>
+      }
+    >
       <Show
         when={configuredConnections().length}
         fallback={<p class="model-settings-note">No saved API connections yet.</p>}
@@ -75,12 +81,6 @@ export function ModelConnectionCredentials(props: {
             )}
           </For>
         </div>
-      </Show>
-
-      <Show when={savedNotice()}>
-        <p role="status" class="model-settings-note">
-          Connection encrypted in OpenBao. Choose it above, then save &amp; check a model.
-        </p>
       </Show>
 
       <SettingsDialog
@@ -171,6 +171,6 @@ export function ModelConnectionCredentials(props: {
           )}
         </Show>
       </SettingsDialog>
-    </section>
+    </SettingsCard>
   );
 }

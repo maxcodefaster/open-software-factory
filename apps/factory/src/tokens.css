@@ -13,85 +13,147 @@
   --color-ink: #1d211d;
   --color-ink-soft: #2a302a;
   --color-ink-muted: #343c34;
-  --color-ink-faint: #656d65;
+  --color-ink-faint: #616961;
   --color-ink-inverse: #f8f7f2;
   --color-paper: #f7f5ef;
   --color-paper-cool: #eef1ed;
   --color-river: #667f82;
   --color-river-deep: #3f5e63;
-  --color-river-soft: color-mix(in srgb, var(--color-river-deep) 13%, transparent);
+  --color-river-soft: color-mix(in srgb, var(--color-river-deep) 14%, transparent);
   --color-moss: #65705d;
   --color-wheat: #a58c59;
   --color-danger: #84453d;
-  --color-danger-soft: rgb(148 85 77 / 11%);
+  --color-danger-soft: rgb(148 85 77 / 12%);
   --color-success: #47735d;
-  --color-success-soft: rgb(71 115 93 / 12%);
+  --color-success-soft: rgb(71 115 93 / 13%);
   --color-warning: #7f6128;
-  --color-warning-soft: rgb(146 113 55 / 12%);
+  --color-warning-soft: rgb(146 113 55 / 14%);
   --color-focus: var(--color-river-deep);
   --terminal-background: #f5f6f2;
   --terminal-foreground: #202521;
   --terminal-cursor: #315d64;
   --terminal-selection: #ccd9d7;
 
-  --line-subtle: rgb(29 33 29 / 10%);
-  --line-default: rgb(29 33 29 / 16%);
+  --line-subtle: rgb(29 33 29 / 11%);
+  --line-default: rgb(29 33 29 / 17%);
   --line-strong: rgb(29 33 29 / 28%);
-  --line-inverse: rgb(255 255 255 / 30%);
-  --line-accent: color-mix(in srgb, var(--color-river-deep) 24%, transparent);
-  --line-danger: rgb(148 85 77 / 24%);
+  --line-inverse: rgb(255 255 255 / 54%);
+  --line-accent: color-mix(in srgb, var(--color-river-deep) 28%, transparent);
+  --line-danger: rgb(148 85 77 / 28%);
+
+  /* Apple Liquid Glass optical edge & specular sheen grammar */
+  --glass-border-subtle: rgb(255 255 255 / 44%);
+  --glass-border: rgb(255 255 255 / 58%);
+  --glass-border-strong: rgb(255 255 255 / 72%);
+  --glass-specular-top: rgb(255 255 255 / 82%);
+  --glass-specular-inner: rgb(255 255 255 / 42%);
+  --glass-specular-bottom: rgb(29 33 29 / 9%);
+  --glass-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 34%) 0%,
+    rgb(255 255 255 / 8%) 42%,
+    rgb(255 255 255 / 0%) 100%
+  );
+  --glass-sheen-hover: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 44%) 0%,
+    rgb(255 255 255 / 14%) 46%,
+    rgb(255 255 255 / 2%) 100%
+  );
 
   --surface-rgb: 250 250 247;
-  --material-chrome: rgb(var(--surface-rgb) / 66%);
-  --material-chrome-hover: rgb(var(--surface-rgb) / 78%);
+  --material-chrome: rgb(var(--surface-rgb) / 58%);
+  --material-chrome-hover: rgb(var(--surface-rgb) / 76%);
   --material-window: rgb(var(--surface-rgb) / 68%);
-  --material-document: rgb(250 250 247 / 94%);
-  --material-popover: rgb(252 252 248);
-  --material-document-popover: rgb(252 252 248);
-  --material-panel: rgb(247 248 245 / 68%);
-  --material-card: rgb(252 251 247 / 56%);
-  --material-card-hover: rgb(255 255 252 / 72%);
-  --material-input: rgb(255 255 252 / 52%);
+  --material-document: rgb(var(--surface-rgb) / 76%);
+  --material-popover: rgb(var(--surface-rgb) / 78%);
+  --material-document-popover: rgb(var(--surface-rgb) / 84%);
+  --material-panel: rgb(var(--surface-rgb) / 58%);
+  --material-card: rgb(var(--surface-rgb) / 58%);
+  --material-card-hover: rgb(var(--surface-rgb) / 76%);
+  --material-input: rgb(255 255 252 / 54%);
   --material-overlay: rgb(23 27 23 / 18%);
-  --material-tooltip: rgb(29 33 29 / 91%);
-  --material-message-user: color-mix(in srgb, var(--color-river-deep) 12%, transparent);
-  --material-message-tool: rgb(247 247 242 / 72%);
+  --material-tooltip: rgb(var(--surface-rgb) / 84%);
+  --material-message-user: color-mix(in srgb, var(--color-river-deep) 14%, var(--material-chrome));
+  --material-message-tool: rgb(var(--surface-rgb) / 64%);
   --material-code: rgb(29 33 29 / 6%);
-  --material-control-inverse-hover: rgb(255 255 255 / 14%);
-  --material-accent: color-mix(in srgb, var(--color-river-deep) 11%, transparent);
-  --material-accent-strong: color-mix(in srgb, var(--color-river-deep) 18%, transparent);
-  --material-danger: rgb(255 247 244 / 74%);
-  --material-metadata: rgb(238 241 236 / 49%);
-  --material-backdrop: rgb(29 33 29 / 14%);
+  --material-control-inverse-hover: rgb(255 255 255 / 18%);
+  --material-accent: color-mix(in srgb, var(--color-river-deep) 12%, transparent);
+  --material-accent-strong: color-mix(in srgb, var(--color-river-deep) 20%, transparent);
+  --material-primary-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 22%) 0%,
+    rgb(255 255 255 / 4%) 48%,
+    rgb(0 0 0 / 10%) 100%
+  );
+  --material-primary-sheen-hover: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 28%) 0%,
+    rgb(255 255 255 / 6%) 46%,
+    rgb(0 0 0 / 18%) 100%
+  );
+  --material-danger: rgb(255 245 242 / 72%);
+  --material-metadata: rgb(var(--surface-rgb) / 48%);
+  --material-backdrop: rgb(29 33 29 / 16%);
   --material-menu-backdrop: rgb(29 33 29 / 9%);
-  --auth-brand-scrim-opacity: 0.86;
+  --auth-brand-scrim-opacity: 0.78;
   --material-auth-veil: rgb(247 245 239 / var(--auth-brand-scrim-opacity));
   --material-auth-scrim: linear-gradient(
     90deg,
-    var(--material-auth-veil) 0% 65%,
-    rgb(247 245 239 / 34%) 100%
+    var(--material-auth-veil) 0% 62%,
+    rgb(247 245 239 / 26%) 100%
   );
 
-  --frost-saturation-chrome: 1.12;
-  --frost-saturation-window: 1.18;
+  --frost-saturation-chrome: 1.72;
+  --frost-saturation-popover: 1.85;
+  --frost-saturation-window: 1.48;
+  --frost-brightness-chrome: 1.04;
+  --frost-brightness-window: 1.02;
 
+  --blur-control: 16px;
   --blur-chrome: 24px;
   --blur-window: 28px;
-  --blur-card: var(--blur-chrome);
+  --blur-popover: 32px;
+  --blur-card: 22px;
   --blur-backdrop: 8px;
   --blur-obscured: 1px;
-  --blur-menu-backdrop: 2px;
-  --saturation-menu-backdrop: 0.9;
+  --blur-menu-backdrop: 3px;
+  --saturation-menu-backdrop: 0.92;
 
-  --shadow-control: 0 8px 30px rgb(25 32 27 / 9%), inset 0 1px rgb(255 255 255 / 72%);
-  --shadow-control-active: 0 4px 14px rgb(25 32 27 / 11%);
-  --shadow-card: inset 0 1px var(--line-inverse);
-  --shadow-float: 0 18px 55px rgb(25 32 27 / 16%), inset 0 1px rgb(255 255 255 / 72%);
-  --shadow-window: 0 28px 90px rgb(25 32 27 / 20%), inset 0 1px rgb(255 255 255 / 74%);
+  --backdrop-control: blur(var(--blur-control)) saturate(var(--frost-saturation-chrome))
+    brightness(var(--frost-brightness-chrome));
+  --backdrop-chrome: blur(var(--blur-chrome)) saturate(var(--frost-saturation-chrome))
+    brightness(var(--frost-brightness-chrome));
+  --backdrop-popover: blur(var(--blur-popover)) saturate(var(--frost-saturation-popover))
+    brightness(var(--frost-brightness-chrome));
+  --backdrop-window: blur(var(--blur-window)) saturate(var(--frost-saturation-window))
+    brightness(var(--frost-brightness-window));
+  --backdrop-card: blur(var(--blur-card)) saturate(var(--frost-saturation-chrome))
+    brightness(var(--frost-brightness-chrome));
+
+  --shadow-control:
+    0 6px 22px rgb(25 32 27 / 9%), 0 1px 2px rgb(25 32 27 / 6%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
+  --shadow-control-active: 0 3px 12px rgb(25 32 27 / 11%), inset 0 1px 0 var(--glass-specular-top);
+  --shadow-primary:
+    0 6px 18px color-mix(in srgb, var(--color-river-deep) 24%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 34%), inset 0 -1px 0 rgb(0 0 0 / 12%);
+  --shadow-card:
+    0 6px 20px rgb(20 26 22 / 9%), 0 1px 2px rgb(20 26 22 / 5%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
+  --shadow-card-hover:
+    0 12px 30px rgb(20 26 22 / 13%), 0 2px 4px rgb(20 26 22 / 6%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-border);
+  --shadow-float:
+    0 18px 50px rgb(25 32 27 / 16%), 0 2px 6px rgb(25 32 27 / 7%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
+  --shadow-window:
+    0 26px 84px rgb(25 32 27 / 19%), 0 4px 12px rgb(25 32 27 / 7%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
   --shadow-focus: 0 0 0 3px var(--color-river-soft);
   --shadow-selection-ring: 0 0 0 3px var(--color-river-soft);
   --shadow-inset-line: inset 0 0 0 1px var(--line-default);
-  --shadow-success-ring: 0 0 0 3px rgb(71 115 93 / 11%);
+  --shadow-success-ring: 0 0 0 3px rgb(71 115 93 / 14%);
   --shadow-accent-ring: 0 0 0 3px var(--color-river-soft);
   --shadow-none: 0 0 transparent;
 
@@ -101,7 +163,7 @@
   --radius-lg: 20px;
   --radius-xl: 26px;
   --radius-pill: 999px;
-  --radius-window: var(--radius-md);
+  --radius-window: 18px;
   --radius-control: var(--radius-sm);
   --control-height: 32px;
   --control-icon-size: 16px;
@@ -157,10 +219,10 @@
   --motion-enter-y: -8px;
   --motion-enter-x: -12px;
   --motion-window-y: 10px;
-  --motion-lift-y: -2px;
+  --motion-lift-y: -1.5px;
   --motion-window-scale: 0.985;
   --motion-menu-scale: 0.96;
-  --motion-control-scale: 1.06;
+  --motion-control-scale: 1.05;
   --motion-active-scale: 0.96;
   --motion-icon-start-opacity: 0.45;
   --motion-icon-start-rotation: -8deg;
@@ -213,17 +275,18 @@
   --layer-modal: 80;
   --layer-toast: 90;
 
+  /* Richer, livelier paintings behind Liquid Glass */
   --desktop-art: url("/art/river-landscape.jpg");
   --desktop-art-position: center 48%;
-  --desktop-art-filter: saturate(0.66) brightness(1.09) contrast(0.88);
-  --desktop-art-scrim: linear-gradient(rgb(244 244 237 / 48%), rgb(236 239 233 / 36%));
+  --desktop-art-filter: saturate(0.88) brightness(1.04) contrast(0.95);
+  --desktop-art-scrim: linear-gradient(rgb(244 244 237 / 30%), rgb(236 239 233 / 22%));
 }
 
 [data-background="river-landscape"] {
   --desktop-art: url("/art/river-landscape.jpg");
   --desktop-art-position: center 48%;
-  --desktop-art-filter: saturate(0.66) brightness(1.09) contrast(0.88);
-  --desktop-art-scrim: linear-gradient(rgb(244 244 237 / 48%), rgb(236 239 233 / 36%));
+  --desktop-art-filter: saturate(0.88) brightness(1.04) contrast(0.95);
+  --desktop-art-scrim: linear-gradient(rgb(244 244 237 / 30%), rgb(236 239 233 / 22%));
 }
 
 [data-background="the-harvesters"] {
@@ -232,8 +295,8 @@
   --surface-rgb: 252 249 243;
   --desktop-art: url("/art/the-harvesters.jpg");
   --desktop-art-position: center 45%;
-  --desktop-art-filter: saturate(0.64) brightness(1.08) contrast(0.86);
-  --desktop-art-scrim: linear-gradient(rgb(248 244 232 / 49%), rgb(241 237 226 / 34%));
+  --desktop-art-filter: saturate(0.86) brightness(1.04) contrast(0.93);
+  --desktop-art-scrim: linear-gradient(rgb(248 244 232 / 32%), rgb(241 237 226 / 20%));
 }
 
 [data-background="mountainous-landscape"] {
@@ -242,8 +305,8 @@
   --surface-rgb: 248 249 252;
   --desktop-art: url("/art/mountainous-landscape.jpg");
   --desktop-art-position: center 48%;
-  --desktop-art-filter: saturate(0.54) brightness(1.18) contrast(0.76);
-  --desktop-art-scrim: linear-gradient(rgb(239 239 232 / 43%), rgb(227 232 225 / 31%));
+  --desktop-art-filter: saturate(0.8) brightness(1.1) contrast(0.88);
+  --desktop-art-scrim: linear-gradient(rgb(239 239 232 / 28%), rgb(227 232 225 / 20%));
 }
 
 [data-background="gulf-of-marseille"] {
@@ -252,8 +315,8 @@
   --surface-rgb: 244 249 252;
   --desktop-art: url("/art/gulf-of-marseille.jpg");
   --desktop-art-position: center 48%;
-  --desktop-art-filter: saturate(0.7) brightness(1.08) contrast(0.88);
-  --desktop-art-scrim: linear-gradient(rgb(237 244 248 / 43%), rgb(224 236 245 / 30%));
+  --desktop-art-filter: saturate(0.92) brightness(1.04) contrast(0.95);
+  --desktop-art-scrim: linear-gradient(rgb(237 244 248 / 28%), rgb(224 236 245 / 18%));
 }
 
 [data-background="scene-on-the-ice"] {
@@ -262,8 +325,8 @@
   --surface-rgb: 248 251 250;
   --desktop-art: url("/art/scene-on-the-ice.jpg");
   --desktop-art-position: center 52%;
-  --desktop-art-filter: saturate(0.6) brightness(1.04) contrast(0.9);
-  --desktop-art-scrim: linear-gradient(rgb(242 247 246 / 27%), rgb(231 240 241 / 20%));
+  --desktop-art-filter: saturate(0.84) brightness(1.02) contrast(0.96);
+  --desktop-art-scrim: linear-gradient(rgb(242 247 246 / 18%), rgb(231 240 241 / 12%));
 }
 
 [data-background="moonlit-landscape"] {
@@ -272,23 +335,235 @@
   --surface-rgb: 251 247 252;
   --desktop-art: url("/art/moonlit-landscape.jpg");
   --desktop-art-position: center 46%;
-  --desktop-art-filter: saturate(0.65) brightness(1.24) contrast(0.8);
-  --desktop-art-scrim: linear-gradient(rgb(239 231 242 / 37%), rgb(224 216 235 / 27%));
+  --desktop-art-filter: saturate(0.88) brightness(1.16) contrast(0.9);
+  --desktop-art-scrim: linear-gradient(rgb(239 231 242 / 24%), rgb(224 216 235 / 16%));
 }
 
+/* ==========================================================================
+   Dark Mode — Deep Obsidian Apple Liquid Glass over Atmospheric Night Scrims
+   ========================================================================== */
+:root[data-theme="dark"],
+:root[data-theme="dark"] [data-background] {
+  color-scheme: dark;
+
+  --color-ink: #f3f5f1;
+  --color-ink-soft: #e2e7e1;
+  --color-ink-muted: #c2cbc2;
+  --color-ink-faint: #929d93;
+  --color-ink-inverse: #0e1413;
+  --color-paper: #171c19;
+  --color-paper-cool: #131715;
+  --color-river: #68a4ab;
+  --color-river-deep: #7ec4cc;
+  --color-river-soft: color-mix(in srgb, var(--color-river-deep) 22%, transparent);
+  --color-moss: #8ba682;
+  --color-wheat: #d8ba7c;
+  --color-danger: #f28b7e;
+  --color-danger-soft: rgb(242 139 126 / 16%);
+  --color-success: #79c99e;
+  --color-success-soft: rgb(121 201 158 / 16%);
+  --color-warning: #e7bc6c;
+  --color-warning-soft: rgb(231 188 108 / 16%);
+  --color-focus: var(--color-river-deep);
+  --terminal-background: #161b18;
+  --terminal-foreground: #e7ece7;
+  --terminal-cursor: #7ec4cc;
+  --terminal-selection: #2a4142;
+
+  --line-subtle: rgb(255 255 255 / 11%);
+  --line-default: rgb(255 255 255 / 18%);
+  --line-strong: rgb(255 255 255 / 30%);
+  --line-inverse: rgb(255 255 255 / 22%);
+  --line-accent: color-mix(in srgb, var(--color-river-deep) 38%, transparent);
+  --line-danger: rgb(242 139 126 / 34%);
+
+  --glass-border-subtle: rgb(255 255 255 / 12%);
+  --glass-border: rgb(255 255 255 / 18%);
+  --glass-border-strong: rgb(255 255 255 / 26%);
+  --glass-specular-top: rgb(255 255 255 / 22%);
+  --glass-specular-inner: rgb(255 255 255 / 8%);
+  --glass-specular-bottom: rgb(0 0 0 / 32%);
+  --glass-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 11%) 0%,
+    rgb(255 255 255 / 3%) 40%,
+    rgb(255 255 255 / 0%) 100%
+  );
+  --glass-sheen-hover: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 16%) 0%,
+    rgb(255 255 255 / 6%) 46%,
+    rgb(255 255 255 / 1%) 100%
+  );
+
+  --surface-rgb: 20 27 25;
+  --material-chrome: rgb(var(--surface-rgb) / 56%);
+  --material-chrome-hover: rgb(var(--surface-rgb) / 72%);
+  --material-window: rgb(var(--surface-rgb) / 68%);
+  --material-document: rgb(var(--surface-rgb) / 76%);
+  --material-popover: rgb(var(--surface-rgb) / 78%);
+  --material-document-popover: rgb(var(--surface-rgb) / 84%);
+  --material-panel: rgb(var(--surface-rgb) / 58%);
+  --material-card: rgb(var(--surface-rgb) / 56%);
+  --material-card-hover: rgb(var(--surface-rgb) / 72%);
+  --material-input: rgb(255 255 255 / 7%);
+  --material-overlay: rgb(0 0 0 / 42%);
+  --material-tooltip: rgb(var(--surface-rgb) / 86%);
+  --material-message-user: color-mix(in srgb, var(--color-river-deep) 18%, var(--material-chrome));
+  --material-message-tool: rgb(var(--surface-rgb) / 62%);
+  --material-code: rgb(255 255 255 / 8%);
+  --material-control-inverse-hover: rgb(0 0 0 / 14%);
+  --material-accent: color-mix(in srgb, var(--color-river-deep) 16%, transparent);
+  --material-accent-strong: color-mix(in srgb, var(--color-river-deep) 24%, transparent);
+  --material-primary-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 24%) 0%,
+    rgb(255 255 255 / 4%) 46%,
+    rgb(0 0 0 / 12%) 100%
+  );
+  --material-primary-sheen-hover: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 34%) 0%,
+    rgb(255 255 255 / 10%) 48%,
+    rgb(0 0 0 / 6%) 100%
+  );
+  --material-danger: rgb(92 36 32 / 54%);
+  --material-metadata: rgb(255 255 255 / 7%);
+  --material-backdrop: rgb(5 8 7 / 46%);
+  --material-menu-backdrop: rgb(5 8 7 / 24%);
+  --auth-brand-scrim-opacity: 0.72;
+  --material-auth-veil: rgb(14 19 17 / var(--auth-brand-scrim-opacity));
+  --material-auth-scrim: linear-gradient(
+    90deg,
+    var(--material-auth-veil) 0% 62%,
+    rgb(14 19 17 / 28%) 100%
+  );
+
+  --frost-saturation-chrome: 1.85;
+  --frost-saturation-popover: 1.95;
+  --frost-saturation-window: 1.6;
+  --frost-brightness-chrome: 1.08;
+  --frost-brightness-window: 1.04;
+
+  --shadow-control:
+    0 8px 28px rgb(0 0 0 / 34%), 0 1px 2px rgb(0 0 0 / 28%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
+  --shadow-control-active: 0 4px 14px rgb(0 0 0 / 38%), inset 0 1px 0 var(--glass-specular-top);
+  --shadow-primary:
+    0 6px 20px color-mix(in srgb, var(--color-river-deep) 28%, rgb(0 0 0 / 40%)),
+    inset 0 1px 0 rgb(255 255 255 / 44%), inset 0 -1px 0 rgb(0 0 0 / 16%);
+  --shadow-card:
+    0 8px 26px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 24%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
+  --shadow-card-hover:
+    0 14px 36px rgb(0 0 0 / 42%), 0 2px 6px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 28%),
+    inset 0 0 0 0.5px var(--glass-border);
+  --shadow-float:
+    0 22px 58px rgb(0 0 0 / 50%), 0 4px 10px rgb(0 0 0 / 32%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
+  --shadow-window:
+    0 28px 90px rgb(0 0 0 / 54%), 0 6px 16px rgb(0 0 0 / 32%),
+    inset 0 1px 0 var(--glass-specular-top), inset 0 0 0 0.5px var(--glass-specular-inner);
+  --shadow-success-ring: 0 0 0 3px rgb(121 201 158 / 22%);
+
+  --desktop-art-filter: saturate(1.12) brightness(0.58) contrast(1.06);
+  --desktop-art-scrim: linear-gradient(rgb(12 18 17 / 42%), rgb(10 16 15 / 54%));
+}
+
+:root[data-theme="dark"] [data-background="river-landscape"] {
+  --color-river: #68a4ab;
+  --color-river-deep: #7ec4cc;
+  --surface-rgb: 20 27 25;
+  --desktop-art-filter: saturate(1.12) brightness(0.58) contrast(1.06);
+  --desktop-art-scrim: linear-gradient(rgb(12 18 17 / 42%), rgb(10 16 15 / 54%));
+}
+
+:root[data-theme="dark"] [data-background="the-harvesters"] {
+  --color-river: #c2a068;
+  --color-river-deep: #dfbd7e;
+  --surface-rgb: 29 24 18;
+  --desktop-art-filter: saturate(1.14) brightness(0.54) contrast(1.06);
+  --desktop-art-scrim: linear-gradient(rgb(20 15 10 / 46%), rgb(15 12 9 / 58%));
+}
+
+:root[data-theme="dark"] [data-background="mountainous-landscape"] {
+  --color-river: #9c9ab8;
+  --color-river-deep: #bab8e6;
+  --surface-rgb: 22 23 32;
+  --desktop-art-filter: saturate(1.08) brightness(0.6) contrast(1.04);
+  --desktop-art-scrim: linear-gradient(rgb(14 15 22 / 44%), rgb(11 12 19 / 56%));
+}
+
+:root[data-theme="dark"] [data-background="gulf-of-marseille"] {
+  --color-river: #70a0c4;
+  --color-river-deep: #85c0eb;
+  --surface-rgb: 17 24 32;
+  --desktop-art-filter: saturate(1.16) brightness(0.58) contrast(1.06);
+  --desktop-art-scrim: linear-gradient(rgb(10 17 24 / 42%), rgb(9 15 22 / 54%));
+}
+
+:root[data-theme="dark"] [data-background="scene-on-the-ice"] {
+  --color-river: #79aeb3;
+  --color-river-deep: #8acbd1;
+  --surface-rgb: 18 26 29;
+  --desktop-art-filter: saturate(1.06) brightness(0.5) contrast(1.06);
+  --desktop-art-scrim: linear-gradient(rgb(12 19 22 / 48%), rgb(10 17 20 / 60%));
+}
+
+:root[data-theme="dark"] [data-background="moonlit-landscape"] {
+  --color-river: #ad93b8;
+  --color-river-deep: #cca8dc;
+  --surface-rgb: 26 20 31;
+  --desktop-art-filter: saturate(1.15) brightness(0.68) contrast(1.05);
+  --desktop-art-scrim: linear-gradient(rgb(16 12 22 / 38%), rgb(12 9 18 / 50%));
+}
+
+/* ==========================================================================
+   Accessibility & Capability Fallbacks (Light + Dark)
+   ========================================================================== */
 @media (prefers-reduced-transparency: reduce) {
   :root,
-  [data-background] {
+  [data-background],
+  :root[data-theme="dark"],
+  :root[data-theme="dark"] [data-background] {
     --material-chrome: rgb(var(--surface-rgb));
     --material-chrome-hover: rgb(var(--surface-rgb));
+    --material-window: rgb(var(--surface-rgb));
+    --material-document: rgb(var(--surface-rgb));
+    --material-popover: rgb(var(--surface-rgb));
+    --material-document-popover: rgb(var(--surface-rgb));
+    --material-panel: rgb(var(--surface-rgb));
+    --material-card: rgb(var(--surface-rgb));
+    --material-card-hover: rgb(var(--surface-rgb));
+    --material-tooltip: rgb(var(--surface-rgb));
+    --backdrop-control: none;
+    --backdrop-chrome: none;
+    --backdrop-popover: none;
+    --backdrop-window: none;
+    --backdrop-card: none;
   }
 }
 
 @supports not (backdrop-filter: blur(1px)) {
   :root,
-  [data-background] {
+  [data-background],
+  :root[data-theme="dark"],
+  :root[data-theme="dark"] [data-background] {
     --material-chrome: rgb(var(--surface-rgb));
     --material-chrome-hover: rgb(var(--surface-rgb));
+    --material-window: rgb(var(--surface-rgb));
+    --material-document: rgb(var(--surface-rgb));
+    --material-popover: rgb(var(--surface-rgb));
+    --material-document-popover: rgb(var(--surface-rgb));
+    --material-panel: rgb(var(--surface-rgb));
+    --material-card: rgb(var(--surface-rgb));
+    --material-card-hover: rgb(var(--surface-rgb));
+    --material-tooltip: rgb(var(--surface-rgb));
+    --backdrop-control: none;
+    --backdrop-chrome: none;
+    --backdrop-popover: none;
+    --backdrop-window: none;
+    --backdrop-card: none;
   }
 }
 

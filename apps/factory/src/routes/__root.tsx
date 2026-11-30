@@ -6,6 +6,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import { Factory } from "../factory-entry";
 import { FactoryNavigationProvider } from "../navigation/router";
+import { PREPAINT_THEME_SCRIPT } from "../theme";
 import "../tokens.css";
 import "../knowledge/knowledge-workspace.css";
 import "../runtime-workspace.css";
@@ -41,6 +42,7 @@ function Document(props: { children: JSX.Element }) {
       <head>
         <HeadContent />
         <script innerHTML={PREPAINT_BACKGROUND_SCRIPT} />
+        <script innerHTML={PREPAINT_THEME_SCRIPT} />
       </head>
       <body>
         {props.children}

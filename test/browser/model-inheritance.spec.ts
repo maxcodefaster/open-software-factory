@@ -59,9 +59,15 @@ test("Project managers set model defaults and locks; developers select and Reset
     await current.getByRole("button", { name: "Settings", exact: true }).click();
     await current.getByRole("button", { name: "Open settings", exact: true }).click();
     const dialog = current.getByRole("region", { name: "Settings", exact: true });
-    await chooseSettingsPage(current, "Models", "AI & Tools");
-    const scopeSelect = dialog.getByRole("combobox", { name: "Models scope", exact: true });
-    if (await scopeSelect.isVisible()) await scopeSelect.selectOption(scope);
+    await chooseSettingsPage(current, "Models", "AI & Agents");
+    const scopeGroup = dialog.getByRole("group", { name: "Models scope", exact: true });
+    if (await scopeGroup.isVisible()) {
+      const targetButton =
+        scope === "project"
+          ? scopeGroup.getByRole("button", { name: /^Project ·/ })
+          : scopeGroup.getByRole("button", { name: "My overrides", exact: true });
+      if (await targetButton.isVisible()) await targetButton.click();
+    }
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("combobox", { name: /^Build/ })).toHaveCount(1);
     return dialog;

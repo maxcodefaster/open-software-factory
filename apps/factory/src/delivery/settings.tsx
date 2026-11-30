@@ -4,6 +4,7 @@ import type { deliverySettingsView } from "#change-domain/delivery";
 import { plainErrorMessage } from "../command-error";
 import { configureDelivery, getDeliverySettings } from "../server-functions/delivery";
 import { serverCall } from "../server-functions/result";
+import { SettingsCard } from "../ui/settings-controls";
 
 type DeliveryView = z.infer<typeof deliverySettingsView>;
 
@@ -133,119 +134,127 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
       aria-busy={busy() || (!view() && !error()) ? "true" : "false"}
       class="input-delivery-settings"
     >
-      <h2>Automatic Ticket Delivery</h2>
-      <p class="input-help">
-        Deliver approved application changes after fresh Verification and independent review.
-        Prerequisite Tickets must be delivered first. Infrastructure, migrations, dependency
-        upgrades and access-policy changes still need human approval.
-      </p>
-      <Show when={error()}>
-        <p role="alert" class="input-error">
-          {error()}
-        </p>
-        <button
-          type="button"
-          class="workspace-action"
-          disabled={busy()}
-          onClick={() => void load()}
-        >
-          Reload Delivery settings
-        </button>
-      </Show>
-      <Show
-        when={view()}
-        fallback={
-          <Show when={!error()}>
-            <p role="status">Loading Delivery settings…</p>
+      <SettingsCard
+        title="Automatic Ticket Delivery"
+        description="Auto-deliver eligible changes after fresh Verification and review. Infrastructure, migrations, upgrades and policy changes still require human approval."
+        footerHint={
+          <Show when={view()}>
+            {(value) => (
+              <span role="status">
+                {value().enabled
+                  ? "Automatic Delivery is enabled for eligible Tickets."
+                  : value().policyId
+                    ? "Delivery delegation is inactive. Renew it with current authority."
+                    : "Each Ticket requires human Delivery approval."}
+              </span>
+            )}
+          </Show>
+        }
+        footer={
+          <Show when={view() && !confirming()}>
+            <Show when={view()}>
+              {(value) => (
+                <>
+                  <Show when={!value().enabled && value().policyId}>
+                    <button
+                      type="button"
+                      class="quiet-button"
+                      disabled={busy() || !value().canManage}
+                      onClick={() => void save(false)}
+                    >
+                      Revoke inactive delegation
+                    </button>
+                  </Show>
+                  <button
+                    type="button"
+                    class={value().enabled ? "quiet-button" : "primary-button"}
+                    aria-describedby={blocked(value()) ? "delivery-authority-reason" : undefined}
+                    disabled={busy() || Boolean(blocked(value()))}
+                    onClick={() =>
+                      value().enabled
+                        ? void save(false)
+                        : setState({ kind: "confirming", consent: false })
+                    }
+                  >
+                    {busy()
+                      ? "Saving…"
+                      : value().enabled
+                        ? "Disable automatic Delivery"
+                        : "Enable automatic Delivery"}
+                  </button>
+                </>
+              )}
+            </Show>
           </Show>
         }
       >
-        {(value) => (
-          <>
-            <p role="status">
-              {value().enabled
-                ? "Automatic Delivery is enabled for eligible Tickets."
-                : value().policyId
-                  ? "Delivery delegation is inactive. Renew it with current authority."
-                  : "Each Ticket requires human Delivery approval."}
-            </p>
-            <Show when={!confirming()}>
-              <button
-                type="button"
-                class="workspace-action"
-                data-primary={!value().enabled ? "true" : undefined}
-                aria-describedby={blocked(value()) ? "delivery-authority-reason" : undefined}
-                disabled={busy() || Boolean(blocked(value()))}
-                onClick={() =>
-                  value().enabled
-                    ? void save(false)
-                    : setState({ kind: "confirming", consent: false })
-                }
-              >
-                {busy()
-                  ? "Saving Delivery settings…"
-                  : value().enabled
-                    ? "Disable automatic Delivery"
-                    : "Enable automatic Delivery"}
-              </button>
-              <Show when={!value().enabled && value().policyId}>
-                <button
-                  type="button"
-                  class="workspace-action"
-                  disabled={busy() || !value().canManage}
-                  onClick={() => void save(false)}
-                >
-                  Revoke inactive delegation
-                </button>
-              </Show>
-              <Show when={blocked(value())}>
+        <Show when={error()}>
+          <p role="alert" class="input-error">
+            {error()}
+          </p>
+          <button type="button" class="quiet-button" disabled={busy()} onClick={() => void load()}>
+            Reload Delivery settings
+          </button>
+        </Show>
+        <Show
+          when={view()}
+          fallback={
+            <Show when={!error()}>
+              <p role="status" class="input-help">
+                Loading Delivery settings…
+              </p>
+            </Show>
+          }
+        >
+          {(value) => (
+            <>
+              <Show when={!confirming() && blocked(value())}>
                 {(reason) => (
                   <p class="input-help" id="delivery-authority-reason">
                     {reason()}
                   </p>
                 )}
               </Show>
-            </Show>
-            <Show when={confirming()}>
-              <label class="control-check">
-                <input
-                  type="checkbox"
-                  checked={consent()}
-                  disabled={busy()}
-                  onChange={(event) =>
-                    setState((current) =>
-                      current.kind === "confirming"
-                        ? { ...current, consent: event.currentTarget.checked }
-                        : current,
-                    )
-                  }
-                />
-                I authorize Factory to deliver eligible approved Tickets automatically, including
-                new features, under my Project authority.
-              </label>
-              <div class="control-actions">
-                <button
-                  type="button"
-                  class="workspace-action"
-                  data-primary="true"
-                  disabled={busy() || !consent()}
-                  onClick={() => void save(true)}
-                >
-                  Confirm automatic Delivery
-                </button>
-                <button
-                  type="button"
-                  class="workspace-action"
-                  disabled={busy()}
-                  onClick={() => setState({ kind: "idle" })}
-                >
-                  Cancel
-                </button>
-              </div>
-            </Show>
-          </>
-        )}
-      </Show>
+              <Show when={confirming()}>
+                <label class="control-check">
+                  <input
+                    type="checkbox"
+                    checked={consent()}
+                    disabled={busy()}
+                    onChange={(event) =>
+                      setState((current) =>
+                        current.kind === "confirming"
+                          ? { ...current, consent: event.currentTarget.checked }
+                          : current,
+                      )
+                    }
+                  />
+                  I authorize Factory to deliver eligible approved Tickets automatically, including
+                  new features, under my Project authority.
+                </label>
+                <div class="control-actions">
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={busy()}
+                    onClick={() => setState({ kind: "idle" })}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    class="primary-button"
+                    disabled={busy() || !consent()}
+                    onClick={() => void save(true)}
+                  >
+                    Confirm automatic Delivery
+                  </button>
+                </div>
+              </Show>
+            </>
+          )}
+        </Show>
+      </SettingsCard>
     </section>
   );
 }

@@ -4,6 +4,7 @@ import type { ModelSettingsView } from "#conversation-domain/model-settings";
 import { plainErrorMessage } from "../command-error";
 import { getModelSettings, saveModelSettings } from "../server-functions/models";
 import { serverCall } from "../server-functions/result";
+import { SettingsCard } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 import { ModelConnectionSettings } from "./connection-settings";
 
@@ -111,7 +112,11 @@ export function SystemModelSettings(props: {
     <div class="model-settings-body">
       <Show
         when={settings()}
-        fallback={<p role="status">{busy() ? "Loading models…" : "Models could not be loaded."}</p>}
+        fallback={
+          <div class="settings-loading-skeleton" role="status">
+            {busy() ? "Loading models…" : "Models could not be loaded."}
+          </div>
+        }
       >
         {(current) => (
           <>
@@ -126,103 +131,107 @@ export function SystemModelSettings(props: {
               }}
             />
             <Show when={current().connection.configured}>
-              <section class="settings-section model-policy-section" aria-label="Override policy">
+              <SettingsCard
+                title="Override policy"
+                description="Control whether Projects and developers can select alternative models."
+                class="model-policy-section"
+                footerHint={
+                  <Show when={saved()} fallback={policySummary(current())}>
+                    <span role="status">Defaults saved</span>
+                  </Show>
+                }
+                footer={
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={busy() || connectionBusy()}
+                    onClick={() => setPermissionsOpen(true)}
+                  >
+                    Edit permissions
+                  </button>
+                }
+              >
                 <div class="settings-rows">
                   <div class="settings-row">
                     <div class="settings-row-copy">
                       <strong>Model override permissions</strong>
                       <small>{policySummary(current())}</small>
                     </div>
-                    <div class="settings-row-control">
+                  </div>
+                </div>
+              </SettingsCard>
+              <SettingsDialog
+                open={props.active !== false && permissionsOpen()}
+                title="Model override permissions"
+                subtitle="Control whether Projects and developers can choose alternative models."
+                closeDisabled={busy()}
+                onClose={() => setPermissionsOpen(false)}
+              >
+                <form class="model-policy" onSubmit={(event) => void save(event)}>
+                  <For each={modelRoles}>
+                    {(role) => (
+                      <SystemRoleRules
+                        role={role}
+                        models={current().models}
+                        rule={rules()?.[role] ?? current().rules[role]}
+                        busy={busy() || connectionBusy()}
+                        onChange={(value) => {
+                          setRules((previous) => ({
+                            ...(previous ?? current().rules),
+                            [role]: { ...(previous ?? current().rules)[role], ...value },
+                          }));
+                          setSaved(false);
+                        }}
+                      />
+                    )}
+                  </For>
+                  <Show when={error()}>
+                    <div class="model-settings-error">
+                      <p role="alert">{error()}</p>
                       <button
                         type="button"
                         class="quiet-button"
-                        disabled={busy() || connectionBusy()}
-                        onClick={() => setPermissionsOpen(true)}
+                        disabled={busy()}
+                        onClick={() => void load()}
                       >
-                        Edit permissions
+                        Reload settings
                       </button>
                     </div>
-                  </div>
-                </div>
-                <Show when={saved()}>
-                  <p role="status" class="model-settings-note">
-                    Defaults saved
-                  </p>
-                </Show>
-                <SettingsDialog
-                  open={props.active !== false && permissionsOpen()}
-                  title="Model override permissions"
-                  subtitle="Control whether Projects and developers can choose alternative models."
-                  closeDisabled={busy()}
-                  onClose={() => setPermissionsOpen(false)}
-                >
-                  <form class="model-policy" onSubmit={(event) => void save(event)}>
-                    <For each={modelRoles}>
-                      {(role) => (
-                        <SystemRoleRules
-                          role={role}
-                          models={current().models}
-                          rule={rules()?.[role] ?? current().rules[role]}
-                          busy={busy() || connectionBusy()}
-                          onChange={(value) => {
-                            setRules((previous) => ({
-                              ...(previous ?? current().rules),
-                              [role]: { ...(previous ?? current().rules)[role], ...value },
-                            }));
-                            setSaved(false);
-                          }}
-                        />
-                      )}
-                    </For>
-                    <Show when={error()}>
-                      <div class="model-settings-error">
-                        <p role="alert">{error()}</p>
-                        <button
-                          type="button"
-                          class="quiet-button"
-                          disabled={busy()}
-                          onClick={() => void load()}
-                        >
-                          Reload settings
-                        </button>
-                      </div>
-                    </Show>
-                    <footer class="model-settings-actions">
-                      <span role="status">
-                        {saved()
-                          ? "Defaults saved"
-                          : current().source === "environment"
-                            ? "Using environment defaults"
-                            : "Administrator defaults"}
-                      </span>
-                      <div class="control-actions">
-                        <button
-                          type="button"
-                          class="quiet-button"
-                          disabled={busy()}
-                          onClick={() => setPermissionsOpen(false)}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="submit"
-                          class="primary-button"
-                          disabled={
-                            busy() ||
-                            connectionBusy() ||
-                            (!dirty() && current().source !== "environment") ||
-                            !current().models.includes(planning()) ||
-                            !current().models.includes(build())
-                          }
-                        >
-                          {busy() ? "Saving…" : "Save permissions"}
-                        </button>
-                      </div>
-                    </footer>
-                  </form>
-                </SettingsDialog>
-              </section>
+                  </Show>
+                  <footer class="model-settings-actions">
+                    <span role="status">
+                      {saved()
+                        ? "Defaults saved"
+                        : current().source === "environment"
+                          ? "Using environment defaults"
+                          : "Administrator defaults"}
+                    </span>
+                    <div class="control-actions">
+                      <button
+                        type="button"
+                        class="quiet-button"
+                        disabled={busy()}
+                        onClick={() => setPermissionsOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        class="primary-button"
+                        disabled={
+                          busy() ||
+                          connectionBusy() ||
+                          (!dirty() && current().source !== "environment") ||
+                          !current().models.includes(planning()) ||
+                          !current().models.includes(build())
+                        }
+                      >
+                        {busy() ? "Saving…" : "Save permissions"}
+                      </button>
+                    </div>
+                  </footer>
+                </form>
+              </SettingsDialog>
             </Show>
           </>
         )}

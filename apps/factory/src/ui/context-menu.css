@@ -10,12 +10,13 @@
   overflow-y: auto;
   padding: var(--space-1);
   gap: var(--space-0-5);
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-md);
   color: var(--color-ink);
-  background: var(--material-popover, var(--material-window));
+  background: var(--material-popover);
+  background-image: var(--glass-sheen);
   box-shadow: var(--shadow-float);
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-popover);
   animation: context-menu-in var(--duration-fast) var(--ease-spring);
 }
 

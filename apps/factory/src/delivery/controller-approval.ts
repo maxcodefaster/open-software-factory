@@ -96,6 +96,7 @@ export async function approveDelivery(
     change.branchName,
   );
   const base = await forge.getDefaultBranch(repository);
+  const allowHumanIncomplete = !deliveryPolicyID && !monitoringIncidentID;
   const verifications = await database.client<
     Array<{ id: string; actionRunID: string; commitSHA: string; reviewID: string }>
   >`
@@ -105,7 +106,20 @@ export async function approveDelivery(
     JOIN factory.candidate_review review ON review.verification_id=verification.id
     JOIN factory.agent_turn turn ON turn.id=review.turn_id
     WHERE verification.change_id = ${changeID} AND verification.commit_sha = ${change.commitSHA}
-      AND verification.state = 'succeeded' AND review.state='passed' AND turn.state='completed'
+      AND verification.state = 'succeeded'
+      AND (
+        review.state = 'passed'
+        OR (
+          ${allowHumanIncomplete}::boolean
+          AND review.state = 'incomplete'
+          AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(COALESCE(review.result->'findings', '[]'::jsonb)) finding
+            WHERE finding->>'severity' = 'blocking'
+          )
+        )
+      )
+      AND turn.state='completed'
       AND review.change_id=verification.change_id AND review.commit_sha=verification.commit_sha
       AND review.base_sha=${change.baseSHA}
       AND review.ordinal=(SELECT MAX(ordinal) FROM factory.candidate_review WHERE verification_id=verification.id)

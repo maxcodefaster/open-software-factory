@@ -5,12 +5,13 @@
   max-height: min(520px, calc(100dvh - 120px));
   margin: var(--palette-top-offset) auto auto;
   padding: 0;
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-lg);
   color: var(--color-ink);
-  background: var(--material-window);
+  background: var(--material-popover);
+  background-image: var(--glass-sheen);
   box-shadow: var(--shadow-window);
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-popover);
   overflow: hidden;
   animation: dialog-in var(--duration-fast) var(--ease-enter);
 }

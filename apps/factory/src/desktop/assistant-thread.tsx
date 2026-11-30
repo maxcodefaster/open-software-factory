@@ -200,6 +200,22 @@ export function AssistantThread(props: {
         props.model.conversationScroll = followConversation(element);
       }}
     >
+      <Show
+        when={
+          !props.model.assistantTicketID() &&
+          chapteredItems().length === 0 &&
+          !props.model.streamedAnswer() &&
+          !props.model.assistantPending() &&
+          props.model.needsYouItems().length === 0
+        }
+      >
+        <div class="agent-message assistant orchestrator-welcome-bubble" role="note">
+          <p>
+            Hey — tell me what you’d like to build or tweak, and I’ll draft the Tickets, kick off
+            builds, and ping you here whenever something needs your eye.
+          </p>
+        </div>
+      </Show>
       <For each={chapteredItems()} keyed={(entry) => entry.item.id}>
         {(entryItem) => {
           const item = () => entryItem().item;
@@ -456,7 +472,7 @@ export function AssistantThread(props: {
                               <span class="orchestrator-broadcast-state">{data().status.tag}</span>
                             </span>
                             <span class="orchestrator-broadcast-body">
-                              {data().payload.summary}
+                              {entry().body.trim() || data().payload.summary}
                             </span>
                             <span class="orchestrator-broadcast-cta">{data().status.cta}</span>
                           </button>

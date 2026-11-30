@@ -25,15 +25,15 @@
   border: 0;
   border-radius: 0;
   color: var(--ink);
-  background: color-mix(in srgb, var(--material-document) 78%, var(--glass-strong));
+  background: var(--material-window);
   box-shadow: none;
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-window);
   transform: none;
   animation: none;
 }
 
 .stage-pane-chat {
-  background: color-mix(in srgb, var(--material-document) 78%, var(--glass-strong));
+  background: var(--material-window);
 }
 
 .agent-panel.chat-surface {
@@ -1634,8 +1634,16 @@
 /* Model A: Symmetrical, calm Messenger bubbles (User right <=80%, Assistant left <=84%, zero avatar/header noise) */
 .chat-surface .agent-messages {
   gap: var(--space-1-5);
-  padding: var(--space-3-5) var(--space-4) var(--space-5);
+  padding: var(--space-3-5) var(--space-4) var(--space-8);
   overflow-x: hidden;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 26px), rgb(0 0 0 / 28%) 100%);
+}
+
+.chat-surface .conversation-composer {
+  position: relative;
+  z-index: 4;
+  margin-top: calc(-1 * var(--space-4));
+  pointer-events: none;
 }
 
 .chat-surface .agent-message {
@@ -1652,11 +1660,12 @@
   align-self: flex-start;
   margin: var(--space-2) 0 0;
   padding: var(--space-2-5) var(--space-3-5);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) var(--radius-xs);
-  background: color-mix(in srgb, var(--material-card) 94%, transparent);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-xs);
+  background: var(--material-card);
+  background-image: var(--glass-sheen);
   color: var(--color-ink);
-  box-shadow: 0 1px 2px rgb(20 26 22 / 4%);
+  box-shadow: var(--shadow-control);
 }
 
 .chat-surface .agent-message.assistant:first-child {
@@ -1699,11 +1708,12 @@
 
 .chat-surface .agent-message.user > .markdown-body {
   padding: var(--space-2) var(--space-3-5);
-  border: 1px solid color-mix(in srgb, var(--color-river-deep) 14%, transparent);
-  border-radius: var(--radius-md) var(--radius-md) var(--radius-xs) var(--radius-md);
+  border: 1px solid var(--line-accent);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg);
   background: var(--material-message-user);
+  background-image: var(--glass-sheen);
   color: var(--color-ink);
-  box-shadow: 0 1px 2px rgb(20 26 22 / 4%);
+  box-shadow: var(--shadow-control);
 }
 
 .chat-surface .agent-messages .markdown-body :not(pre) > code {
@@ -1825,23 +1835,24 @@
 }
 
 .chat-surface .agent-input-shell {
-  margin: var(--space-2) var(--space-3-5) var(--space-3-5);
-  border: 1px solid var(--line-default);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--material-popover) 96%, transparent);
-  box-shadow:
-    0 4px 16px rgb(25 32 27 / 7%),
-    inset 0 1px rgb(255 255 255 / 72%);
+  pointer-events: auto;
+  margin: 0 var(--space-3-5) var(--space-3-5);
+  border: 1px solid var(--glass-border-strong);
+  border-radius: 22px;
+  background: var(--material-chrome);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: var(--backdrop-popover);
   transition:
     border-color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .chat-surface .agent-input-shell:has(textarea:focus-visible) {
-  border-color: color-mix(in srgb, var(--color-river-deep) 34%, var(--line-default));
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--color-river-deep) 10%, transparent),
-    0 4px 16px rgb(25 32 27 / 8%);
+  border-color: var(--line-accent);
+  background: var(--material-chrome-hover);
+  box-shadow: var(--shadow-float), var(--shadow-selection-ring);
 }
 
 .chat-surface .agent-composer {
@@ -1860,7 +1871,11 @@
 }
 
 .chat-surface .agent-composer .agent-control.primary {
-  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--color-river-deep) 64%, white 36%);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen);
+  box-shadow: var(--shadow-primary);
   transition:
     background var(--duration-fast) var(--ease-standard),
     transform var(--duration-fast) var(--ease-standard),
@@ -1868,7 +1883,8 @@
 }
 
 .chat-surface .agent-composer .agent-control.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--blue) 88%, var(--color-ink));
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen-hover);
 }
 
 .chat-surface .agent-composer .agent-control.primary:active:not(:disabled) {

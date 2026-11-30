@@ -62,7 +62,7 @@ async function open(
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Login & security", "Account");
+  await chooseSettingsPage(page, "Profile & security", "Account");
   return { calls, logs, region: page.getByRole("region", { name: "Change password" }) };
 }
 

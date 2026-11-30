@@ -299,7 +299,13 @@ export function MCPLibrary(props: {
         }}
       />
       <div class="skill-library-browser" hidden={editor()}>
-        <Show when={!props.monitoringSetup && !entry() && scope() !== "personal"}>
+        <Show
+          when={
+            !props.monitoringSetup &&
+            !entry() &&
+            (Boolean(view()?.canManageProject) || Boolean(view()?.canManageSystem))
+          }
+        >
           <MCPLibraryScopeContext
             scope={scope()}
             projectName={props.projectName}

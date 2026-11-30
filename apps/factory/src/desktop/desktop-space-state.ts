@@ -405,6 +405,64 @@ export function resolveSplitLayout(input: {
 export const MIN_SPLIT_PANE_PX = 320;
 export const SPLIT_DIVIDER_PX = 10;
 
+export type SplitDropSide = "left" | "right";
+
+export interface SplitDropPlan {
+  readonly companion: SplitPaneSlot | null;
+  readonly desiredLeft: SplitPaneSlot;
+  readonly desiredRight: SplitPaneSlot | null;
+}
+
+/**
+ * Deterministically plans a Drop Left / Drop Right placement:
+ * - Solo window: keeps the current window on the opposite side and places the dropped item on `side`.
+ * - 2-pane split: replaces the exact side where the user dropped, keeping the opposite side intact
+ *   (or swaps the two panes cleanly when dropping an already-open slot onto the other side).
+ */
+export function planSplitDrop(
+  layout: SplitLayout,
+  droppedSlot: SplitPaneSlot,
+  side: SplitDropSide,
+): SplitDropPlan {
+  if (!layout.split) {
+    const existing = layout.primary;
+    if (!existing || existing === droppedSlot) {
+      return { companion: null, desiredLeft: droppedSlot, desiredRight: null };
+    }
+    return side === "left"
+      ? { companion: existing, desiredLeft: droppedSlot, desiredRight: existing }
+      : { companion: existing, desiredLeft: existing, desiredRight: droppedSlot };
+  }
+  const left = layout.primary;
+  const right = layout.secondary;
+  if (side === "left") {
+    const keep =
+      right && right !== droppedSlot ? right : left && left !== droppedSlot ? left : null;
+    return {
+      companion: keep,
+      desiredLeft: droppedSlot,
+      desiredRight: keep,
+    };
+  }
+  const keep = left && left !== droppedSlot ? left : right && right !== droppedSlot ? right : null;
+  return {
+    companion: keep,
+    desiredLeft: keep ?? droppedSlot,
+    desiredRight: keep ? droppedSlot : null,
+  };
+}
+
+export function shouldSwapForLeftSlot(
+  unswappedLayout: SplitLayout,
+  desiredLeft: SplitPaneSlot,
+): boolean {
+  return (
+    unswappedLayout.split &&
+    unswappedLayout.primary !== desiredLeft &&
+    unswappedLayout.secondary === desiredLeft
+  );
+}
+
 export function clampSplitRatio(
   requestedPercent: number,
   containerWidthPx: number,

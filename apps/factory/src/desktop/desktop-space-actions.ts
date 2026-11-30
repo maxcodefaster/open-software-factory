@@ -3,6 +3,7 @@ import { onSettled } from "solid-js";
 import type { createConversationSelection } from "../project-agent/selection";
 import type { createAssistantPresentation } from "./assistant-presentation";
 import type { createConversationState } from "./conversation-state";
+import type { SplitPaneSlot } from "./desktop-space-state";
 import type { createFactoryAgentState } from "./factory-agent-state";
 import type { createFactoryWindowState } from "./factory-window-state";
 import type { createFactoryWorkspaceActions } from "./factory-workspace-actions";
@@ -76,9 +77,42 @@ export function createDesktopSpaceActions(dependencies: {
     workspaceActions.openBoard();
   }
 
-  async function openPersonalIDE(beside = false) {
+  async function openPersonalIDE(beside = false, companion?: SplitPaneSlot | null) {
     const target = personalIDETarget();
     if (!target) return;
+    if (beside && companion !== undefined) {
+      if (companion === "document") {
+        if (windowState.desktopSpace() === "ticket" && presentation.selectedChange()?.id) {
+          const ticketIDE = agentState
+            .ideTargets()
+            .find((candidate) => candidate.changeId === presentation.selectedChange()?.id);
+          await runtimeNavigation.openIDETarget(ticketIDE ?? target, { activate: false });
+        } else {
+          await runtimeNavigation.openIDETarget(target, { activate: false });
+        }
+        if (
+          windowState.desktopSpace() === "ticket" &&
+          (windowState.ticketArtifactMode() === "ide" ||
+            windowState.ticketArtifactMode() === "split-ide-preview")
+        ) {
+          windowState.setTicketArtifactMode("document");
+        }
+        windowState.setRuntimeSplit("none");
+        windowState.setTicketChatOpen(false);
+        windowState.setSecondaryPane("ide");
+        return;
+      }
+      await runtimeNavigation.openIDETarget(target);
+      windowState.setTicketChatOpen(false);
+      if (companion === "preview") {
+        windowState.setSecondaryPane(null);
+        windowState.setRuntimeSplit("ide-preview");
+      } else {
+        windowState.setRuntimeSplit("none");
+        windowState.setSecondaryPane(companion === "ide" ? null : companion);
+      }
+      return;
+    }
     if (beside && windowState.desktopSpace() !== "my-ide") {
       if (windowState.desktopSpace() === "ticket" && presentation.selectedChange()?.id) {
         const ticketIDE = agentState
@@ -106,10 +140,43 @@ export function createDesktopSpaceActions(dependencies: {
     await runtimeNavigation.openIDETarget(target);
   }
 
-  async function openLiveApp(beside = false) {
+  async function openLiveApp(beside = false, companion?: SplitPaneSlot | null) {
     const target = mainPreviewTarget();
     if (!target) return;
     const currentSpace = windowState.desktopSpace();
+    if (beside && companion !== undefined) {
+      if (companion === "document") {
+        if (currentSpace === "ticket") {
+          const branchPreview = runtimeNavigation.ticketPreviewTarget(
+            presentation.selectedChange()?.id,
+          );
+          await runtimeNavigation.openPreviewTarget(branchPreview ?? target, { activate: false });
+        } else {
+          await runtimeNavigation.openPreviewTarget(target, { activate: false });
+        }
+        if (
+          currentSpace === "ticket" &&
+          (windowState.ticketArtifactMode() === "preview" ||
+            windowState.ticketArtifactMode() === "split-ide-preview")
+        ) {
+          windowState.setTicketArtifactMode("document");
+        }
+        windowState.setRuntimeSplit("none");
+        windowState.setTicketChatOpen(false);
+        windowState.setSecondaryPane("preview");
+        return;
+      }
+      await runtimeNavigation.openPreviewTarget(target);
+      windowState.setTicketChatOpen(false);
+      if (companion === "ide") {
+        windowState.setSecondaryPane(null);
+        windowState.setRuntimeSplit("ide-preview");
+      } else {
+        windowState.setRuntimeSplit("none");
+        windowState.setSecondaryPane(companion === "preview" ? null : companion);
+      }
+      return;
+    }
     const ideCurrentlyOpen =
       currentSpace === "my-ide" ||
       windowState.secondaryPane() === "ide" ||
@@ -338,7 +405,10 @@ export function createDesktopSpaceActions(dependencies: {
    * overriding the user's chosen thread (Main Orchestrator vs drilled-in Ticket Thread).
    * Only expands to full-width chat when `options.full === true` (via the panel's Expand button).
    */
-  async function openOrchestrator(beside = true, options?: { toggle?: boolean; full?: boolean }) {
+  async function openOrchestrator(
+    beside = true,
+    options?: { toggle?: boolean; full?: boolean; companion?: SplitPaneSlot | null },
+  ) {
     const projectID = dependencies.selectedProjectID();
     if (!projectID) return;
     const threadTicketID = dependencies.assistantTicketID();
@@ -350,7 +420,55 @@ export function createDesktopSpaceActions(dependencies: {
 
     const full = Boolean(options?.full);
     const toggle = Boolean(options?.toggle);
+    const explicitCompanion = options?.companion;
     const space = windowState.desktopSpace();
+
+    if (explicitCompanion !== undefined && !full) {
+      if (explicitCompanion === null || explicitCompanion === "chat") {
+        windowState.setSecondaryPane(null);
+        windowState.setTicketChatOpen(false);
+        windowState.setRuntimeSplit("none");
+        workspaceActions.openChat(projectID);
+        focusChatComposer();
+        return;
+      }
+      if (explicitCompanion === "board") {
+        workspaceActions.openBoard();
+        windowState.setRuntimeSplit("none");
+        windowState.setTicketChatOpen(false);
+        windowState.setSecondaryPane("chat");
+        focusChatComposer();
+        return;
+      }
+      if (explicitCompanion === "ide") {
+        const ideTarget = personalIDETarget();
+        if (ideTarget) await runtimeNavigation.openIDETarget(ideTarget);
+        windowState.setRuntimeSplit("none");
+        windowState.setTicketChatOpen(false);
+        windowState.setSecondaryPane("chat");
+        focusChatComposer();
+        return;
+      }
+      if (explicitCompanion === "preview") {
+        const previewTarget = mainPreviewTarget();
+        if (previewTarget) await runtimeNavigation.openPreviewTarget(previewTarget);
+        windowState.setRuntimeSplit("none");
+        windowState.setTicketChatOpen(false);
+        windowState.setSecondaryPane("chat");
+        focusChatComposer();
+        return;
+      }
+      if (explicitCompanion === "document") {
+        if (space === "ticket") {
+          windowState.setTicketArtifactMode("document");
+          windowState.setTicketChatOpen(true);
+        }
+        windowState.setRuntimeSplit("none");
+        windowState.setSecondaryPane("chat");
+        focusChatComposer();
+        return;
+      }
+    }
 
     if (full) {
       windowState.setSecondaryPane(null);

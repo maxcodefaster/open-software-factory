@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { CandidateReviewResult } from "#conversation-domain/candidate-review";
 import type { RequirementContent } from "#requirement-domain/content";
 import { Icon } from "../icon";
+import { forgejoSsoURL } from "../source-review";
 import {
   buildCriteriaMatrix,
   classifyReviewPath,
@@ -19,6 +20,7 @@ export interface ChangeGuideDelivery {
   readonly reviewFindings?: CandidateReviewResult["findings"] | undefined;
   readonly verificationState?: string | undefined;
   readonly verificationSummary?: string | undefined;
+  readonly actionRunUrl?: string | undefined;
   readonly pullRequestUrl?: string | undefined;
   readonly pullRequestNumber?: number | undefined;
 }
@@ -27,17 +29,24 @@ function reviewBadgeLabel(delivery: ChangeGuideDelivery): {
   label: string;
   tone: "passed" | "warning" | "running" | "neutral";
 } {
-  if (delivery.reviewState === "passed") return { label: "Checks & review passed", tone: "passed" };
+  const blockingCount = (delivery.reviewFindings ?? []).filter(
+    (finding) => finding.severity === "blocking",
+  ).length;
+  if (delivery.reviewState === "passed") return { label: "CI & review passed", tone: "passed" };
   if (delivery.reviewState === "changes-requested")
     return { label: "Changes requested", tone: "warning" };
-  if (delivery.reviewState === "incomplete")
+  if (delivery.reviewState === "incomplete") {
+    if (delivery.verificationState === "succeeded" && blockingCount === 0) {
+      return { label: "CI passed · Manual check", tone: "neutral" };
+    }
     return { label: "Auto-review incomplete", tone: "warning" };
+  }
   if (delivery.reviewState === "running" || delivery.reviewState === "pending")
     return { label: "Running auto-review…", tone: "running" };
-  if (delivery.verificationState === "succeeded") return { label: "Checks passed", tone: "passed" };
-  if (delivery.verificationState === "failed") return { label: "Checks failed", tone: "warning" };
+  if (delivery.verificationState === "succeeded") return { label: "CI passed", tone: "passed" };
+  if (delivery.verificationState === "failed") return { label: "CI failed", tone: "warning" };
   if (delivery.verificationState === "running" || delivery.verificationState === "pending")
-    return { label: "Verifying…", tone: "running" };
+    return { label: "Running CI…", tone: "running" };
   return { label: "In progress", tone: "neutral" };
 }
 
@@ -122,7 +131,12 @@ export function ChangeGuide(props: {
               </Show>
             </div>
             <div class="change-guide-row-end">
-              <Show when={delivery().pullRequestUrl}>
+              <Show
+                when={
+                  delivery().verificationState === "failed" &&
+                  forgejoSsoURL(delivery().actionRunUrl)
+                }
+              >
                 {(url) => (
                   <a
                     class="change-guide-pr-link"
@@ -130,10 +144,10 @@ export function ChangeGuide(props: {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(event) => event.stopPropagation()}
-                    data-tip="Inspect full diff in Forgejo"
+                    data-tip="Open Forgejo CI logs"
                     data-tip-speed="quick"
                   >
-                    <span>PR #{delivery().pullRequestNumber ?? ""}</span>
+                    <span>View CI logs</span>
                     <span aria-hidden="true">↗</span>
                   </a>
                 )}

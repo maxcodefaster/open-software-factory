@@ -25,6 +25,7 @@
   order: 2;
 }
 
+.workspace-window-ide .runtime-pane-body,
 .workspace-window-preview .runtime-pane-body {
   display: flex;
   flex-direction: column;

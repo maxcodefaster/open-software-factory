@@ -2,6 +2,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { plainErrorMessage } from "../command-error";
 import { updateOwnProfile } from "../server-functions/access";
 import { serverCall } from "../server-functions/result";
+import { SettingsCard } from "../ui/settings-controls";
 
 export interface UserProfileSnapshot {
   readonly id: string;
@@ -114,11 +115,35 @@ export function ProfileSettings(props: {
   }
 
   return (
-    <section class="access-profile-section" aria-label="Account profile">
-      <h3>Profile</h3>
-      <form
-        class="access-directory-fields access-profile-form"
-        onSubmit={(e) => void handleSubmit(e)}
+    <form
+      class="access-profile-section"
+      aria-label="Account profile"
+      onSubmit={(e) => void handleSubmit(e)}
+    >
+      <SettingsCard
+        title="Profile"
+        description="Your display name and avatar shown in the Top Dock and activity."
+        footerHint={
+          <Show
+            when={savedMessage()}
+            fallback={<span>PNG, JPEG, or WebP. Stored with your Factory account.</span>}
+          >
+            {(message) => (
+              <span class="access-profile-saved" role="status">
+                {message()}
+              </span>
+            )}
+          </Show>
+        }
+        footer={
+          <button
+            type="submit"
+            class="primary-button"
+            disabled={saving() || !dirty() || !name().trim()}
+          >
+            {saving() ? "Saving…" : "Save profile"}
+          </button>
+        }
       >
         <div class="access-profile-avatar-row">
           <span class="access-profile-avatar" aria-hidden="true">
@@ -159,7 +184,6 @@ export function ProfileSettings(props: {
                 Remove photo
               </button>
             </Show>
-            <span class="model-settings-note">PNG, JPEG, or WebP. Shown in your Top Dock.</span>
           </div>
         </div>
 
@@ -179,23 +203,6 @@ export function ProfileSettings(props: {
           />
         </label>
 
-        <div class="access-confirm">
-          <button
-            type="submit"
-            class="primary-button"
-            disabled={saving() || !dirty() || !name().trim()}
-          >
-            {saving() ? "Saving…" : "Save profile"}
-          </button>
-          <Show when={savedMessage()}>
-            {(message) => (
-              <span class="access-profile-saved" role="status">
-                {message()}
-              </span>
-            )}
-          </Show>
-        </div>
-
         <Show when={error()}>
           {(message) => (
             <p class="inline-error" role="alert">
@@ -203,7 +210,7 @@ export function ProfileSettings(props: {
             </p>
           )}
         </Show>
-      </form>
-    </section>
+      </SettingsCard>
+    </form>
   );
 }

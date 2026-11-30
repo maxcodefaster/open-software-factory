@@ -247,3 +247,67 @@ test("keeps the Top Dock and Ticket window usable at a narrow viewport", async (
   ).toBeLessThanOrEqual(1);
   await page.screenshot({ path: `${evidenceDirectory}/narrow-agent.png`, fullPage: true });
 });
+
+test("switches Liquid Glass appearance between System, Light, and Dark across Top Dock, Board, Menus, and Chat", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await signIn(page);
+
+  await openProjectMenu(page);
+  await page.getByRole("button").filter({ hasText: projectSlug }).click();
+  await expect(page.locator("main.factory-desktop")).toHaveAttribute(
+    "data-background",
+    "river-landscape",
+  );
+
+  // Open Avatar menu and switch to Dark Mode
+  await page.locator(".dock-avatar-trigger").click();
+  const profilePopover = page.locator("#profile-popover");
+  await expect(profilePopover).toBeVisible();
+  await expect(profilePopover).toHaveCSS("backdrop-filter", /blur\(32px\)/);
+
+  const appearance = profilePopover.getByRole("group", { name: "Appearance" });
+  await expect(appearance.getByRole("button", { name: "System", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await appearance.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(appearance.getByRole("button", { name: "Dark", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.screenshot({
+    path: `${evidenceDirectory}/desktop-dark-account-menu.png`,
+    fullPage: true,
+  });
+
+  // Close menu and capture Dark Mode Board
+  await page.keyboard.press("Escape");
+  await expect(profilePopover).toBeHidden();
+  await page.screenshot({ path: `${evidenceDirectory}/desktop-dark-board.png`, fullPage: true });
+
+  // Open Chat Side Panel beside Board in Dark Mode
+  await page.locator(".dock-orchestrator-button").click();
+  await expect(page.locator(".stage-pane-chat")).toBeVisible();
+  await page.screenshot({
+    path: `${evidenceDirectory}/desktop-dark-chat-board.png`,
+    fullPage: true,
+  });
+
+  // Switch back to Light Mode via Command Palette (Ctrl+K)
+  await page.keyboard.press("Control+k");
+  await page.getByRole("option", { name: /Appearance: Light/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.screenshot({
+    path: `${evidenceDirectory}/desktop-light-chat-board.png`,
+    fullPage: true,
+  });
+
+  // Return to System preference
+  await page.keyboard.press("Control+k");
+  await page.getByRole("option", { name: /Appearance: System/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme-preference", "system");
+});

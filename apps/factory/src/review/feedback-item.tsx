@@ -334,20 +334,20 @@ export function FeedbackItem(props: {
             >
               Reply
             </button>
-            <Show when={props.item.kind === "thread" && props.canResolve}>
+            <Show when={props.canResolve}>
               <button
                 type="button"
                 class={
                   readyForRecheck()
                     ? "review-text-action review-resolve-action is-recheck"
-                    : "review-text-action"
+                    : "review-text-action review-resolve-action"
                 }
                 disabled={props.busy}
                 onClick={() =>
                   void props.onAction(props.item.state === "resolved" ? "reopen" : "resolve")
                 }
               >
-                {props.item.state === "resolved" ? "Reopen Thread" : "Resolve Thread"}
+                {props.item.state === "resolved" ? "Reopen" : "✓ Resolve"}
               </button>
               <Show when={readyForRecheck()}>
                 <button
@@ -371,7 +371,12 @@ export function FeedbackItem(props: {
                   event.stopPropagation();
                   setReplying(false);
                   replyToggle?.focus();
-                } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                } else if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.isComposing &&
+                  props.reply.trim()
+                ) {
                   event.preventDefault();
                   event.currentTarget.requestSubmit();
                 }
@@ -392,10 +397,12 @@ export function FeedbackItem(props: {
                 privacy="feedback"
                 content={props.reply}
               >
-                <label>
-                  Reply to {props.item.author}
+                <label class="review-reply-field">
+                  <span class="sr-only">Reply to {props.item.author}</span>
                   <textarea
                     ref={replyInput}
+                    rows={1}
+                    placeholder={`Reply to ${props.item.author}…`}
                     value={attachmentText(props.reply)}
                     maxlength={2000}
                     onInput={(event) => props.onReply(readAttachmentContent(event.currentTarget))}
@@ -404,10 +411,10 @@ export function FeedbackItem(props: {
               </TextareaAttachments>
               <button
                 type="submit"
-                class="quiet-button"
+                class="review-composer-send"
                 disabled={props.busy || !props.reply.trim()}
               >
-                Add reply
+                Reply
               </button>
             </form>
           </Show>

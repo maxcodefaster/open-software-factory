@@ -292,7 +292,11 @@ test("MCP library uses landscape connection covers, retains private drafts and k
         .locator("details")
         .filter({ has: page.locator('summary[aria-label="MCP library actions"]') }),
     ).not.toHaveAttribute("open", "");
-    await expect(page.getByLabel("Manage defaults for")).toHaveValue("project");
+    await expect(
+      page
+        .getByRole("group", { name: "MCP scope", exact: true })
+        .getByRole("button", { name: /^Project ·/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: /^Owned shared source/ }).click();
     await detail
       .getByRole("combobox", { name: "Owned shared source Build choice", exact: true })

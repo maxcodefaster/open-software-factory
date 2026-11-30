@@ -15,12 +15,19 @@ label {
 button {
   min-height: var(--control-height);
   padding: var(--space-1-5) var(--space-3);
-  border: 1px solid var(--line-default);
+  border: 1px solid var(--glass-border, var(--line-default));
   border-radius: var(--radius-control);
   background: var(--material-chrome);
   color: var(--color-ink);
+  box-shadow: var(--shadow-control);
   font-weight: var(--weight-medium);
   cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-pop);
 }
 /* Unclassified desktop chrome stays quiet. Named action variants below
    retain the same appearance inside and outside the desktop. */
@@ -31,6 +38,7 @@ button {
   border: 0;
   color: inherit;
   background: none;
+  box-shadow: none;
   padding: 0;
 }
 button:where(
@@ -58,7 +66,12 @@ select {
   border-radius: var(--radius-control);
   background: var(--material-input);
   color: var(--color-ink);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 5%);
   caret-color: var(--color-focus);
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 input:where(
   :not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"])
@@ -156,17 +169,36 @@ input:where([type="checkbox"], [type="radio"]) {
   gap: var(--space-1-5);
 }
 .quiet-button {
-  background: var(--material-card);
+  border-color: var(--glass-border, var(--line-default));
+  background: var(--material-chrome);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: var(--backdrop-control);
+}
+.quiet-button:hover:not(:disabled) {
+  background: var(--material-chrome-hover);
+  border-color: var(--glass-border-strong, var(--line-strong));
 }
 .primary-button {
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--color-river-deep) 64%, white 36%);
   color: var(--color-ink-inverse);
-  background: var(--color-river-deep);
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen);
+  box-shadow: var(--shadow-primary, var(--shadow-control));
+}
+.primary-button:hover:not(:disabled) {
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen-hover);
 }
 .danger-button {
   border-color: var(--line-danger);
   color: var(--color-danger);
-  background: var(--material-card);
+  background: var(--material-danger);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: var(--backdrop-control);
+}
+.danger-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-danger) 18%, var(--material-chrome));
+  border-color: var(--color-danger);
 }
 @media (pointer: coarse) {
   button,

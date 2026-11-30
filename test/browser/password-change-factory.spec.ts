@@ -13,7 +13,7 @@ async function memberSignIn(page: Page, email: string, password: string) {
 async function openSecurity(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsPage(page, "Login & security", "Account");
+  await chooseSettingsPage(page, "Profile & security", "Account");
   return page.getByRole("region", { name: "Change password" });
 }
 

@@ -6,6 +6,11 @@ import {
   recommendedMCPs,
 } from "#conversation-domain/mcp-library";
 import { Icon } from "../icon";
+import {
+  SettingsAuthorityBadge,
+  type SettingsScopeOption,
+  SettingsScopeTabs,
+} from "../ui/settings-controls";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import {
   cover,
@@ -157,26 +162,58 @@ export function MCPLibraryScopeContext(props: {
   canManageSystem: boolean;
   onChangeScope: (scope: MCPScope) => void;
 }) {
+  const options = (): SettingsScopeOption<MCPScope>[] => {
+    const items: SettingsScopeOption<MCPScope>[] = [
+      { id: "personal", label: "My connections", hint: "Your personal MCP connections" },
+    ];
+    if (props.canManageProject) {
+      items.push({
+        id: "project",
+        label: `Project · ${props.projectName ?? "Project"}`,
+        hint: "Shared defaults for this Project",
+      });
+    }
+    if (props.canManageSystem) {
+      items.push({
+        id: "system",
+        label: "Factory",
+        hint: "Installation-wide MCP defaults",
+      });
+    }
+    return items;
+  };
+  const authority = () =>
+    props.scope === "system"
+      ? {
+          label: "Managing Factory defaults",
+          tone: "system" as const,
+          detail: "Changes apply to everyone in Factory unless overridden.",
+        }
+      : props.scope === "project"
+        ? {
+            label: "Managing Project defaults",
+            tone: "project" as const,
+            detail: `Shared defaults for ${props.projectName ?? "this Project"}.`,
+          }
+        : {
+            label: "Personal choices",
+            tone: "personal" as const,
+            detail: "Only affects your own sessions.",
+          };
+
   return (
     <div class="skill-library-context">
-      <button type="button" class="quiet-button" onClick={() => props.onChangeScope("personal")}>
-        Browse connections
-      </button>
-      <label>
-        Manage defaults for
-        <select
-          value={props.scope}
-          onChange={(event) => props.onChangeScope(event.currentTarget.value as MCPScope)}
-        >
-          <Show when={props.canManageProject}>
-            <option value="project">{props.projectName ?? "Project"}</option>
-          </Show>
-          <Show when={props.canManageSystem}>
-            <option value="system">Everyone in Factory</option>
-          </Show>
-        </select>
-      </label>
-      <p>Shared defaults, not personal choices.</p>
+      <SettingsScopeTabs
+        label="MCP scope"
+        options={options()}
+        value={props.scope}
+        onChange={props.onChangeScope}
+      />
+      <SettingsAuthorityBadge
+        label={authority().label}
+        tone={authority().tone}
+        detail={authority().detail}
+      />
     </div>
   );
 }

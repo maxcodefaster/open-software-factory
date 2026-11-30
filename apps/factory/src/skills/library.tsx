@@ -296,7 +296,7 @@ export function SkillLibrary(props: {
         }}
       />
       <div class="skill-library-browser" hidden={surface().kind !== "browser"}>
-        <Show when={managing() && !selectedEntry()}>
+        <Show when={!selectedEntry() && canManage()}>
           <SkillManageContextBar
             managing={managing()}
             managementScope={managementScope()}
@@ -307,6 +307,14 @@ export function SkillLibrary(props: {
             onExitManage={() => {
               setMode(state.exitSkillManageMode);
               setSurface((current) => state.selectSkillEntry(current, undefined));
+            }}
+            onEnterManage={(target) => {
+              setMode((current) =>
+                state.setSkillManageTarget(state.enterSkillManageMode(current), target),
+              );
+              setFilters((current) => ({ ...current, owner: "all" }));
+              setSurface((current) => state.selectSkillEntry(current, undefined));
+              void load(props.projectId).catch(report);
             }}
             onChangeTarget={(target) => {
               setMode((current) => state.setSkillManageTarget(current, target));

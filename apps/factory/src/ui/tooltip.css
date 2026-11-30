@@ -8,12 +8,13 @@
   gap: var(--space-1-5);
   max-width: min(280px, calc(100vw - var(--space-4)));
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line-default);
+  border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
-  background: var(--material-popover, var(--material-window));
+  background: var(--material-tooltip);
+  background-image: var(--glass-sheen);
   box-shadow: var(--shadow-float);
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-popover);
   font: var(--weight-medium) var(--text-xs) / 1.3 var(--font-interface);
   white-space: nowrap;
   pointer-events: none;

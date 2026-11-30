@@ -6,7 +6,7 @@
 .setup-settings {
   display: grid;
   gap: var(--space-5);
-  padding: 0 var(--space-6) var(--space-6);
+  max-width: var(--settings-canvas-max, 52rem);
 }
 .setup-introduction h2 {
   margin: 0 0 var(--space-2);

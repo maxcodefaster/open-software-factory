@@ -3,6 +3,7 @@ import { createEffect, For, Show } from "solid-js";
 import type { EnvironmentSettingsView, ProjectEnvironment } from "#project-domain/environment";
 import { Icon } from "../icon";
 import { bindPopoverKeyboard } from "../popover-keyboard";
+import { SettingsAuthorityBadge, SettingsScopeTabs } from "../ui/settings-controls";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import {
   activeFilterCount,
@@ -60,23 +61,25 @@ export function EnvironmentHeader(props: {
         </Show>
       </WorkspaceActionBar>
       <div class="workspace-heading-meta environment-header-meta">
-        <label class="settings-scope-picker">
-          Environment
-          <select
-            aria-label="Environment"
-            value={props.environment}
-            disabled={props.busy}
-            onChange={(event) =>
-              props.onEnvironmentChange(event.currentTarget.value as ProjectEnvironment)
-            }
-          >
-            <option value="development">Development</option>
-            <option value="main-preview">Main-Preview</option>
-          </select>
-        </label>
-        <p class="model-settings-note">
-          Variables are separate for each environment. Saved values stay hidden.
-        </p>
+        <SettingsScopeTabs
+          label="Environment"
+          options={[
+            { id: "development" as const, label: "Development" },
+            { id: "main-preview" as const, label: "Main-Preview" },
+          ]}
+          value={props.environment}
+          disabled={props.busy}
+          onChange={(next) => props.onEnvironmentChange(next)}
+        />
+        <SettingsAuthorityBadge
+          label={props.canManage ? "Project manager" : "View only"}
+          tone={props.canManage ? "project" : "readonly"}
+          detail={
+            props.canManage
+              ? "Variables are separate per environment; saved values stay hidden."
+              : "Project Manager access required to change variables."
+          }
+        />
       </div>
     </header>
   );

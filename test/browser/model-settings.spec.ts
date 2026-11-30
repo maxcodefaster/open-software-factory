@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openFactoryModels(page: Page) {
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.locator(".dock-avatar-trigger")).toBeVisible();
   // This case tests model administration after initial Project selection, not
   // opening a Factory-scope workspace while the planning projection connects.
   const projects = await serverCall(browserFunction(page, "getProjects", []));
@@ -32,11 +32,17 @@ async function openFactoryModels(page: Page) {
     await expect(page.getByRole("button", { name: /open project menu$/i })).not.toContainText(
       "Choose project",
     );
-  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.locator(".dock-avatar-trigger").click();
+  await page
+    .locator("#profile-popover")
+    .getByRole("button", { name: /Settings/ })
+    .click();
   const settings = page.getByRole("region", { name: "Settings", exact: true });
-  await chooseSettingsPage(page, "Models", "AI & Tools");
-  const scopeSelect = settings.getByRole("combobox", { name: "Models scope", exact: true });
-  if (await scopeSelect.isVisible()) await scopeSelect.selectOption("system");
+  await chooseSettingsPage(page, "Models", "AI & Agents");
+  const factoryScope = settings
+    .getByRole("group", { name: "Models scope", exact: true })
+    .getByRole("button", { name: "Factory defaults", exact: true });
+  if (await factoryScope.isVisible()) await factoryScope.click();
   return settings;
 }
 
@@ -304,8 +310,12 @@ test("model permissions save with exact version and retain the draft on conflict
   );
   await expect(override).toBeChecked();
   await settings.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Board", exact: true }).click();
-  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.locator(".dock-avatar-trigger").click();
+  await page
+    .locator("#profile-popover")
+    .getByRole("button", { name: /Settings/ })
+    .click();
   await settings.getByRole("button", { name: "Edit permissions", exact: true }).click();
   await expect(override).toBeChecked();
   await settings.getByRole("button", { name: "Reload settings" }).click();

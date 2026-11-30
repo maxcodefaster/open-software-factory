@@ -4,6 +4,7 @@ import { plainFailureMessage } from "../command-error";
 import { Icon } from "../icon";
 import { bindPopoverKeyboard } from "../popover-keyboard";
 import type { Epic } from "../projects/contracts";
+import { forgejoSsoURL } from "../source-review";
 import type { TicketHeaderAction } from "./ticket-action-bar";
 import type { TicketDependencyPickerProps } from "./ticket-dependencies";
 
@@ -25,13 +26,15 @@ export function TicketSecondaryActions(props: {
   historyAvailable: boolean;
   historyOpen: boolean;
   onHistory(): void;
+  technicalAvailable?: boolean | undefined;
+  technicalOpen?: boolean | undefined;
+  onTechnicalNotes?: (() => void) | undefined;
   converted: boolean;
-  onCodingOptions?: (() => void) | undefined;
-  codingOptionsDisabled?: boolean | undefined;
   requestDetails?: JSX.Element;
   people?: JSX.Element;
   reviewSourceURL?: string | undefined;
   onReloadReview?: (() => void) | undefined;
+  onRetryReview?: (() => void) | undefined;
   compactActions?: readonly TicketHeaderAction[];
 }) {
   const [view, setView] = createSignal<ActionView | undefined>();
@@ -49,12 +52,7 @@ export function TicketSecondaryActions(props: {
   const epics = () => props.epics.filter((candidate) => matches(candidate.title));
   const dependencies = () =>
     props.dependencies.candidates.filter((candidate) => matches(candidate.title));
-  const showOpenInGit = () =>
-    Boolean(
-      props.pullRequestUrl &&
-        (!props.reviewSourceURL ||
-          props.pullRequestUrl.replace(/\/$/, "") !== props.reviewSourceURL.replace(/\/$/, "")),
-    );
+  const gitURL = () => forgejoSsoURL(props.reviewSourceURL ?? props.pullRequestUrl);
   const show = (next: ActionView) => {
     setQuery("");
     setView(next);
@@ -71,15 +69,18 @@ export function TicketSecondaryActions(props: {
       const anchor = opener.getBoundingClientRect();
       const above = Math.max(0, anchor.top - 12);
       const below = Math.max(0, innerHeight - anchor.bottom - 12);
-      const height = Math.min(384, panel.scrollHeight);
+      const width = panel.offsetWidth || 264;
+      const height = Math.min(384, panel.scrollHeight || 240);
       const opensAbove = below < height && above > below;
+      panel.dataset["placement"] = opensAbove ? "above" : "below";
       panel.style.maxHeight = `${Math.min(384, opensAbove ? above : below)}px`;
-      panel.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - panel.offsetWidth - 8))}px`;
+      // Anchor flush to the right edge of the three-dot button so the menu expands
+      // cleanly downward-left without jumping or clipping off the right edge.
+      const desiredLeft = anchor.right - width;
+      panel.style.left = `${Math.max(8, Math.min(desiredLeft, innerWidth - width - 8))}px`;
       panel.style.top = `${opensAbove ? anchor.top - Math.min(height, above) - 4 : anchor.bottom + 4}px`;
     };
     position();
-    const observer = new ResizeObserver(position);
-    if (panel) observer.observe(panel);
     window.addEventListener("resize", position);
     window.addEventListener("scroll", position, true);
     const isInsideNestedPopover = (target: Node | null) => {
@@ -106,7 +107,6 @@ export function TicketSecondaryActions(props: {
     window.addEventListener("pointerdown", outside);
     const dispose = panel ? bindPopoverKeyboard(panel, opener, closeWhenFocusLeaves) : undefined;
     return () => {
-      observer.disconnect();
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
       window.removeEventListener("pointerdown", outside);
@@ -183,6 +183,21 @@ export function TicketSecondaryActions(props: {
                     <span>Reload review</span>
                   </button>
                 </Show>
+                <Show when={props.onRetryReview}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="quiet-button"
+                    disabled={props.pending}
+                    onClick={() => {
+                      finish();
+                      props.onRetryReview?.();
+                    }}
+                  >
+                    <Icon name="agent" />
+                    <span>Retry auto-review</span>
+                  </button>
+                </Show>
                 <Show when={props.requestDetails}>
                   <button
                     type="button"
@@ -194,11 +209,20 @@ export function TicketSecondaryActions(props: {
                     <span>Request details</span>
                   </button>
                 </Show>
-                <Show when={props.reviewSourceURL}>
-                  <a role="menuitem" href={props.reviewSourceURL} target="_blank" rel="noreferrer">
-                    <Icon name="external" />
-                    <span>Review source changes</span>
-                  </a>
+                <Show when={props.technicalAvailable && props.onTechnicalNotes}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="quiet-button"
+                    aria-expanded={props.technicalOpen ? "true" : "false"}
+                    onClick={() => {
+                      props.onTechnicalNotes?.();
+                      close();
+                    }}
+                  >
+                    <Icon name="file" />
+                    <span>Technical notes</span>
+                  </button>
                 </Show>
                 <Show when={props.historyAvailable}>
                   <button
@@ -216,21 +240,6 @@ export function TicketSecondaryActions(props: {
                   </button>
                 </Show>
                 <Show when={!props.converted}>
-                  <Show when={props.onCodingOptions}>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      class="quiet-button"
-                      disabled={props.pending || props.codingOptionsDisabled}
-                      onClick={() => {
-                        finish();
-                        props.onCodingOptions?.();
-                      }}
-                    >
-                      <Icon name="agent" />
-                      <span>Coding options…</span>
-                    </button>
-                  </Show>
                   <button
                     type="button"
                     role="menuitem"
@@ -261,11 +270,13 @@ export function TicketSecondaryActions(props: {
                       </Show>
                     </button>
                   </Show>
-                  <Show when={showOpenInGit()}>
-                    <a role="menuitem" href={props.pullRequestUrl} target="_blank" rel="noreferrer">
-                      <Icon name="external" />
-                      <span>Open in Git</span>
-                    </a>
+                  <Show when={gitURL()}>
+                    {(href) => (
+                      <a role="menuitem" href={href()} target="_blank" rel="noreferrer">
+                        <Icon name="external" />
+                        <span>Open in Git</span>
+                      </a>
+                    )}
                   </Show>
                   <Show when={props.canStop}>
                     <button

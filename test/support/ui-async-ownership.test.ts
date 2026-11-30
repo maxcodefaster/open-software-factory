@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import * as document from "#requirement-domain/document";
+import * as requirementMarkdown from "../../apps/factory/src/tickets/requirement-markdown";
 import * as ticketWorkspaceTypes from "../../apps/factory/src/tickets/ticket-workspace-types";
 import { editorCallbacks, editorSolid as solid } from "../fixtures/editor-callbacks";
 
@@ -213,6 +214,7 @@ function editor(onSaveDocument: (...args: unknown[]) => Promise<unknown>, restor
     imports: {
       "solid-js": solid,
       "#requirement-domain/document": document,
+      "./requirement-markdown": requirementMarkdown,
       "./ticket-workspace-types": ticketWorkspaceTypes,
     },
   });

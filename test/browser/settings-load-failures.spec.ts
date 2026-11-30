@@ -106,8 +106,8 @@ test("a failed security load explains itself and reloads the sign-in and passwor
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Login & security", "Account");
-  const region = page.getByRole("region", { name: "Login & security", exact: true });
+  await chooseSettingsPage(page, "Profile & security", "Account");
+  const region = page.getByRole("region", { name: "Profile & security", exact: true });
   await expect(region.getByRole("alert")).toBeVisible();
   await expect(region.getByRole("heading", { name: "Change password" })).toHaveCount(0);
   await page.screenshot({ path: `${evidence}/security-failed.png` });
@@ -131,7 +131,7 @@ test("a failed Usage read offers a reload on its own settings page instead of a 
     },
   });
   await page.goto(`${origin}/repository-mirrors.html`);
-  await chooseSettingsPage(page, "Usage & limits", "AI & Tools");
+  await chooseSettingsPage(page, "Usage & limits", "AI & Agents");
   const usage = page.getByRole("region", { name: "Usage & limits", exact: true });
   await expect(usage.locator(".usage-load-error").getByRole("alert")).toBeVisible();
   await expect(usage.getByText("Loading usage…")).toHaveCount(0);
@@ -173,7 +173,7 @@ test.describe("touch settings", () => {
       },
     });
     await page.goto(`${origin}/repository-mirrors.html`);
-    await chooseSettingsPage(page, "Models", "AI & Tools");
+    await chooseSettingsPage(page, "Models", "AI & Agents");
     await expect(page.locator(".settings-content details")).toHaveCount(0);
     const editPermissions = page.getByRole("button", { name: "Edit permissions", exact: true });
     await expect(editPermissions).toBeVisible();

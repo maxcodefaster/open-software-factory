@@ -11,7 +11,7 @@ test("skill and MCP editors keep 44px touch targets for disclosures and role cho
   await signIn(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsPage(page, "Skills", "AI & Tools");
+  await chooseSettingsPage(page, "Skills", "AI & Agents");
   const library = page.locator(".skill-library:visible");
   await library.getByRole("button", { name: "Add skill", exact: true }).click();
   const skillRoles = library.locator(".skill-editor .model-checkbox");
@@ -20,7 +20,7 @@ test("skill and MCP editors keep 44px touch targets for disclosures and role cho
     expect((await role.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
   await library.getByRole("button", { name: "Back to library", exact: true }).click();
 
-  await chooseSettingsPage(page, "MCP connections", "AI & Tools");
+  await chooseSettingsPage(page, "MCP connections", "AI & Agents");
   const mcp = page.locator(".mcp-library:visible");
   await mcp.getByRole("button", { name: /Add MCP/ }).click();
   const roles = mcp.locator(".mcp-checkbox");

@@ -153,7 +153,7 @@ for (const compact of [false, true]) {
     ).toBeVisible();
     await expect(earlier).toHaveText("3 earlier replies");
     await expect(thread.getByText("Earlier reply 1:", { exact: false })).toBeHidden();
-    await expect(thread.getByRole("button", { name: "Resolve Thread", exact: true })).toBeVisible();
+    await expect(thread.getByRole("button", { name: "✓ Resolve", exact: true })).toBeVisible();
     await thread.getByRole("button", { name: "Reply", exact: true }).click();
     await expect(draft).toBeFocused();
     await draft.fill("Unsent reply stays outside the folded history.");
@@ -180,8 +180,9 @@ for (const compact of [false, true]) {
     await page.getByRole("button", { name: "Return to review", exact: true }).click();
     await expect(draft).toHaveValue("Unsent reply stays outside the folded history.");
     await draft.fill("Rechecked. The draft survives validation.");
-    await thread.getByRole("button", { name: "Add reply", exact: true }).focus();
-    await thread.getByRole("button", { name: "Add reply", exact: true }).press("Enter");
+    const replySubmit = thread.locator(".review-reply-composer button[type='submit']");
+    await replySubmit.focus();
+    await replySubmit.press("Enter");
     await expect(thread.getByText("Rechecked. The draft survives validation.")).toBeVisible();
     await expect(earlier).toHaveText("4 earlier replies");
     await expect(
@@ -193,14 +194,14 @@ for (const compact of [false, true]) {
       path: `${directory}/${compact ? "compact" : "ticket"}-collapsed.png`,
       fullPage: true,
     });
-    await thread.getByRole("button", { name: "Resolve Thread", exact: true }).click();
+    await thread.getByRole("button", { name: "✓ Resolve", exact: true }).click();
     const resolved = panel.locator(".review-resolved");
     await expect(resolved.locator("> summary")).toHaveText("Resolved (1)");
     if (!compact) await resolved.locator("> summary").press("Enter");
-    await expect(thread.getByRole("button", { name: "Reopen Thread", exact: true })).toBeVisible();
+    await expect(thread.getByRole("button", { name: "Reopen", exact: true })).toBeVisible();
     await expect(thread.getByText("Rechecked. The draft survives validation.")).toBeVisible();
-    await thread.getByRole("button", { name: "Reopen Thread", exact: true }).click();
-    await expect(thread.getByRole("button", { name: "Resolve Thread", exact: true })).toBeVisible();
+    await thread.getByRole("button", { name: "Reopen", exact: true }).click();
+    await expect(thread.getByRole("button", { name: "✓ Resolve", exact: true })).toBeVisible();
     expect(updates).toEqual(["reply", "resolve", "reopen"]);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -333,29 +334,23 @@ test("scenario outcomes remain distinguishable without color at desktop and narr
   await page.goto(`${origin}/review-triage.html`);
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
-    const scenarios = page.getByRole("group", { name: "QA scenarios", exact: true });
-    for (const [status, title] of [
-      ["Passed", "Save a draft"],
-      ["Failed", "Reject an empty title"],
-      ["Unverified", "Interrupted connection"],
-      ["Unfinished", "Resume editing"],
-    ]) {
-      const scenario = scenarios.getByRole("button", { name: `${status} ${title}`, exact: true });
-      await expect(
-        scenario.getByText(fixtureValue(status, "status"), { exact: true }),
-      ).toBeVisible();
-      await scenario.click();
-      await expect(scenario).toHaveAttribute("aria-pressed", "true");
-      await expect(
-        page.getByRole("definition").filter({ hasText: "The entered draft" }),
-      ).toBeVisible();
+    const chapters = page.getByRole("group", { name: "QA chapters", exact: true });
+    for (const [icon, title, expectNote] of [
+      ["✓", "Save a draft", false],
+      ["✕", "Reject an empty title", true],
+      ["○", "Interrupted connection", true],
+      ["·", "Resume editing", true],
+    ] as const) {
+      const chapter = chapters.getByRole("button", { name: new RegExp(title) });
+      await expect(chapter).toContainText(icon);
+      await chapter.click();
+      await expect(chapter).toHaveAttribute("aria-pressed", "true");
+      if (expectNote) {
+        await expect(page.locator(".review-chapter-note")).toBeVisible();
+      } else {
+        await expect(page.locator(".review-chapter-note")).toHaveCount(0);
+      }
     }
-    const rows = await scenarios
-      .getByRole("button")
-      .evaluateAll((buttons) =>
-        buttons.map((button) => Math.round(button.getBoundingClientRect().width)),
-      );
-    expect(new Set(rows).size).toBe(1);
     await page.screenshot({ path: `${directory}/scenarios-${width}.png`, fullPage: true });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -445,17 +440,13 @@ test("the compact Preview composer stays locked until review loads and retains i
   await page.goto(`${origin}/review-triage.html?compact`);
   const comment = page.getByRole("textbox", { name: "Review comment", exact: true });
   await expect(comment).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save feedback", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Post comment", exact: true })).toBeDisabled();
   pending.resolve();
   await expect(comment).toBeFocused();
   await comment.fill("A Preview draft must survive leaving this view.");
-  await page.getByRole("combobox", { name: "Feedback type", exact: true }).selectOption("thread");
   await page.getByRole("button", { name: "Leave review", exact: true }).click();
   await page.getByRole("button", { name: "Return to review", exact: true }).click();
   await expect(comment).toHaveValue("A Preview draft must survive leaving this view.");
-  await expect(page.getByRole("combobox", { name: "Feedback type", exact: true })).toHaveValue(
-    "thread",
-  );
   await page.screenshot({ path: `${directory}/compact-composer.png`, fullPage: true });
 });
 

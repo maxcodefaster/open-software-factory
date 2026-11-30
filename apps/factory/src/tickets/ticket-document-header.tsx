@@ -89,10 +89,12 @@ export function TicketDocumentHeader(props: {
   technical: TechnicalDesignRevision | undefined;
   technicalDirty: boolean;
   historyOpen: boolean;
+  technicalOpen: boolean;
   documentNotice: boolean;
   implementationRevision: RequirementRevisionView | undefined;
   richTextHandlers: (options: RichTextHandlerOptions) => RichTextHandlers;
   onToggleHistory: () => void;
+  onToggleTechnical: () => void;
   onOpenCurrentHistory: () => void;
   onDismissDocumentNotice: () => void;
 }) {
@@ -272,14 +274,21 @@ export function TicketDocumentHeader(props: {
                     ? sourceReviewURL(props.workspace.delivery?.pullRequestUrl)
                     : undefined
                 }
-                onCodingOptions={
-                  props.workspace.canDevelop && props.actions.canImplement()
+                onRetryReview={
+                  !props.workspace.current.ticket.trashedAt &&
+                  props.workspace.change &&
+                  props.workspace.onRetryReview &&
+                  ["incomplete", "failed", "stopped", "passed", "changes-requested"].includes(
+                    props.workspace.delivery?.reviewState ?? "",
+                  )
                     ? () =>
-                        props.workspace.latestRevision &&
-                        props.workspace.onCodingOptions(props.workspace.latestRevision.id)
+                        props.workspace.change &&
+                        props.workspace.onRetryReview?.(props.workspace.change.id)
                     : undefined
                 }
-                codingOptionsDisabled={props.actions.implementationDisabled()}
+                technicalAvailable={Boolean(props.workspace.canDevelop && props.technical)}
+                technicalOpen={props.technicalOpen}
+                onTechnicalNotes={props.onToggleTechnical}
                 converted={Boolean(props.workspace.current.ticket.convertedToEpicId)}
                 epics={props.workspace.epics}
                 epicID={props.workspace.current.ticket.epicId}
@@ -329,7 +338,7 @@ export function TicketDocumentHeader(props: {
             </Show>
             <Show when={hasFlowStatus()}>
               <div class="ticket-flow-status ticket-status-context">
-                <Show when={props.workspace.change}>
+                <Show when={props.workspace.change && !props.workspace.userID}>
                   <TicketChecks
                     details={props.workspace.delivery}
                     fallback={props.actions.effectiveStatus()}

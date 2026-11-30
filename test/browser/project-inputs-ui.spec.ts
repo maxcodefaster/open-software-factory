@@ -176,7 +176,7 @@ test("Inputs settings work on desktop and phone without a mode selector", async 
     ).toEqual(["13px", "13px"]);
     await expect(navigation.locator("h3")).toHaveText([
       "Project · Invoice workspace",
-      "AI & Tools",
+      "AI & Agents",
       "Account",
       "Administration",
     ]);

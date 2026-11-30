@@ -236,15 +236,7 @@ export function ReviewFeedbackList(props: {
         }
       >
         <For
-          each={props.visibleFeedback.filter(
-            (item) => item.kind === "thread" && item.state !== "resolved",
-          )}
-          keyed={(item) => item.id}
-        >
-          {feedbackRow}
-        </For>
-        <For
-          each={props.visibleFeedback.filter((item) => item.kind === "comment")}
+          each={props.visibleFeedback.filter((item) => item.state !== "resolved")}
           keyed={(item) => item.id}
         >
           {feedbackRow}

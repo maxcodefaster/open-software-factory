@@ -8,6 +8,7 @@ import {
   getSignOutDestination,
 } from "../server-functions/access";
 import { type ServerValue, serverCall } from "../server-functions/result";
+import { SettingsCard } from "../ui/settings-controls";
 import "./settings.css";
 import { FreshAuthentication } from "./fresh-authentication";
 import { IdentitySettings } from "./identity-settings";
@@ -78,7 +79,7 @@ export function SecuritySettings(props: {
   return (
     <section
       class="access-settings model-settings-body access-settings-body"
-      aria-label={props.company ? "Company sign-in" : "Login & security"}
+      aria-label={props.company ? "Company sign-in" : "Profile & security"}
     >
       <FreshAuthentication beforeCompanySignIn={props.beforeCompanySignIn} onFresh={setFresh} />
       <Show when={!props.company && props.profile}>
@@ -89,13 +90,15 @@ export function SecuritySettings(props: {
         fallback={
           <Show when={policy()}>
             {(value) => (
-              <section>
-                <h3>Sign-in</h3>
+              <SettingsCard
+                title="Sign-in"
+                description="Authentication policy for this Factory installation."
+              >
                 <p class="model-settings-note">
-                  {value().companySignIn ? "Company single sign-on" : "Managed Factory accounts"}.
+                  {value().companySignIn ? "Company single sign-on" : "Managed Factory accounts"} ·
                   Browser sessions renew with activity for {value().sessionDays} days.
                 </p>
-              </section>
+              </SettingsCard>
             )}
           </Show>
         }
@@ -106,53 +109,57 @@ export function SecuritySettings(props: {
         <PasswordChange fresh={fresh()} />
       </Show>
       <Show when={!props.company}>
-        <section>
-          <h3>Sessions</h3>
-          <p class="model-settings-note">
-            Signing out never stops an Agent or background work. Ending all browser sessions
-            requires a recent sign-in.
-          </p>
-          <div class="access-confirm">
-            <button
-              type="button"
-              class="quiet-button"
-              disabled={busy()}
-              onClick={() => void signOut()}
-            >
-              Sign out here
-            </button>
-            <Show
-              when={confirm()}
-              fallback={
-                <button
-                  type="button"
-                  class="quiet-button"
-                  disabled={busy()}
-                  onClick={() => setConfirm(true)}
-                >
-                  End all browser sessions
-                </button>
-              }
-            >
+        <SettingsCard
+          title="Sessions"
+          description="Signing out never stops an Agent or background work."
+          footerHint="Ending all browser sessions requires a recent sign-in."
+          footer={
+            <div class="access-confirm">
               <button
                 type="button"
                 class="quiet-button"
                 disabled={busy()}
-                onClick={() => setConfirm(false)}
+                onClick={() => void signOut()}
               >
-                Keep sessions
+                Sign out here
               </button>
-              <button
-                type="button"
-                class="danger-button"
-                disabled={busy()}
-                onClick={() => void endAll()}
+              <Show
+                when={confirm()}
+                fallback={
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    disabled={busy()}
+                    onClick={() => setConfirm(true)}
+                  >
+                    End all browser sessions
+                  </button>
+                }
               >
-                Confirm sign out everywhere
-              </button>
-            </Show>
-          </div>
-        </section>
+                <button
+                  type="button"
+                  class="quiet-button"
+                  disabled={busy()}
+                  onClick={() => setConfirm(false)}
+                >
+                  Keep sessions
+                </button>
+                <button
+                  type="button"
+                  class="danger-button"
+                  disabled={busy()}
+                  onClick={() => void endAll()}
+                >
+                  Confirm sign out everywhere
+                </button>
+              </Show>
+            </div>
+          }
+        >
+          <p class="model-settings-note">
+            Manage active browser sessions on this device or across all devices.
+          </p>
+        </SettingsCard>
         <Show when={loadError()}>
           <div class="model-settings-error">
             <p role="alert">{loadError()}</p>

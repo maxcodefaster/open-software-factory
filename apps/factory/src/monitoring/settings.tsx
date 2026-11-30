@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import { DeliverySettings } from "../delivery/settings";
+import { SettingsAuthorityBadge } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import { MonitoringHookEditor } from "./settings-hook-editor";
@@ -105,11 +106,17 @@ export function MonitoringSettings(props: {
                   </button>
                 </Show>
               </WorkspaceActionBar>
-              <div class="workspace-heading-meta">
-                <p>
-                  Turn external requests into grounded Tickets. Sources and tasks stay scoped to
-                  this Project.
-                </p>
+              <div class="workspace-heading-meta input-heading-meta">
+                <p>Turn external webhooks into grounded Tickets scoped to this Project.</p>
+                <SettingsAuthorityBadge
+                  label={current().canManage ? "Project manager" : "View only"}
+                  tone={current().canManage ? "project" : "readonly"}
+                  detail={
+                    current().canManage
+                      ? "Configure webhooks and review incoming requests."
+                      : "Project Manager access required to configure inputs."
+                  }
+                />
               </div>
             </header>
           )}

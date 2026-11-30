@@ -14,7 +14,7 @@ import type { createWorkspaceState } from "../workspace/state";
 import type { AssistantPanelModel } from "./assistant-panel";
 import { CommandPalette } from "./command-palette";
 import type { TicketDetail } from "./contracts";
-import { CodingOptionsDialog, ProjectSetupDialog } from "./desktop-modals";
+import { ProjectSetupDialog } from "./desktop-modals";
 import { DesktopStage } from "./desktop-stage";
 import type { DocumentWindowModel } from "./document-window-model";
 import type { ImplementationPreparation } from "./factory-agent-state";
@@ -275,17 +275,6 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
           onClose={() => shell.projectSetup?.show(false)}
           onSettings={shell.openSettings}
           onProject={(projectID) => shell.selectProject(projectID)}
-        />
-
-        <CodingOptionsDialog
-          preparation={shell.preparingImplementation}
-          setPreparation={shell.setImplementationPreparation}
-          detail={shell.detail}
-          selectedProjectID={shell.selectedProjectID}
-          pending={shell.pending}
-          modelRelayConfigured={shell.modelRelayConfigured}
-          blockersFor={shell.blockersFor}
-          onImplement={shell.implementTicket}
         />
 
         <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

@@ -1,5 +1,5 @@
 .environment-settings {
-  max-width: var(--settings-canvas-max, 50rem);
+  max-width: var(--settings-canvas-max, 52rem);
 }
 .environment-settings form {
   display: grid;

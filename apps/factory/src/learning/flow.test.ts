@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { learningFixture } from "../../../../test/fixtures/learning";
 import { learningHistoryFixture } from "../../../../test/fixtures/learning-history";
 import { fixtureValue } from "../../../../test/fixtures/value";
-import { learningFlowLayout, learningFlowRecords } from "./flow";
+import { learningFlowLayout, learningFlowPipelineItems, learningFlowRecords } from "./flow";
 
 describe("retained learning flow", () => {
   test("merges each proposal's lifecycle into one honest, dated record", () => {
@@ -232,4 +232,25 @@ describe("learning flow geometry", () => {
       });
     }
   }
+
+  test("pipeline always frames observed work and live status around event records", () => {
+    const empty = learningFixture(true);
+    const emptyPipeline = learningFlowPipelineItems(empty, []);
+    expect(
+      emptyPipeline.map((item) => (item.kind === "anchor" ? item.id : item.record.id)),
+    ).toEqual(["anchor:observed", "anchor:live"]);
+    expect(emptyPipeline[1]?.kind === "anchor" && emptyPipeline[1].title).toBe("Listening");
+
+    const waiting = { ...empty, waiting: 3, canManage: true };
+    const waitingPipeline = learningFlowPipelineItems(waiting, []);
+    expect(waitingPipeline[1]?.kind === "anchor" && waitingPipeline[1].status).toBe(
+      "3 / 6 waiting",
+    );
+    expect(waitingPipeline[1]?.kind === "anchor" && waitingPipeline[1].action).toBe("review-now");
+
+    const paused = { ...empty, enabled: false, canManage: true };
+    const pausedPipeline = learningFlowPipelineItems(paused, []);
+    expect(pausedPipeline[1]?.kind === "anchor" && pausedPipeline[1].title).toBe("Learning paused");
+    expect(pausedPipeline[1]?.kind === "anchor" && pausedPipeline[1].action).toBe("resume");
+  });
 });

@@ -1,7 +1,27 @@
-import { For, Show } from "solid-js";
+import { createEffect, For, Show } from "solid-js";
 import type { ReviewFeedback, VisualReview } from "#conversation-domain/visual-review";
 import { Icon } from "../icon";
 import { scenarioStatusLabel } from "./panel-state";
+import { reviewTime } from "./playback";
+
+function chapterIcon(status: VisualReview["scenarios"][number]["status"]): string {
+  if (status === "passed") return "✓";
+  if (status === "failed") return "✕";
+  if (status === "unverified") return "○";
+  return "·";
+}
+
+function compactScenarioNote(scenario: VisualReview["scenarios"][number]): string | undefined {
+  if (scenario.status === "passed") return undefined;
+  const raw = (scenario.observed || scenario.expected || "").replace(/\s+/g, " ").trim();
+  if (!raw) {
+    return scenario.status === "unverified"
+      ? "Check this flow manually in Live Preview."
+      : undefined;
+  }
+  const firstSentence = raw.split(/(?<=[.!?])\s+/)[0] ?? raw;
+  return firstSentence.length > 140 ? `${firstSentence.slice(0, 137).trimEnd()}…` : firstSentence;
+}
 
 export function RecordingSurfaceOverlays(props: {
   view: VisualReview;
@@ -58,7 +78,7 @@ export function RecordingSurfaceOverlays(props: {
           onClick={props.onToggleComment}
         >
           <Icon name="comment" />
-          {props.markingVideo ? "Cancel selection" : "Comment"}
+          {props.markingVideo ? "Cancel" : "Comment"}
         </button>
       </Show>
       <Show when={props.markingVideo}>
@@ -80,81 +100,102 @@ export function RecordingSurfaceOverlays(props: {
             props.onSelectPoint(x, y, rect);
           }}
         >
-          <span>Click a point to add feedback. Enter selects the centre.</span>
+          <span>Click anywhere on the frame to pin a comment</span>
         </button>
       </Show>
     </>
   );
 }
 
+/**
+ * Horizontal chapter strip synchronized with video playback:
+ * - Auto-scrolls the active chapter pill into view as the video plays.
+ * - Passed chapters show zero Expected/Observed prose (just `✓ Title · 0:04`).
+ * - Failed or manual-check chapters show at most one crisp single-line note.
+ */
 export function RecordingScenarioSummary(props: {
   view: VisualReview;
   selectedScenario: string;
   onSelectScenario(scenario: VisualReview["scenarios"][number]): void;
 }) {
+  let stripEl: HTMLFieldSetElement | undefined;
+
+  createEffect(
+    () => props.selectedScenario,
+    (activeId) => {
+      if (!activeId || !stripEl) return;
+      const el = stripEl.querySelector<HTMLButtonElement>(
+        `button[data-scenario-id="${CSS.escape(activeId)}"]`,
+      );
+      if (el?.isConnected) {
+        el.scrollIntoView({
+          inline: "nearest",
+          block: "nearest",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        });
+      }
+    },
+  );
+
+  const activeScenario = () =>
+    props.view.scenarios.find((item) => item.id === props.selectedScenario);
+  const activeNote = () => {
+    const scenario = activeScenario();
+    return scenario ? compactScenarioNote(scenario) : undefined;
+  };
+
   return (
-    <>
-      <Show when={props.view.scenarios.length}>
-        <div class="review-scenario-summary">
-          <fieldset class="review-scenarios">
-            <legend class="sr-only">QA scenarios</legend>
-            <For each={props.view.scenarios} keyed={(scenario) => scenario.id}>
-              {(scenario) => (
+    <Show when={props.view.scenarios.length > 0}>
+      <div class="review-chapter-strip-wrap">
+        <fieldset ref={stripEl} class="review-chapter-strip" aria-label="QA chapters">
+          <legend class="sr-only">QA chapters</legend>
+          <For each={props.view.scenarios} keyed={(scenario) => scenario.id}>
+            {(scenario) => {
+              const showTime = () =>
+                scenario().observationKind !== "source" &&
+                props.view.recording?.state === "complete" &&
+                scenario().hasRecordingPosition !== false;
+              const status = () => scenario().status ?? "unfinished";
+              return (
                 <button
                   type="button"
+                  data-scenario-id={scenario().id}
+                  class={`review-chapter-pill is-${status()}`}
                   aria-pressed={props.selectedScenario === scenario().id ? "true" : "false"}
+                  title={`${scenarioStatusLabel(scenario().status)} · ${scenario().title}`}
                   onClick={() => props.onSelectScenario(scenario())}
                 >
-                  <span class={`review-scenario-status is-${scenario().status ?? "unfinished"}`}>
-                    {scenarioStatusLabel(scenario().status)}
+                  <span class={`review-chapter-mark is-${status()}`} aria-hidden="true">
+                    {chapterIcon(scenario().status)}
                   </span>
-                  <span>{scenario().title}</span>
-                  <Show when={scenario().observationKind === "source"}>
-                    <small>Source check</small>
+                  <span class="review-chapter-title">{scenario().title}</span>
+                  <Show when={showTime()}>
+                    <span class="review-chapter-time">
+                      {reviewTime(scenario().startedMs / 1000, true)}
+                    </span>
                   </Show>
-                  <Show
-                    when={
-                      scenario().observationKind !== "source" &&
-                      props.view.recording?.state === "complete" &&
-                      scenario().hasRecordingPosition === false
-                    }
-                  >
-                    <small>Timing unavailable</small>
+                  <Show when={status() === "unverified"}>
+                    <span class="review-chapter-tag">Check manually</span>
                   </Show>
                 </button>
-              )}
-            </For>
-          </fieldset>
-          <For
-            each={props.view.scenarios.filter((item) => item.id === props.selectedScenario)}
-            keyed={(scenario) => scenario.id}
-          >
-            {(scenario) => (
-              <dl class="review-scenario-outcome" aria-label={`${scenario().title} result`}>
-                <Show when={scenario().expected}>
-                  <div>
-                    <dt>Expected</dt>
-                    <dd>{scenario().expected}</dd>
-                  </div>
-                </Show>
-                <Show when={scenario().observed}>
-                  <div>
-                    <dt>Observed</dt>
-                    <dd>{scenario().observed}</dd>
-                  </div>
-                </Show>
-              </dl>
-            )}
+              );
+            }}
           </For>
-        </div>
-      </Show>
-      <Show when={props.view.recording?.state === "complete"}>
-        <p class="review-recording-meta">
-          <Show when={props.view.recordingCurrent === false}>Earlier QA run. </Show>
-          Reviewed version <code>{props.view.recording?.commitSha.slice(0, 8)}</code>.
-          <Show when={props.view.recording?.reason}> {props.view.recording?.reason}</Show>
-        </p>
-      </Show>
-    </>
+        </fieldset>
+        <Show when={activeNote()}>
+          {(note) => (
+            <p
+              class={`review-chapter-note is-${activeScenario()?.status ?? "unverified"}`}
+              role="note"
+            >
+              <strong>
+                {activeScenario()?.status === "failed" ? "Failed:" : "Check manually:"}
+              </strong>{" "}
+              {note()}
+            </p>
+          )}
+        </Show>
+      </div>
+    </Show>
   );
 }

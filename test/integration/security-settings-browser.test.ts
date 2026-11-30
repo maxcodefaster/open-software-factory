@@ -36,9 +36,9 @@ test("security Settings is a keyboard-accessible tab, reauthenticates in place, 
     await page.getByRole("button", { name: "Open settings", exact: true }).click();
     const navigation = page.getByRole("navigation", { name: "Settings navigation" });
     await chooseSettingsScope(page, "account");
-    await navigation.getByRole("button", { name: "Login & security" }).focus();
+    await navigation.getByRole("button", { name: "Profile & security" }).focus();
     await page.keyboard.press("Enter");
-    const settings = page.getByRole("region", { name: "Login & security" });
+    const settings = page.getByRole("region", { name: "Profile & security" });
     await visible(settings.getByText(/sessions renew with activity for 7 days/)).toBeVisible();
     await visible(settings.getByRole("button", { name: "Sign out here" })).toBeVisible();
     await database.client`UPDATE auth.session SET authenticated_at=now()-interval '6 minutes'`;
@@ -104,7 +104,7 @@ test("security Settings is a keyboard-accessible tab, reauthenticates in place, 
     await personal.getByRole("button", { name: "Settings", exact: true }).click();
     await personal.getByRole("button", { name: "Open settings", exact: true }).click();
     await visible(
-      personal.getByRole("region", { name: "Login & security", exact: true }),
+      personal.getByRole("region", { name: "Profile & security", exact: true }),
     ).toBeVisible();
     await visible(
       personal.getByRole("button", { name: "Company sign-in", exact: true }),

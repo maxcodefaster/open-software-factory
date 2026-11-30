@@ -36,7 +36,7 @@ export type RecordingMediaState =
   | { kind: "failed"; playhead: number; duration: number; ratio: number };
 
 export function initialDraftState(): ReviewDraftState {
-  return { body: "", kind: "comment", replies: {} };
+  return { body: "", kind: "thread", replies: {} };
 }
 
 export function initialComposerPhase(compact: boolean): ComposerPhase {

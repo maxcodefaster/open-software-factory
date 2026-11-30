@@ -5,7 +5,6 @@ import type { FactoryZeroContext, FactoryZeroSchema } from "#zero-schema";
 import type { useZero } from "#zero-solid";
 import type { UserProfileSnapshot } from "../access/profile-settings";
 import type { WriterView } from "../agent/contracts";
-import type { PersistedReceipt } from "../preferences/contracts";
 import type { Change, PersonalTicketDraft, TicketDraft } from "../change/contracts";
 import type { DeliveryView } from "../delivery/contracts";
 import type { ActivityNavigationRequest } from "../ide-messages";
@@ -13,6 +12,7 @@ import type { InboxItem } from "../inbox/contracts";
 import { isSettingsInputAlert } from "../inbox/rail-items";
 import type { createKnowledgeState } from "../knowledge/state";
 import type { FactoryNavigation } from "../navigation/router";
+import type { PersistedReceipt } from "../preferences/contracts";
 import type { createConversationSelection } from "../project-agent/selection";
 import type { createProjectPlanning } from "../projects/planning";
 import { ticketReference } from "../projects/ticket-content";
@@ -243,7 +243,14 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
       }));
   });
 
-  async function openWikiSpace(beside = false) {
+  async function openWikiSpace(beside = false, companion?: SplitPaneSlot | null) {
+    if (beside && companion !== undefined) {
+      await knowledge.open();
+      windowState.setRuntimeSplit("none");
+      windowState.setTicketChatOpen(false);
+      windowState.setSecondaryPane(companion === "document" ? null : companion);
+      return;
+    }
     if (beside && windowState.desktopSpace() !== "wiki") {
       const currentSpace = windowState.desktopSpace();
       const keepChat = currentSpace === "chat" || windowState.secondaryPane() === "chat";
@@ -262,8 +269,20 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     await knowledge.open();
   }
 
-  function openTicketBeside(ticketID: string) {
+  function openTicketBeside(ticketID: string, companion?: SplitPaneSlot | null) {
     const currentSpace = windowState.desktopSpace();
+    if (companion !== undefined) {
+      workspaceActions.selectTicket(ticketID, false, true, true, "document");
+      windowState.setRuntimeSplit("none");
+      if (companion === "chat") {
+        windowState.setTicketChatOpen(true);
+        windowState.setSecondaryPane("chat");
+      } else {
+        windowState.setTicketChatOpen(false);
+        windowState.setSecondaryPane(companion === "document" ? null : companion);
+      }
+      return;
+    }
     const keepChat = currentSpace === "chat" || windowState.secondaryPane() === "chat";
     const keepIDE = currentSpace === "my-ide" || windowState.secondaryPane() === "ide";
     const keepPreview = currentSpace === "live-app" || windowState.secondaryPane() === "preview";
@@ -326,10 +345,10 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     narrowSplitPane: windowState.narrowSplitPane,
     setNarrowSplitPane: windowState.setNarrowSplitPane,
     openBoard: openHome,
-    openOrchestrator: (beside = true, options) => void openOrchestrator(beside, options),
-    openWikiSpace: (beside = false) => openWikiSpace(beside),
-    openIDESpace: (beside = false) => openPersonalIDE(beside),
-    openPreviewSpace: (beside = false) => openLiveApp(beside),
+    openOrchestrator: (beside = true, options) => openOrchestrator(beside, options),
+    openWikiSpace: (beside = false, companion) => openWikiSpace(beside, companion),
+    openIDESpace: (beside = false, companion) => openPersonalIDE(beside, companion),
+    openPreviewSpace: (beside = false, companion) => openLiveApp(beside, companion),
     openTicketBeside,
     closeTicketArtifact,
     openTicketPreview,
@@ -752,6 +771,10 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
       if (tab) workspaceActions.closeWorkspaceTab(tab.id);
     },
     openSettings: workspaceActions.openSettings,
+    canManageProject: dependencies.canManageProject,
+    backgroundSaves: windowState.backgroundSaves,
+    desktopBackgroundKey: windowState.desktopBackgroundKey,
+    chooseDesktopBackground: windowState.chooseDesktopBackground,
     setError: dependencies.setError,
   };
 

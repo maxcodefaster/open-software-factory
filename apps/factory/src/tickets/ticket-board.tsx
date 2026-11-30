@@ -10,7 +10,7 @@ import type { Epic } from "../projects/contracts";
 import { type EpicEdit, EpicEditor } from "./epic-controls";
 
 function needsYouCta(item: InboxItem): string {
-  if (item.target === "review") return "Review →";
+  if (item.target === "review" || item.target === "ticket") return "Review →";
   if (item.target === "coding") return "Check build →";
   return "Reply →";
 }
@@ -45,7 +45,6 @@ export function TicketBoardContents(props: {
   const [titleDraft, setTitleDraft] = createSignal("");
   const [creatingEpic, setCreatingEpic] = createSignal(false);
   const [draggingTicketID, setDraggingTicketID] = createSignal<string | undefined>(undefined);
-  const [hoveredLane, setHoveredLane] = createSignal<BoardStage | undefined>(undefined);
   const selected = () => props.epics.find((epic) => epic.id === props.epicID);
   const family = () => epicFamilyIds(props.epics, props.epicID);
   const members = () =>
@@ -210,7 +209,6 @@ export function TicketBoardContents(props: {
         }}
         onDragEnd={() => {
           setDraggingTicketID(undefined);
-          setHoveredLane(undefined);
         }}
         onContextMenu={(event) => props.onCardContextMenu?.(event, input.ticket)}
       >
@@ -345,28 +343,6 @@ export function TicketBoardContents(props: {
                   class="lane"
                   aria-label={stage.id}
                   aria-describedby={`lane-count-${stage.id}`}
-                  data-drop-hover={
-                    draggingTicketID() && hoveredLane() === stage.id ? "true" : undefined
-                  }
-                  onDragEnter={() => {
-                    if (draggingTicketID()) setHoveredLane(stage.id);
-                  }}
-                  onDragOver={() => {
-                    if (draggingTicketID() && hoveredLane() !== stage.id) setHoveredLane(stage.id);
-                  }}
-                  onDragLeave={(event) => {
-                    if (
-                      event.relatedTarget instanceof Node &&
-                      event.currentTarget.contains(event.relatedTarget)
-                    ) {
-                      return;
-                    }
-                    if (hoveredLane() === stage.id) setHoveredLane(undefined);
-                  }}
-                  onDrop={() => {
-                    setHoveredLane(undefined);
-                    setDraggingTicketID(undefined);
-                  }}
                 >
                   <header class="lane-heading">
                     <h2>{stage.label}</h2>

@@ -7,7 +7,7 @@ test("a retained skill draft explains why Edit skill is unavailable", async ({ p
   await signIn(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Open settings", exact: true }).click();
-  await chooseSettingsPage(page, "Skills", "AI & Tools");
+  await chooseSettingsPage(page, "Skills", "AI & Agents");
   const library = page.locator(".skill-library:visible");
   await library.getByRole("button", { name: "Add skill", exact: true }).click();
   await library

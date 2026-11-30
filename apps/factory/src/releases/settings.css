@@ -1,8 +1,7 @@
 .release-settings {
   display: grid;
-  gap: var(--space-6);
-  padding: var(--space-3) var(--space-6) var(--space-6);
-  max-width: 850px;
+  gap: var(--space-5);
+  max-width: var(--settings-canvas-max, 52rem);
   min-width: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-body);
@@ -24,8 +23,9 @@
   margin: 0;
 }
 .release-settings h3 {
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
 }
 .release-settings h4 {
   font-size: var(--text-md);

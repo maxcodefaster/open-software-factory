@@ -8,7 +8,13 @@ import { EditorManager } from "@theia/editor/lib/browser/editor-manager";
 import { MonacoThemingService } from "@theia/monaco/lib/browser/monaco-theming-service";
 import { installAccessibility } from "./factory-accessibility";
 import { bindFactoryFrameFocus } from "./factory-frame-focus";
-import { factoryDarkTheme, factoryTheme } from "./factory-theme";
+import { authorizedFactoryOrigin } from "./factory-parent-context";
+import {
+  factoryDarkTheme,
+  factoryTheme,
+  factoryThemeIDForMode,
+  parseFactoryThemeMessage,
+} from "./factory-theme";
 import { FactoryWorkspaceFiles, workspaceScheme } from "./factory-workspace-files";
 
 @injectable()
@@ -18,6 +24,7 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
   #themeRegistration: Disposable | undefined;
   #darkThemeRegistration: Disposable | undefined;
   #unbindFrameFocus: (() => void) | undefined;
+  #unbindThemeMessages: (() => void) | undefined;
   #sourceSubscription: Disposable | undefined;
   #editorSubscription: Disposable | undefined;
   #wideExplorerWidth: number | undefined;
@@ -63,7 +70,13 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#stopAccessibility = installAccessibility(document);
     this.#themeRegistration = this.monacoThemes.registerParsedTheme(factoryTheme);
     this.#darkThemeRegistration = this.monacoThemes.registerParsedTheme(factoryDarkTheme);
-    this.themes.setCurrentTheme(factoryTheme.id, false);
+    const initialMode =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    this.themes.setCurrentTheme(factoryThemeIDForMode(initialMode), false);
+    this.#bindThemeMessages();
     this.shell.rightPanelHandler.container.hide();
     // Embedded frames can resize before Theia installs its window listener, or while hidden.
     this.#resizeObserver = new ResizeObserver(() => {
@@ -87,6 +100,35 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#resizeObserver.observe(this.shell.node);
   }
 
+  #bindThemeMessages(): void {
+    let factoryOrigin: string | undefined;
+    let disposed = false;
+    void authorizedFactoryOrigin(window.location.href, document.referrer)
+      .then((origin) => {
+        if (!disposed) factoryOrigin = origin;
+      })
+      .catch(() => {
+        /* Ignore standalone/unauthorized contexts; initial theme remains active. */
+      });
+    const onMessage = (event: MessageEvent<unknown>) => {
+      if (
+        window.parent === window ||
+        event.source !== window.parent ||
+        !factoryOrigin ||
+        event.origin !== factoryOrigin
+      )
+        return;
+      const mode = parseFactoryThemeMessage(event.data);
+      if (!mode) return;
+      this.themes.setCurrentTheme(factoryThemeIDForMode(mode), false);
+    };
+    window.addEventListener("message", onMessage);
+    this.#unbindThemeMessages = () => {
+      disposed = true;
+      window.removeEventListener("message", onMessage);
+    };
+  }
+
   #collapseExplorerWhenNarrow() {
     const width = this.shell.node.clientWidth;
     if (width > 0 && width < 600 && this.shell.leftPanelHandler.dockPanel.isVisible)
@@ -98,6 +140,7 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#editorSubscription?.dispose();
     void this.statusBar.removeElement("factory-source-connection");
     this.#unbindFrameFocus?.();
+    this.#unbindThemeMessages?.();
     this.#stopAccessibility?.();
     this.#resizeObserver?.disconnect();
     this.#themeRegistration?.dispose();

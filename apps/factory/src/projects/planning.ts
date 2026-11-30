@@ -31,7 +31,7 @@ export function createProjectPlanning(projectID: Accessor<string | undefined>) {
         ? zeroQueries.tickets.find({ projectId, text: find().query })
         : null;
     },
-    { ttl: "none" },
+    { ttl: "1m" },
   );
   useZeroPreload(
     () => {

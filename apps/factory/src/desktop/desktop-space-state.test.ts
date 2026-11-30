@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
   clampSplitRatio,
+  planSplitDrop,
   resolveDesktopSpace,
   resolveRailHighlight,
   resolveSplitLayout,
   resolveTicketNarrativeStage,
   resolveTimelineItemChapter,
+  shouldSwapForLeftSlot,
 } from "./desktop-space-state";
 
 describe("desktop-space-state", () => {
@@ -310,5 +312,61 @@ describe("desktop-space-state", () => {
         true,
       ),
     ).toBe("Review & revisions");
+  });
+
+  test("plans Drop Left / Drop Right deterministically for solo and 2-pane splits", () => {
+    const soloBoard = resolveSplitLayout({
+      space: "board",
+      runtimeSplit: "none",
+      ticketArtifactMode: "none",
+      ticketChatOpen: false,
+    });
+    expect(planSplitDrop(soloBoard, "document", "left")).toEqual({
+      companion: "board",
+      desiredLeft: "document",
+      desiredRight: "board",
+    });
+    expect(planSplitDrop(soloBoard, "document", "right")).toEqual({
+      companion: "board",
+      desiredLeft: "board",
+      desiredRight: "document",
+    });
+
+    // 2-pane split [Chat (left) | Board (right)]: dropping Wiki on Left replaces Chat, keeping Board on Right.
+    const chatBoard = resolveSplitLayout({
+      space: "board",
+      runtimeSplit: "none",
+      ticketArtifactMode: "none",
+      ticketChatOpen: false,
+      secondaryPane: "chat",
+    });
+    expect(planSplitDrop(chatBoard, "document", "left")).toEqual({
+      companion: "board",
+      desiredLeft: "document",
+      desiredRight: "board",
+    });
+    // Dropping Wiki on Right replaces Board, keeping Chat on Left.
+    expect(planSplitDrop(chatBoard, "document", "right")).toEqual({
+      companion: "chat",
+      desiredLeft: "chat",
+      desiredRight: "document",
+    });
+    // Dropping already-open Chat onto Right swaps cleanly to [Board | Chat].
+    expect(planSplitDrop(chatBoard, "chat", "right")).toEqual({
+      companion: "board",
+      desiredLeft: "board",
+      desiredRight: "chat",
+    });
+
+    const unswappedWikiBoard = resolveSplitLayout({
+      space: "wiki",
+      runtimeSplit: "none",
+      ticketArtifactMode: "none",
+      ticketChatOpen: false,
+      secondaryPane: "board",
+      panesSwapped: false,
+    });
+    expect(shouldSwapForLeftSlot(unswappedWikiBoard, "document")).toBe(false);
+    expect(shouldSwapForLeftSlot(unswappedWikiBoard, "board")).toBe(true);
   });
 });

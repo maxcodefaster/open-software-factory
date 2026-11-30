@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { LearningView } from "#conversation-domain/learning";
 import { APIRequestError } from "../api-client";
 import { plainErrorMessage } from "../command-error";
@@ -10,6 +10,11 @@ import {
   saveLearning,
 } from "../server-functions/learning";
 import { serverCall } from "../server-functions/result";
+import {
+  SettingsAuthorityBadge,
+  type SettingsScopeOption,
+  SettingsScopeTabs,
+} from "../ui/settings-controls";
 import { LearningDashboard } from "./dashboard";
 
 type InsightsScope = "project" | "personal" | "system";
@@ -21,8 +26,8 @@ export function LearningSettings(props: {
   onOpenTicket?: ((id: string, projectId: string) => void) | undefined;
 }) {
   const effectiveProjectID = () => props.project?.id ?? props.projectID;
-  const scopes = createMemo(() => {
-    const items: Array<{ id: InsightsScope; label: string }> = [];
+  const scopes = createMemo((): SettingsScopeOption<InsightsScope>[] => {
+    const items: SettingsScopeOption<InsightsScope>[] = [];
     if (effectiveProjectID()) {
       items.push({ id: "project", label: "Shared Project work" });
       items.push({ id: "personal", label: "My private work" });
@@ -32,6 +37,36 @@ export function LearningSettings(props: {
     }
     return items;
   });
+
+  const authorityBadge = () => {
+    const current = view();
+    if (selectedScope() === "system") {
+      return {
+        label: "Factory overview",
+        tone: "system" as const,
+        detail: "Installation-wide 28-day summary.",
+      };
+    }
+    if (personal()) {
+      return {
+        label: "Private scope",
+        tone: "personal" as const,
+        detail: "Private learning from your work; nothing is shared without your decision.",
+      };
+    }
+    if (current && !current.canManage) {
+      return {
+        label: "View only",
+        tone: "readonly" as const,
+        detail: "Project Manager access required to change shared learning settings.",
+      };
+    }
+    return {
+      label: "Managing Project",
+      tone: "project" as const,
+      detail: "Changes apply to shared Project learning.",
+    };
+  };
 
   const [selectedScope, setSelectedScope] = createSignal<InsightsScope>(
     untrack(() => (effectiveProjectID() ? "project" : "system")),
@@ -153,29 +188,23 @@ export function LearningSettings(props: {
   }
   return (
     <div class="work-settings">
-      <Show when={scopes().length > 1}>
-        <div class="settings-scope-bar">
-          <p>
-            {personal()
-              ? "Private learning from your work. Nothing is promoted to the Project without your decision."
-              : selectedScope() === "system"
-                ? "Last 28 days of settled work across Factory."
-                : "Last 28 days of settled work and retained review evidence."}
-          </p>
-          <label class="settings-scope-picker">
-            Scope
-            <select
-              aria-label="Insights scope"
-              value={selectedScope()}
-              onChange={(event) => setSelectedScope(event.currentTarget.value as InsightsScope)}
-            >
-              <For each={scopes()} keyed={(item) => item.id}>
-                {(item) => <option value={item().id}>{item().label}</option>}
-              </For>
-            </select>
-          </label>
+      <div class="settings-scope-bar">
+        <Show when={scopes().length > 1}>
+          <SettingsScopeTabs
+            label="Self-Learning scope"
+            options={scopes()}
+            value={selectedScope()}
+            onChange={(next) => setSelectedScope(next)}
+          />
+        </Show>
+        <div class="settings-scope-bar-controls">
+          <SettingsAuthorityBadge
+            label={authorityBadge().label}
+            tone={authorityBadge().tone}
+            detail={authorityBadge().detail}
+          />
         </div>
-      </Show>
+      </div>
       <Show when={error()}>
         <p class="work-error" role="alert">
           {error()}{" "}
@@ -197,8 +226,13 @@ export function LearningSettings(props: {
         when={view()}
         fallback={
           <Show when={!error()}>
-            <div class="work-loading" role="status" aria-label="Loading insights" aria-busy="true">
-              Loading insights…
+            <div
+              class="settings-loading-skeleton"
+              role="status"
+              aria-label="Loading self-learning"
+              aria-busy="true"
+            >
+              Loading self-learning…
             </div>
           </Show>
         }

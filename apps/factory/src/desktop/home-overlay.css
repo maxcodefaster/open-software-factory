@@ -59,12 +59,13 @@
   width: 100%;
   min-height: 48px;
   padding: var(--space-1-5) var(--space-2);
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--glass-border-strong);
   border-radius: 24px;
   color: var(--color-ink);
-  background: var(--glass-strong);
+  background: var(--material-chrome);
+  background-image: var(--glass-sheen);
   box-shadow: var(--shadow-window);
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-popover);
   transition:
     border-color var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-normal) var(--ease-standard),
@@ -80,7 +81,7 @@
 
 .home-brain-dump:focus-within {
   border-color: var(--line-accent);
-  background: var(--material-window);
+  background: var(--material-chrome-hover);
   box-shadow: var(--shadow-window), var(--shadow-selection-ring);
 }
 
@@ -242,9 +243,11 @@
   min-width: 34px;
   min-height: 34px;
   padding: 0;
-  border: 0;
+  border: 1px solid color-mix(in srgb, var(--color-river-deep) 64%, white 36%);
   border-radius: 50%;
-  background: var(--color-river-deep);
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen);
+  box-shadow: var(--shadow-primary);
   color: var(--color-ink-inverse);
   cursor: pointer;
   transition:
@@ -254,7 +257,8 @@
 }
 
 .home-dump-send:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-river-deep) 88%, black);
+  background-color: var(--color-river-deep);
+  background-image: var(--material-primary-sheen-hover);
   transform: translateY(-0.5px);
 }
 

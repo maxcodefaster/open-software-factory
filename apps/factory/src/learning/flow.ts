@@ -188,6 +188,112 @@ export function learningFlowRecords(view: LearningView): LearningFlowRecord[] {
   );
 }
 
+export type LearningFlowPipelineItem =
+  | {
+      kind: "event";
+      record: LearningFlowRecord;
+    }
+  | {
+      kind: "anchor";
+      id: "anchor:observed" | "anchor:live";
+      title: string;
+      status: string;
+      target: string;
+      tone: "quiet" | "pending" | "applied" | "attention";
+      mark: "circle" | "diamond" | "square" | "filled";
+      description: string;
+      livePulse?: boolean | undefined;
+      action?: "review-now" | "resume" | "history" | undefined;
+    };
+
+export function learningFlowPipelineItems(
+  view: LearningView,
+  visibleRecords: readonly LearningFlowRecord[],
+): LearningFlowPipelineItem[] {
+  const observed = view.days.reduce((acc, day) => acc + day.observed, 0);
+  const selected = view.days.reduce((acc, day) => acc + day.selected, 0);
+  const reviewed = view.days.reduce((acc, day) => acc + day.reviewed, 0);
+
+  const observedAnchor: LearningFlowPipelineItem = {
+    kind: "anchor",
+    id: "anchor:observed",
+    title: "Observed work",
+    target: "Last 28 days",
+    status: observed > 0 ? `${observed} observed · ${selected} selected` : "Waiting for work",
+    tone: "quiet",
+    mark: observed > 0 ? "circle" : "square",
+    description:
+      observed > 0
+        ? `${observed} settled operations observed (${selected} selected, ${reviewed} reviewed). Failed work and a 1-in-5 sample feed the next review batch.`
+        : "Completed work and failures are collected automatically in the background without extra AI calls.",
+    action: view.reviews.length > 0 ? "history" : undefined,
+  };
+
+  const liveAnchor: LearningFlowPipelineItem = view.reviewRunning
+    ? {
+        kind: "anchor",
+        id: "anchor:live",
+        title: "Review running",
+        target: "Active pass",
+        status: "Analyzing cases",
+        tone: "pending",
+        mark: "filled",
+        livePulse: true,
+        description:
+          "A batched review is currently grading retained evidence to identify grounded improvements.",
+      }
+    : view.waiting > 0
+      ? {
+          kind: "anchor",
+          id: "anchor:live",
+          title: "Next review batch",
+          target: view.enabled ? "Queued" : "Paused",
+          status: `${view.waiting} / 6 waiting`,
+          tone: view.enabled ? "pending" : "quiet",
+          mark: view.enabled ? "filled" : "square",
+          livePulse: view.enabled,
+          description: view.enabled
+            ? `${view.waiting} selected ${view.waiting === 1 ? "case is" : "cases are"} queued. Starts automatically at 6 cases or after 24 hours.`
+            : `${view.waiting} selected ${view.waiting === 1 ? "case is" : "cases are"} waiting, but learning is paused.`,
+          action: view.canManage ? (view.enabled ? "review-now" : "resume") : undefined,
+        }
+      : !view.enabled
+        ? {
+            kind: "anchor",
+            id: "anchor:live",
+            title: "Learning paused",
+            target: "Policy",
+            status: "Paused",
+            tone: "quiet",
+            mark: "square",
+            description:
+              !view.parentEnabled && view.scope === "personal"
+                ? "Project learning is paused. Resume project learning to re-enable personal reviews."
+                : "Automatic reviews are paused. Existing history and applied edits remain retained.",
+            action:
+              view.canManage && (view.parentEnabled || view.scope !== "personal")
+                ? "resume"
+                : undefined,
+          }
+        : {
+            kind: "anchor",
+            id: "anchor:live",
+            title: "Listening",
+            target: "Next batch",
+            status: "0 / 6 queued",
+            tone: "quiet",
+            mark: "circle",
+            description:
+              "Ready for new work. One batched review runs automatically after 6 selected cases or 24 hours.",
+          };
+
+  return [
+    observedAnchor,
+    ...visibleRecords.map((record): LearningFlowPipelineItem => ({ kind: "event", record })),
+    liveAnchor,
+  ];
+}
+
 type Point = { x: number; y: number };
 
 /** Schematic order only. Fiber count, distance and width do not encode measurements. */

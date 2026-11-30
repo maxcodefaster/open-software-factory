@@ -1,7 +1,7 @@
 .access-settings-body {
   display: grid;
   gap: var(--space-5);
-  max-width: var(--settings-canvas-max, 50rem);
+  max-width: var(--settings-canvas-max, 52rem);
 }
 .access-directory-fields {
   display: grid;
@@ -60,9 +60,10 @@
   }
 }
 .access-settings h3 {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   font-size: var(--text-md);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
 }
 .access-list li {
   display: flex;

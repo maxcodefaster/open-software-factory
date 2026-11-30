@@ -66,12 +66,12 @@
   margin: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-window);
   color: var(--ink);
   background: var(--glass-strong);
   box-shadow: var(--shadow-window);
-  backdrop-filter: blur(var(--blur-window)) saturate(var(--frost-saturation-window));
+  backdrop-filter: var(--backdrop-window);
   transform: none;
   animation: window-in var(--duration-normal) var(--ease-enter);
 }
@@ -524,9 +524,14 @@
   outline: none;
 }
 
-.workspace-window-ide .workspace-view-body {
+.workspace-window-ide .workspace-view-body:not(.runtime-pane-body) {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: max-content minmax(0, 1fr);
+}
+
+.workspace-view-body.runtime-pane-body {
+  display: flex;
+  flex-direction: column;
 }
 
 .workspace-view-body:focus-visible {
