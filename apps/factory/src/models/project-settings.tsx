@@ -257,7 +257,7 @@ export function ProjectModelSettings(props: {
                 const role = permissionsRole();
                 return role ? `${roleLabel(role)} permissions` : "Permissions";
               })()}
-              subtitle="Choose which models developers in this Project can select."
+              subtitle="Choose which models developers in this project can select. Click Save models to save changes."
               onClose={() => setPermissionsRole(undefined)}
               footer={
                 <button
@@ -265,7 +265,7 @@ export function ProjectModelSettings(props: {
                   class="primary-button"
                   onClick={() => setPermissionsRole(undefined)}
                 >
-                  Done
+                  Apply to draft
                 </button>
               }
             >
@@ -340,7 +340,7 @@ export function ProjectModelSettings(props: {
                           setSaved(false);
                         }}
                       >
-                        Reset {roleLabel(role())} rules to System
+                        Reset {roleLabel(role())} rules to Factory defaults
                       </button>
                     </div>
                   );

@@ -56,7 +56,7 @@ export function ReviewPanelHeader(props: {
   return (
     <header class={`review-heading ${props.hasExternalActions ? "sr-only" : ""}`}>
       <div>
-        <h3 class={!props.compact ? "sr-only" : ""}>
+        <h3 class={!props.compact || props.feedbackID ? "sr-only" : ""}>
           {props.compact ? (props.feedbackID ? "Feedback" : "Comment on Preview") : "Review"}
         </h3>
         <Show when={props.showThreadStatus}>

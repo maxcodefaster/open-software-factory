@@ -259,8 +259,12 @@
     display: flex;
   }
   .settings-content:has(
+      > .settings-configuration-host:not([hidden]) .skill-library[data-monitoring="true"]
+    )
+    > .settings-content-heading,
+  .settings-content:has(
       > .settings-configuration-host:not([hidden])
-        .skill-library:not([data-monitoring="true"])
+        .skill-library
         > .skill-library-heading:not([hidden])
         .workspace-navigation-trigger
     )

@@ -62,9 +62,7 @@ export function TechnicalDesignEditorForm(props: {
                   onInput={(event) =>
                     props.onChange({
                       ...props.draft,
-                      [field.key]: event.currentTarget.value
-                        .split("\n")
-                        .filter((line) => line.trim()),
+                      [field.key]: event.currentTarget.value.split("\n"),
                     })
                   }
                 />

@@ -39,5 +39,5 @@ function rawError(value: unknown) {
   }
   return typeof value === "string"
     ? value
-    : "The agent stopped unexpectedly. Retained work is kept. Retry to continue.";
+    : "The agent stopped unexpectedly. Your work is safe. Retry to continue.";
 }

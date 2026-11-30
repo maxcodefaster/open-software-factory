@@ -136,7 +136,7 @@ export function SystemModelSettings(props: {
                 description="Control whether Projects and developers can select alternative models."
                 class="model-policy-section"
                 footerHint={
-                  <Show when={saved()} fallback={policySummary(current())}>
+                  <Show when={saved()}>
                     <span role="status">Defaults saved</span>
                   </Show>
                 }

@@ -108,6 +108,7 @@ export function openMCPDraft(
   options: {
     content?: MCPDefinition | undefined;
     item?: MCPEntry | undefined;
+    defaultScope?: MCPScope | undefined;
     monitoringSetup: boolean;
     projectId?: string | undefined;
     projectName?: string | undefined;
@@ -125,7 +126,9 @@ export function openMCPDraft(
         authentication: "oauth",
         roles: ["planning", "build"],
       },
-      scope: options.item?.scope ?? (options.monitoringSetup ? "project" : "personal"),
+      scope:
+        options.item?.scope ??
+        (options.monitoringSetup ? "project" : (options.defaultScope ?? "personal")),
       ...(options.projectId ? { projectId: options.projectId } : {}),
       ...(options.projectName ? { projectName: options.projectName } : {}),
       ...(options.item ? { entry: options.item } : {}),

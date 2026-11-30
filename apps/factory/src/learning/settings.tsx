@@ -54,7 +54,14 @@ export function LearningSettings(props: {
         detail: "Private learning from your work; nothing is shared without your decision.",
       };
     }
-    if (current && !current.canManage) {
+    if (!current) {
+      return {
+        label: "Loading…",
+        tone: "readonly" as const,
+        detail: "Loading learning scope permissions…",
+      };
+    }
+    if (!current.canManage) {
       return {
         label: "View only",
         tone: "readonly" as const,
@@ -104,7 +111,7 @@ export function LearningSettings(props: {
         error:
           cause instanceof APIRequestError
             ? plainErrorMessage(cause.message)
-            : "Insights could not be loaded. Check your connection and refresh.",
+            : "Self-learning status could not be loaded. Check your connection and refresh.",
       }),
     );
   });

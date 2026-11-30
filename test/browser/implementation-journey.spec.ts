@@ -1525,7 +1525,7 @@ test("an admitted Coding-options request with a lost response reconnects to its 
   await expect(reasoning).toBeVisible({ timeout: 10_000 });
   await expect(reasoning).toBeDisabled({ timeout: 10_000 });
   await expect(reasoning).toHaveValue("high");
-  await expect(panel.getByRole("button", { name: "Stop OpenCode", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Stop coding", exact: true })).toBeVisible();
   await expect(reasoning).toBeVisible({ timeout: 3_000 });
   await expect(reasoning).toBeDisabled();
   await expect(reasoning).toHaveValue("high");
@@ -2039,8 +2039,8 @@ test("chat selects reasoning for the first Build, then shows the admitted value 
     panel.getByRole("button", { name: "Start implementation", exact: true }),
   ).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Send message", exact: true })).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "Stop OpenCode", exact: true })).toHaveCount(1);
-  await expectToolbar("Stop OpenCode");
+  await expect(panel.getByRole("button", { name: "Stop coding", exact: true })).toHaveCount(1);
+  await expectToolbar("Stop coding");
   state = "stopped";
   await expect(panel.getByRole("button", { name: "Send message", exact: true })).toBeEnabled({
     timeout: 10000,
@@ -2078,7 +2078,7 @@ test("chat selects reasoning for the first Build, then shows the admitted value 
   state = "waiting";
   await expect(panel.locator(".agent-state")).toHaveText("Needs input");
   await expect(panel.getByRole("button", { name: "Send message", exact: true })).toBeEnabled();
-  await expect(panel.getByRole("button", { name: "Stop OpenCode", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Stop coding", exact: true })).toHaveCount(0);
   await expectToolbar("Send message");
   const readsBeforePolling = configurationReads;
   const observedBeforePolling = agentReads;
@@ -3666,9 +3666,9 @@ test("Review corrections send to the retained Build without IDE; checks and cont
   ).toHaveCSS("text-decoration-line", "none");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Cancel Change", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Open Forgejo checks" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "View CI logs" })).toBeHidden();
   await page.locator(".ticket-checks summary").click();
-  await expect(page.getByRole("link", { name: "Open Forgejo checks" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View CI logs" })).toBeVisible();
   await page.locator(".ticket-checks summary").click();
   const review = page.getByRole("region", { name: "Visual review", exact: true });
   await page

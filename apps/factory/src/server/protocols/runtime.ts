@@ -178,6 +178,8 @@ export function createRuntimeProtocol(services: RuntimeServices) {
           accessToken,
           channel === "app" && originApp?.attemptID === attemptID && originApp.channel === "app",
         );
+        if (channel !== "ide" && response.headers.get("x-factory-runtime-unavailable") === "1")
+          return previewAttachmentFailure(request, factoryOrigin, response);
         return channel === "ide"
           ? scopeTheiaConnectionCookie(response, `/runtime/${attemptID}/ide/`)
           : scopeRuntimeEmbedding(
@@ -238,6 +240,8 @@ export function createRuntimeProtocol(services: RuntimeServices) {
           accessToken,
           originApp?.attemptID === attemptID && originApp.channel === appChannel,
         );
+        if (response.headers.get("x-factory-runtime-unavailable") === "1")
+          return previewAttachmentFailure(request, factoryOrigin, response);
         return scopeRuntimeEmbedding(
           response,
           factoryOrigin,

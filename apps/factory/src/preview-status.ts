@@ -16,9 +16,9 @@ export type PreviewStatus = { headline: string; detail?: string; cause?: string 
 const starting = ["create-intended", "starting"];
 const asleep = ["pausing", "paused", "resuming"];
 
-export const restoreUnknownHeadline = "Restoring the paused Sandbox could not be confirmed.";
+export const restoreUnknownHeadline = "Couldn't confirm that the paused preview resumed.";
 export const restoreUnknownDetail =
-  "Factory has not confirmed whether it restored, so it keeps the paused Sandbox untouched. Your files are unchanged.";
+  "We left the paused preview untouched, and your files are safe.";
 
 // Native restore and build failures can carry whole log excerpts and host paths.
 // Show the recorded cause up to a readable bound; the full text stays in the record.
@@ -54,7 +54,7 @@ export function previewStatus(input: PreviewStatusInput): PreviewStatus {
       (attempt?.failure
         ? boundedCause(attempt.failure)
         : attempt && starting.includes(attempt.state)
-          ? "Compute is still starting."
+          ? "The environment is still starting."
           : input.unreachable
             ? `Factory could not get an answer from ${appName(app)}. It may still be starting, or its health check may be failing.`
             : "Factory refused the Preview request. Reload the view; if it persists, reopen the Preview.");
@@ -64,31 +64,31 @@ export function previewStatus(input: PreviewStatusInput): PreviewStatus {
         headline: "Could not open Preview.",
         cause,
         detail:
-          "Factory has not confirmed whether the paused Sandbox restored, so it keeps it untouched. Your files are unchanged.",
+          "We couldn't confirm whether the paused preview resumed, so we left it untouched. Your files are safe.",
       };
     return {
       headline: "Could not open Preview.",
       cause,
       detail: processCause
-        ? "Reload this view in a moment. Staging restarts a crashed App by itself. In your own Workspace, restart it from the Run bar in the IDE."
+        ? "Reload this view in a moment. Main Preview restarts a crashed app automatically. In your own workspace, restart it from the IDE."
         : "Retry with Reload view.",
     };
   }
   if (attempt?.computeWait)
     return {
       headline:
-        "Waiting for execution capacity. The Preview starts automatically when space is available.",
+        "Waiting for an available workspace. The preview starts automatically when space is available.",
     };
   if (attempt && starting.includes(attempt.state))
     return {
-      headline: "Starting compute for the Preview…",
-      detail: "Factory opens the Preview as soon as the App is reachable.",
+      headline: "Starting preview…",
+      detail: "Factory opens the preview as soon as the app is reachable.",
     };
   // Opening a paused Workspace resumes it. Its App has not been asked yet.
   if (attempt && asleep.includes(attempt.state))
     return {
-      headline: "Resuming compute for the Preview…",
-      detail: "Factory opens the Preview as soon as the App is reachable.",
+      headline: "Resuming preview…",
+      detail: "Factory opens the preview as soon as the app is reachable.",
     };
   if (processCause)
     return {
@@ -105,7 +105,7 @@ export function previewStatus(input: PreviewStatusInput): PreviewStatus {
   if (!app?.port) return { headline: "Opening Preview…" };
   return {
     headline: `Waiting for the App on port ${app.port}…`,
-    detail: "Compute is running. Waiting for the App to answer.",
+    detail: "Environment is running. Waiting for the app to respond…",
   };
 }
 

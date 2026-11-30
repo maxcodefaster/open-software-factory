@@ -439,14 +439,14 @@
 }
 .factory-git-diff .factory-diff-line.is-add {
   background: var(--theia-diffEditor-insertedTextBackground, rgba(71, 115, 93, 0.14));
-  color: #2f5c45;
+  color: var(--theia-gitDecoration-addedResourceForeground, #2f5c45);
 }
 .factory-git-diff .factory-diff-line.is-del {
   background: var(--theia-diffEditor-removedTextBackground, rgba(154, 79, 69, 0.14));
-  color: #843d34;
+  color: var(--theia-gitDecoration-deletedResourceForeground, #843d34);
 }
 .factory-git-diff .factory-diff-line.is-hunk {
-  color: #315d64;
+  color: var(--theia-textLink-foreground, #315d64);
   font-weight: 500;
 }
 .factory-git-diff .factory-diff-line.is-meta {

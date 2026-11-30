@@ -99,9 +99,9 @@ function openCitation(
 ) {
   const { source, id, commitSha, path } = citation;
   if (source === "ticket") {
-    const ticket = model.ticketList().find((candidate) => candidate.id === id);
-    if (ticket) model.selectTicket(id);
+    model.selectTicket(id);
   } else if (source === "epic") {
+    model.openBoard?.();
     model.setSelectedEpicID(id);
   } else if (source === "attachment") {
     window.open(`/api/attachments/${encodeURIComponent(id)}`, "_blank", "noopener,noreferrer");
@@ -200,22 +200,6 @@ export function AssistantThread(props: {
         props.model.conversationScroll = followConversation(element);
       }}
     >
-      <Show
-        when={
-          !props.model.assistantTicketID() &&
-          chapteredItems().length === 0 &&
-          !props.model.streamedAnswer() &&
-          !props.model.assistantPending() &&
-          props.model.needsYouItems().length === 0
-        }
-      >
-        <div class="agent-message assistant orchestrator-welcome-bubble" role="note">
-          <p>
-            Hey — tell me what you’d like to build or tweak, and I’ll draft the Tickets, kick off
-            builds, and ping you here whenever something needs your eye.
-          </p>
-        </div>
-      </Show>
       <For each={chapteredItems()} keyed={(entry) => entry.item.id}>
         {(entryItem) => {
           const item = () => entryItem().item;
@@ -326,8 +310,7 @@ export function AssistantThread(props: {
                       };
                     }
                     if (payload.gate === "ready-for-review") {
-                      const active =
-                        pendingInbox?.target === "review" || ticket?.state === "in-progress";
+                      const active = pendingInbox?.target === "review";
                       return {
                         tone: active ? "is-ready" : "is-done",
                         dot: "is-ready",
@@ -563,7 +546,7 @@ export function AssistantThread(props: {
                         ? "Loading implementation…"
                         : props.model.threadChange()
                           ? buildAgentEmptyMessage(props.model.agent())
-                          : "Approve the latest Requirement Revision to start Build."
+                          : "Approve the requirements to start building."
                     : props.model.assistantTicketID()
                       ? "Ask about this Ticket, or tell me what needs clarifying."
                       : "Ask about the Project, or describe a change you want to work on."}

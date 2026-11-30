@@ -213,7 +213,7 @@ export async function executeReviewCommand(
     ctx.tracker.setPending(undefined);
     ctx.setCommandState({ kind: "idle" });
     if (current.action === "feedback") {
-      ctx.setDraft((prev) => ({ ...prev, body: "", kind: "comment" }));
+      ctx.setDraft((prev) => ({ ...prev, body: "", kind: "thread" }));
       ctx.setComposerPhase((prev) => resetComposerAfterSave(prev, ctx.compact()));
       ctx.onCaptureCleared();
       setNotice("Saved. No agent work has started.");

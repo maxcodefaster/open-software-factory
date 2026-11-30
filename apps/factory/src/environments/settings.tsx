@@ -237,6 +237,7 @@ function EnvironmentDocument(
       <EnvironmentHeader
         navigation={navigation()}
         environment={environment()}
+        loaded={Boolean(view())}
         canManage={Boolean(view()?.canManage)}
         canEditDraft={canEditDraft()}
         busy={busy()}
@@ -252,7 +253,17 @@ function EnvironmentDocument(
           setImportState({ kind: "open", text: "", shown: false, result: { kind: "idle" } })
         }
         onAddVariable={addVariable}
-        onEnvironmentChange={props.onEnvironmentChange}
+        onEnvironmentChange={(next) => {
+          if (
+            next !== environment() &&
+            dirty() &&
+            typeof window !== "undefined" &&
+            !window.confirm("You have unsaved variable changes. Discard them and switch?")
+          ) {
+            return;
+          }
+          props.onEnvironmentChange(next);
+        }}
       />
       <Show
         when={view()}

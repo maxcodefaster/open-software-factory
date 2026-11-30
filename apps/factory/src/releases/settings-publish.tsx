@@ -109,14 +109,13 @@ export function ReleasePublishPanel(props: {
         </dl>
         <Show when={props.data().configurationError}>
           <p role="alert" class="release-error">
-            {props.data().configurationError} Fix the release configuration through a reviewed
-            Change.
+            {props.data().configurationError} Fix the release configuration in a reviewed ticket.
           </p>
         </Show>
         <Show when={props.data().contract && !props.data().configured}>
           <p>
-            Artifact publication needs the Forgejo administrator and encrypted credential store to
-            be configured.
+            Artifact publication needs the Git server administrator and encrypted credential store
+            to be configured.
           </p>
         </Show>
         <Show when={!props.data().canPublish}>
@@ -342,14 +341,14 @@ export function ReleasePublishPanel(props: {
                 <Show when={release().releaseURL}>
                   {(url) => (
                     <a href={url()} target="_blank" rel="noreferrer">
-                      Open Forgejo release
+                      Open release in Git
                     </a>
                   )}
                 </Show>
                 <Show when={release().runURL}>
                   {(url) => (
                     <a href={url()} target="_blank" rel="noreferrer">
-                      Open Forgejo run
+                      View build log
                     </a>
                   )}
                 </Show>

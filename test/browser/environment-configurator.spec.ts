@@ -450,9 +450,9 @@ test("variable rows support search, filters, sorting, focused editing, imports a
   await search.fill("missing");
   await area
     .getByRole("group", { name: "Environment", exact: true })
-    .getByRole("button", { name: "Main-Preview", exact: true })
+    .getByRole("button", { name: "Main Preview", exact: true })
     .click();
-  await expect(area.getByText("No variables in Main-Preview.")).toBeVisible();
+  await expect(area.getByText("No variables in Main Preview.")).toBeVisible();
   await expect(search).toHaveValue("");
   await expectNativeEnvironmentControls(area);
   await expect(save).toHaveCount(0);
@@ -610,7 +610,7 @@ test("pending saves lock draft actions, retry the same command, and preserve rea
   canManage = false;
   await area
     .getByRole("group", { name: "Environment", exact: true })
-    .getByRole("button", { name: "Main-Preview", exact: true })
+    .getByRole("button", { name: "Main Preview", exact: true })
     .click();
   await expect(area.getByRole("article", { name: "API_KEY", exact: true })).toBeVisible();
   await expect(area.getByRole("button", { name: "Add variable", exact: true })).toHaveCount(0);

@@ -290,7 +290,7 @@ test("Build preparation distinguishes lost history and retains correction routin
       narrowPanel.getByRole("button", { name: "Send message", exact: true }),
     ).toHaveCount(0);
     await visible(
-      narrowPanel.getByRole("button", { name: "Stop OpenCode", exact: true }),
+      narrowPanel.getByRole("button", { name: "Stop coding", exact: true }),
     ).toBeVisible();
     if (prompts[0]?.text !== correction || researchRequests || mutations !== 1)
       throw Error("Correction must make exactly one scoped Build request, never research or Start");

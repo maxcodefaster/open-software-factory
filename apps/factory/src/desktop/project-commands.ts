@@ -113,8 +113,7 @@ export function createProjectCommands(dependencies: ProjectCommandsDependencies)
     const retained =
       dependencies.personalDrafts.get(projectID) ??
       readPersonalTicketDraft(dependencies.personalDraftKey());
-    const previous =
-      retained.title.trim() || retained.description.trim() ? retained : (proposed ?? retained);
+    const previous = proposed ?? retained;
     const draft = stage ? { ...previous, stage } : previous;
     dependencies.personalDrafts.set(projectID, draft);
     if (proposed || stage) {

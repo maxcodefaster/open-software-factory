@@ -61,5 +61,11 @@ describe("requirement-markdown", () => {
     expect(second).toBe(
       "Build warm theme\n\n## Acceptance criteria\n- [ ] Buttons have warm accent\n- [ ] ",
     );
+
+    const withOutOfScope = `${second.replace(/- \[ \] $/, "").trimEnd()}\n\n## Out of scope\n- Legacy drawer`;
+    const insertedBeforeOutOfScope = appendRequirementSectionMarkdown(withOutOfScope, "acceptance");
+    expect(insertedBeforeOutOfScope).toBe(
+      "Build warm theme\n\n## Acceptance criteria\n- [ ] Buttons have warm accent\n- [ ] \n\n## Out of scope\n- Legacy drawer",
+    );
   });
 });

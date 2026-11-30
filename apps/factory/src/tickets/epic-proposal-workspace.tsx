@@ -157,7 +157,7 @@ export function EpicProposalWorkspace(props: {
                       </div>
                     )}
                   </For>
-                  <h3>Non-goals</h3>
+                  <h3>Out of scope</h3>
                   <For
                     each={item().requirement.nonGoals.map((_, i) => i)}
                     fallback={<p class="muted">None specified</p>}

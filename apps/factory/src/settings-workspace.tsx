@@ -78,7 +78,8 @@ export function SettingsWorkspace(props: {
   });
   const initialSelection = untrack<{ scope: Scope; category: Category }>(() => {
     if (props.initialSelection) return props.initialSelection;
-    const canSeeModels = props.systemManager || (Boolean(props.project) && props.developer);
+    const canSeeModels =
+      props.systemManager || (Boolean(props.project) && (props.developer || props.projectManager));
     if (canSeeModels) {
       return {
         scope: props.systemManager ? "system" : "project",
@@ -122,7 +123,8 @@ export function SettingsWorkspace(props: {
     });
   };
   const canManage = () => props.projectManager || props.systemManager;
-  const canSeeModels = () => props.systemManager || (Boolean(props.project) && props.developer);
+  const canSeeModels = () =>
+    props.systemManager || (Boolean(props.project) && (props.developer || props.projectManager));
   const navigationSelection = () =>
     category() === "mcp" && monitoringSetup()
       ? { scope: "project" as const, category: "monitoring" as const }
@@ -238,7 +240,7 @@ export function SettingsWorkspace(props: {
           data-navigation-open={navigation.open() ? "true" : "false"}
           aria-label="Settings navigation"
         >
-          <h2>Settings</h2>
+          <h2 class="sr-only">Settings</h2>
           <div class="settings-navigation-groups">
             <For each={groups()} keyed={(group) => group.id}>
               {(group) => (

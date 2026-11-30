@@ -65,7 +65,7 @@ export function SignIn(props: {
     <main class="signin" data-background={props.background}>
       <section class="signin-brand">
         <p class="brand-mark">Open Software Factory</p>
-        <h1>From intent to running software.</h1>
+        <h1>From idea to running software.</h1>
         <p>Plan the work, direct the agent, inspect the result.</p>
         <div class="runtime-diagram" aria-hidden="true">
           <span>Clarify</span>
@@ -84,7 +84,7 @@ export function SignIn(props: {
           <p class="signin-copy">Open your Factory workspace.</p>
           <Show when={props.companySignIn && !emergency()}>
             <button type="button" disabled={pending()} onClick={() => void company()}>
-              {pending() ? "Opening company sign-in" : "Continue with company account"}
+              {pending() ? "Opening company sign-in…" : "Continue with company account"}
             </button>
             <button
               type="button"
@@ -108,7 +108,7 @@ export function SignIn(props: {
               required
             />
             <button type="submit" disabled={pending()}>
-              {pending() ? "Signing in" : "Sign in"}
+              {pending() ? "Signing in…" : "Sign in"}
             </button>
           </div>
           <Show when={props.error}>
@@ -118,7 +118,7 @@ export function SignIn(props: {
           </Show>
           <p class="managed-access">
             {props.companySignIn
-              ? "Only the separately secured emergency administrator uses a local password."
+              ? "Local password sign-in is reserved for emergency admin access."
               : "Use the account provided by your Factory administrator."}
           </p>
         </form>

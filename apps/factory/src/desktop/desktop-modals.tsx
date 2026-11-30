@@ -24,12 +24,12 @@ export function ProjectSetupDialog(props: {
           title={
             setup().draft()?.state === "created"
               ? (setup().draft()?.name ?? "Project setup")
-              : "Project setup"
+              : "New project"
           }
           subtitle={
             setup().draft()?.state === "created"
-              ? "Preparing your new project."
-              : "Create a starter project or import an existing Git repository."
+              ? "Setting up your new project."
+              : "Start from a ready-to-use app or import an existing Git repository."
           }
           wide
           onClose={props.onClose}
@@ -109,8 +109,7 @@ export function CodingOptionsDialog(props: {
               )}
             </Show>
             <p class="coding-options-note">
-              Start approves this specification and begins implementation in this Ticket’s isolated
-              branch workspace.
+              Starting approves these requirements and begins coding on a new branch.
             </p>
             <div class="control-field">
               <span>Build model &amp; reasoning</span>

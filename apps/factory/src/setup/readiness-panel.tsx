@@ -68,7 +68,14 @@ export function SetupReadiness(props: { projectID: string; canRetry?: boolean })
   }
   return (
     <section class="setup-readiness" aria-label="Project preparation">
-      <p>Planning is available while your Wiki and environments prepare.</p>
+      <p>
+        {rows().length > 0 && rows().every((row) => row.state === "ready")
+          ? "Your Wiki and environments are ready."
+          : "Planning is available while your Wiki and environments prepare."}
+      </p>
+      <Show when={props.canRetry === false && rows().some((row) => row.state === "failed")}>
+        <p class="model-settings-note">Ask a Project Manager to retry failed preparation steps.</p>
+      </Show>
       <ul>
         <For each={rows()} keyed={(row) => row.task}>
           {(row) => (

@@ -32,7 +32,10 @@ function reviewBadgeLabel(delivery: ChangeGuideDelivery): {
   const blockingCount = (delivery.reviewFindings ?? []).filter(
     (finding) => finding.severity === "blocking",
   ).length;
-  if (delivery.reviewState === "passed") return { label: "CI & review passed", tone: "passed" };
+  if (delivery.reviewState === "passed" && delivery.verificationState === "succeeded")
+    return { label: "CI & review passed", tone: "passed" };
+  if (delivery.reviewState === "failed") return { label: "Auto-review failed", tone: "warning" };
+  if (delivery.reviewState === "stopped") return { label: "Auto-review stopped", tone: "warning" };
   if (delivery.reviewState === "changes-requested")
     return { label: "Changes requested", tone: "warning" };
   if (delivery.reviewState === "incomplete") {
@@ -47,6 +50,7 @@ function reviewBadgeLabel(delivery: ChangeGuideDelivery): {
   if (delivery.verificationState === "failed") return { label: "CI failed", tone: "warning" };
   if (delivery.verificationState === "running" || delivery.verificationState === "pending")
     return { label: "Running CI…", tone: "running" };
+  if (delivery.reviewState === "passed") return { label: "Review passed", tone: "passed" };
   return { label: "In progress", tone: "neutral" };
 }
 
@@ -68,6 +72,7 @@ export function ChangeGuide(props: {
       d.reviewSummary ||
         d.verificationSummary ||
         d.reviewState ||
+        d.verificationState ||
         (d.reviewFindings?.length ?? 0) > 0 ||
         (d.reviewCriteria?.length ?? 0) > 0,
     );
@@ -125,7 +130,7 @@ export function ChangeGuide(props: {
                   {scope().coreFiles} core
                   <Show when={scope().testFiles + scope().generatedFiles > 0}>
                     {" "}
-                    · {scope().testFiles + scope().generatedFiles} test/gen
+                    · {scope().testFiles + scope().generatedFiles} test &amp; generated
                   </Show>
                 </span>
               </Show>
@@ -144,7 +149,7 @@ export function ChangeGuide(props: {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(event) => event.stopPropagation()}
-                    data-tip="Open Forgejo CI logs"
+                    data-tip="Open CI logs"
                     data-tip-speed="quick"
                   >
                     <span>View CI logs</span>

@@ -169,6 +169,7 @@ export function WorkspaceDocument(props: {
             <textarea
               aria-label="Wiki page title"
               rows={1}
+              maxlength={200}
               value={draftTitle()}
               onInput={(event) => props.onChangeDraft("title", event.currentTarget.value)}
               onKeyDown={(event) => {

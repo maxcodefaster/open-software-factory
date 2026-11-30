@@ -203,11 +203,11 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
                     data: [props.projectID, { commandID: crypto.randomUUID() }],
                   }),
                 ),
-              "Forgejo confirmed synchronization of this Project's mirror targets.",
+              "Git server confirmed synchronization of this project's mirror targets.",
             )
           }
         >
-          {busy() ? "Working…" : "Sync now"}
+          {action().kind === "syncing" ? "Syncing…" : "Sync now"}
         </button>
       </WorkspaceActionBar>
       <Show when={error()}>

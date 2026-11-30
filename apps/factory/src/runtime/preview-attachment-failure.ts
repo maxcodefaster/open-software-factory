@@ -21,7 +21,7 @@ export function previewAttachmentFailure(
     throw new Error("Preview attachment requires its configured Factory origin");
   const message = {
     type: "factory-preview-document-failed",
-    retryable: response.status === 503 || response.status === 504,
+    retryable: response.status === 502 || response.status === 503 || response.status === 504,
   };
   const script = `window.parent.postMessage(${JSON.stringify(message)},${JSON.stringify(factoryOrigin)})`;
   const hash = createHash("sha256").update(script).digest("base64");
@@ -34,6 +34,7 @@ export function previewAttachmentFailure(
         "content-type": "text/html; charset=utf-8",
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
+        "x-factory-preview-failure": "1",
         "content-security-policy": `default-src 'none'; script-src 'sha256-${hash}'; frame-ancestors 'self' ${factoryOrigin}`,
       },
     },

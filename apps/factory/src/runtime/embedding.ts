@@ -60,7 +60,7 @@ export function scopeRuntimeEmbedding(
   if (
     body &&
     bridgePath &&
-    response.ok &&
+    !headers.has("x-factory-preview-failure") &&
     headers.get("content-type")?.includes("text/html") &&
     (!encoding || ["identity", "gzip", "deflate", "br"].includes(encoding))
   ) {

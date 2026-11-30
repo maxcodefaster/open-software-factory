@@ -92,7 +92,7 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
     dependencies.setRuntimeSplit("none");
     dependencies.setWorkspaceVisible(false);
     const projectID = dependencies.selectedProjectID();
-    if (projectID) dependencies.publishLocation({ view: "project", projectID });
+    dependencies.publishLocation(projectID ? { view: "project", projectID } : { view: "home" });
   }
 
   function openChat(projectID = dependencies.selectedProjectID()) {
@@ -107,7 +107,7 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
         view: "chat",
         label: "Chat",
       },
-      false,
+      true,
     );
   }
 

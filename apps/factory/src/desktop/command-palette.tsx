@@ -384,7 +384,7 @@ export function CommandPalette(props: CommandPaletteProps) {
           <span>↑↓ Navigate</span>
           <span>↵ Open</span>
           <span>{modKey()}K Quick jump</span>
-          <span>{modKey()}\ Sidebar</span>
+          <span>{modKey()}J Assistant</span>
         </footer>
       </div>
     </dialog>

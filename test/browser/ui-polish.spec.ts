@@ -394,7 +394,7 @@ for (const group of settingsGroups) {
         page
           .locator(".settings-content")
           .getByRole("heading", {
-            name: label === "Skills" ? "Skills library" : label,
+            name: label,
             exact: true,
           })
           .first(),

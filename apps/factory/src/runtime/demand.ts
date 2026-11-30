@@ -23,7 +23,7 @@ export function createRuntimeDemand(
     if (hub.ready?.(attemptID) && hub.use(attemptID)) return true;
     const deadline = now() + nativeLifecycleWindowMS;
     let requested = false;
-    let delayMS = 1_000;
+    let delayMS = 250;
     while (now() < deadline) {
       if (hub.ready?.(attemptID) && hub.use(attemptID)) return true;
       const current = await runtime.get(attemptID);
@@ -43,7 +43,7 @@ export function createRuntimeDemand(
       if (sleep) await sleep(waitMS);
       else if (hub.waitForUpdate) await hub.waitForUpdate(attemptID, waitMS);
       else await Bun.sleep(waitMS);
-      delayMS = Math.min(delayMS + 250, 1_500);
+      delayMS = Math.min(delayMS + 250, 1_000);
     }
     return false;
   };

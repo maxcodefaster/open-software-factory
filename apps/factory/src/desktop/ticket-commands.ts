@@ -399,11 +399,12 @@ export function createTicketCommands(dependencies: TicketCommandsDependencies) {
     });
   }
 
-  async function retryReview(changeID: string) {
+  async function retryReview(changeID: string, explicitReviewID?: string) {
     const reviewId =
-      dependencies.selectedChange()?.id === changeID
+      explicitReviewID ??
+      (dependencies.selectedChange()?.id === changeID
         ? dependencies.delivery()?.reviewId
-        : undefined;
+        : undefined);
     if (!reviewId) return;
     const scope = dependencies.agentCommandScope("retry-review", changeID);
     await dependencies.mutate(async () => {

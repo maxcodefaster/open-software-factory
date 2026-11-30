@@ -145,7 +145,7 @@ for (const width of [1440, 390]) {
 test("empty non-goal arrays stay empty and show an honest empty group", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "?empty");
-  await expect(page.getByRole("heading", { name: "Non-goals", exact: true })).toHaveCount(2);
+  await expect(page.getByRole("heading", { name: "Out of scope", exact: true })).toHaveCount(2);
   await expect(page.getByText("None specified", { exact: true })).toHaveCount(2);
   await expect(page.getByRole("textbox", { name: /Member \d+ non-goal \d+/ })).toHaveCount(0);
   await page.getByText("None specified", { exact: true }).first().scrollIntoViewIfNeeded();

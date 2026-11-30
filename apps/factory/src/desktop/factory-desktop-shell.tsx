@@ -195,7 +195,7 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
         data-background={windowState.desktopBackgroundKey()}
         data-space={windowState.desktopSpace()}
       >
-        <h1 class="sr-only">Delivery floor</h1>
+        <h1 class="sr-only">Factory workspace</h1>
         <Show when={!windowState.workspaceVisible()}>
           <SkipToBoard />
         </Show>

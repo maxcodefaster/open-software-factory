@@ -176,8 +176,12 @@ export function DesktopStage(props: {
       return;
     }
     const current = layout();
+    const activeTab = slot === "document" ? doc.activeWorkspaceTab() : undefined;
+    const shouldCloseTab =
+      Boolean(activeTab) && activeTab?.view !== "ide" && activeTab?.view !== "preview";
     if (!current.split) {
-      doc.openBoard();
+      if (shouldCloseTab && activeTab) doc.closeWorkspaceTab(activeTab.id);
+      else doc.openBoard();
       return;
     }
     const remaining: SplitPaneSlot | null =
@@ -186,11 +190,14 @@ export function DesktopStage(props: {
         : current.secondary === slot
           ? current.primary
           : null;
+    if (shouldCloseTab && activeTab) {
+      doc.closeWorkspaceTab(activeTab.id);
+    }
     if (remaining) {
       expandPane(remaining);
       return;
     }
-    doc.openBoard();
+    if (!shouldCloseTab) doc.openBoard();
   }
 
   function openHeaderContextMenu(event: MouseEvent, slot: SplitPaneSlot) {
@@ -461,7 +468,7 @@ export function DesktopStage(props: {
           }}
           class={`tiled-split-pane workspace-window workspace-window-${doc.workspaceView() ?? "minimized"}`}
           data-slot={slotFor("document")}
-          aria-label={`${doc.workspaceView() ?? "workspace"} workspace`}
+          aria-label={documentTitle()}
           hidden={!paneVisible("document")}
           inert={!paneVisible("document")}
         >

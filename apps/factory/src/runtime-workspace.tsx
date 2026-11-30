@@ -40,6 +40,13 @@ export function RuntimeWorkspaceTabs(props: {
     <For
       each={runtimeTabs()}
       keyed={(tab) => `${props.projectID}:${tab.id}:${tab.attemptID ?? "pending"}`}
+      fallback={
+        <div class="runtime-workspace-tab">
+          <div class="runtime-workspace runtime-workspace-empty" role="status">
+            <p>{props.pending ? "Opening preview…" : "No preview is open for this project yet."}</p>
+          </div>
+        </div>
+      }
     >
       {(tab) => {
         const active = () => props.activeTabID === tab().id;
@@ -89,11 +96,11 @@ export function RuntimeWorkspaceTabs(props: {
           if (reconnecting()) return "Connection interrupted. Reconnecting to the same Workspace…";
           const current = attempt();
           if (current?.state === "cleanup-failed")
-            return "Preview cleanup is unconfirmed. A new Start is blocked.";
+            return "Previous preview is still shutting down. Wait a moment before starting a new one.";
           if (current?.runtimeKind === "staging" && current.state === "failed")
             return "Main Preview failed to start.";
           if (current?.computeWait)
-            return "Waiting for execution capacity. The Preview starts automatically when space is available.";
+            return "Waiting for an available workspace. The preview starts automatically when space is available.";
           if (current && startingPreview())
             return previewStatus({
               attempt: current,
@@ -189,17 +196,19 @@ export function RuntimeWorkspace(props: {
     }
   }
   createEffect(
-    () => [props.url, props.attemptID, Boolean(props.onRetry), retrying()] as const,
-    ([url, attemptID, hasRetry, isRetrying]) => {
+    () => [props.url, props.attemptID, Boolean(props.onRetry), retrying(), props.active] as const,
+    ([url, attemptID, hasRetry, isRetrying, active]) => {
       if (url) {
         autoRetries = 0;
+        setRetryError("");
         return;
       }
       if (attemptID !== lastAttemptKey) {
         lastAttemptKey = attemptID;
         autoRetries = 0;
+        setRetryError("");
       }
-      if (!hasRetry || isRetrying || autoRetries >= 3) return;
+      if (active === false || !hasRetry || isRetrying || autoRetries >= 3) return;
       const delay = [1_500, 4_000, 10_000][autoRetries] ?? 10_000;
       autoRetries++;
       const timer = setTimeout(() => void retry(), delay);
@@ -335,9 +344,25 @@ function AttachedRuntimeFrame(props: {
           setFrameState((previous) =>
             previous.kind === "loading" ? { ...previous, delayed: true } : previous,
           ),
-        30_000,
+        12_000,
       );
       return () => clearTimeout(timer);
+    },
+  );
+  let autoFrameRetries = 0;
+  createEffect(
+    () => props.url,
+    () => {
+      autoFrameRetries = 0;
+    },
+  );
+  createEffect(
+    () => [props.attempt?.state, frameState().kind] as const,
+    ([attemptState, kind]) => {
+      if (attemptState === "ready" && kind === "failed" && props.active !== false) {
+        autoFrameRetries = 0;
+        reload(false);
+      }
     },
   );
   createEffect(
@@ -348,11 +373,13 @@ function AttachedRuntimeFrame(props: {
     }),
     (current) => {
       if (!current.retryable || !current.active || current.reconnecting) return;
+      if (autoFrameRetries >= 12) return;
       // Only Factory-confirmed initial document unavailability can retry.
       // Reconnect the same GET attachment, never Start, App writes or an
       // already attached document that may contain unsaved human input.
       const timer = setTimeout(() => {
-        retryDelay = Math.min(retryDelay * 2, 10_000);
+        autoFrameRetries++;
+        retryDelay = Math.min(retryDelay * 2, 5_000);
         reload(false);
       }, retryDelay);
       return () => clearTimeout(timer);

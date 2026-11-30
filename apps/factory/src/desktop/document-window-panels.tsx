@@ -201,7 +201,7 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
               onOpenTicket={model.selectTicket}
               onOpenEpic={(id) => {
                 model.setSelectedEpicID(id);
-                model.setWorkspaceVisible(false);
+                model.openBoard();
               }}
               onTrash={() => void model.ticketTrashCommand(current().ticket.id, "trash")}
               onRestore={() => void model.ticketTrashCommand(current().ticket.id, "restore")}

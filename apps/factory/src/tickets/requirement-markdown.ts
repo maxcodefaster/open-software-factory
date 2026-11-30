@@ -113,9 +113,22 @@ export function appendRequirementSectionMarkdown(
   const starterItem = section === "acceptance" ? "- [ ] " : "- ";
   const headingRegex = section === "acceptance" ? ACCEPTANCE_HEADING : NON_GOAL_HEADING;
   const trimmedEnd = currentMarkdown.replace(/\s+$/, "");
+  const lines = trimmedEnd.split(/\r?\n/);
+  const sectionIdx = lines.findIndex((line) => headingRegex.test(line.trim()));
 
-  if (trimmedEnd.split(/\r?\n/).some((line) => headingRegex.test(line.trim()))) {
-    return `${trimmedEnd}\n${starterItem}`;
+  if (sectionIdx >= 0) {
+    let insertAt = lines.length;
+    for (let i = sectionIdx + 1; i < lines.length; i++) {
+      if (/^#{1,3}\s+/.test(lines[i]?.trim() ?? "")) {
+        insertAt = i;
+        break;
+      }
+    }
+    while (insertAt > sectionIdx + 1 && (lines[insertAt - 1]?.trim() ?? "") === "") {
+      insertAt--;
+    }
+    const next = [...lines.slice(0, insertAt), starterItem, ...lines.slice(insertAt)];
+    return next.join("\n");
   }
   if (!trimmedEnd) {
     return `${heading}\n${starterItem}`;

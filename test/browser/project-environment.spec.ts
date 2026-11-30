@@ -145,7 +145,7 @@ test("Environment settings retain typing focus, mask saves, preview literal impo
     0,
   );
   expect(bundles.get("development")?.variables[1]?.value).toBe("first\nsecond");
-  await area.getByRole("button", { name: "Main-Preview", exact: true }).click();
+  await area.getByRole("button", { name: "Main Preview", exact: true }).click();
   await expect(
     area.getByRole("region", { name: "Private container images", includeHidden: true }),
   ).toHaveCount(0);

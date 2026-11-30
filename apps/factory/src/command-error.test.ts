@@ -25,9 +25,7 @@ describe("plainErrorMessage", () => {
     );
     expect(
       plainErrorMessage("Zero was unable to connect for 60 seconds and was disconnected"),
-    ).toBe(
-      "Shared updates are temporarily unavailable. Your drafts are retained and will reconnect automatically.",
-    );
+    ).toBe("Live updates paused. Your drafts are saved and we'll reconnect automatically.");
   });
   test("keeps messages written for people", () => {
     expect(plainErrorMessage("Name is already used in this Project.")).toBe(
@@ -127,7 +125,7 @@ describe("plainErrorMessage for server bookkeeping", () => {
     );
     expect(plainErrorMessage("MCP tool namespace collision")).toContain("same name");
     expect(plainErrorMessage("This Runtime Attempt is not connected.")).toBe(
-      "This Sandbox is not connected.",
+      "This workspace is not connected.",
     );
   });
   test("keeps ordinary guidance", () => {
@@ -169,17 +167,17 @@ describe("plainFailureMessage for stored failures", () => {
 describe("CommandError typed reasons and plainErrorFor", () => {
   const expectedByReason: Record<CommandErrorReason, string> = {
     "rate-limited":
-      "The model provider is limiting requests right now. Wait a minute, then retry. Retained work is kept.",
+      "The model provider is limiting requests right now. Wait a minute, then retry. Your work is safe.",
     "provider-auth":
-      "The model provider rejected Factory's credentials. Ask a System Manager to check the model connection, then retry. Retained work is kept.",
+      "The model provider rejected Factory's credentials. Ask a System Manager to check the model connection, then retry. Your work is safe.",
     "provider-quota":
-      "The model provider reports that the account has no quota left. Ask a System Manager to check the provider account, then retry. Retained work is kept.",
+      "The model provider reports that the account has no quota left. Ask a System Manager to check the provider account, then retry. Your work is safe.",
     "context-too-long":
-      "This conversation is too long for the model. Start a new conversation or shorten the request. Retained work is kept.",
+      "This conversation is too long for the model. Start a new conversation or shorten the request. Your work is safe.",
     "provider-unavailable":
-      "The model provider is temporarily unavailable. Wait a minute, then retry. Retained work is kept.",
+      "The model provider is temporarily unavailable. Wait a minute, then retry. Your work is safe.",
     "provider-network":
-      "Factory lost its connection to the model provider. Wait a minute, then retry. Retained work is kept.",
+      "Factory lost its connection to the model provider. Wait a minute, then retry. Your work is safe.",
     "coding-allowance":
       "The Coding allowance is used up. Your code is kept. Resume after the allowance resets or is raised.",
     "stale-request": "This request no longer matches what was saved. Reload and try again.",
@@ -284,7 +282,7 @@ describe("CommandError typed reasons and plainErrorFor", () => {
       expectedByReason["database-state"],
     );
     expect(plainErrorFor(new Error("This Runtime Attempt is not connected."))).toBe(
-      "This Sandbox is not connected.",
+      "This workspace is not connected.",
     );
     expect(plainErrorFor("Failed to fetch")).toBe(unreachableMessage);
     expect(plainErrorFor("Name is already used.")).toBe("Name is already used.");

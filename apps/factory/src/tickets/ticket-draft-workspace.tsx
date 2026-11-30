@@ -31,7 +31,7 @@ export function TicketDraftWorkspace(props: {
   const [index, setIndex] = createSignal(0);
   const [selection, setSelection] = createSignal<{ range: Range }>();
   createEffect(
-    () => props.storageKey,
+    () => [props.storageKey, props.initial.id] as const,
     () => {
       setDraft(props.initial);
       setError("");
@@ -39,6 +39,22 @@ export function TicketDraftWorkspace(props: {
       setSelection(undefined);
       attachmentKey = "";
       if (attachmentIDs(props.initial.description).length) retain({});
+    },
+  );
+  createEffect(
+    () => Boolean(menu() || selection()),
+    (open) => {
+      if (!open) return;
+      const dismiss = (event: PointerEvent) => {
+        if (!(event.target instanceof Node)) return;
+        if (menu() && !popover?.contains(event.target)) setMenu(undefined);
+        if (selection() && !formatting?.contains(event.target)) {
+          setSelection(undefined);
+          setLinkOpen(false);
+        }
+      };
+      document.addEventListener("pointerdown", dismiss);
+      return () => document.removeEventListener("pointerdown", dismiss);
     },
   );
   let editor: DocumentEditor | undefined;

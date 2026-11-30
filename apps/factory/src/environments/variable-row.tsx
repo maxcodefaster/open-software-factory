@@ -157,7 +157,7 @@ export function EnvironmentVariableList(props: {
         <Show when={props.totalCount === 0}>
           <div class="environment-empty">
             <p>
-              No variables in {props.environment === "development" ? "Development" : "Main-Preview"}
+              No variables in {props.environment === "development" ? "Development" : "Main Preview"}
               .
             </p>
             <p class="model-settings-note">

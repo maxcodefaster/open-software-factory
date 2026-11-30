@@ -34,10 +34,15 @@ export function WikiSearch(props: {
     );
   }
   let unbind: (() => void) | undefined;
+  let lastDispatchedQuery = props.query;
   createEffect(
     () => props.query,
     (query) => {
-      setText(query);
+      // Only sync external resets (not echoes of our own debounced search) so active typing isn't clobbered.
+      if (query !== lastDispatchedQuery) {
+        setText(query);
+        lastDispatchedQuery = query;
+      }
     },
   );
   onCleanup(() => {
@@ -46,6 +51,10 @@ export function WikiSearch(props: {
   });
   const results = () =>
     props.results.filter((result) => props.canDevelop || result.kind === "page");
+  const dispatchSearch = (query: string) => {
+    lastDispatchedQuery = query;
+    search(query);
+  };
   return (
     <div
       class="wiki-search-backdrop"
@@ -61,13 +70,34 @@ export function WikiSearch(props: {
         ref={(element) => {
           unbind = bindDialogKeyboard(element, props.onClose);
         }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          const items = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(".wiki-search-result"),
+          );
+          if (!items.length) return;
+          const active = document.activeElement;
+          const currentIdx = items.indexOf(active as HTMLButtonElement);
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            items[currentIdx < 0 ? 0 : Math.min(currentIdx + 1, items.length - 1)]?.focus();
+          } else if (event.key === "ArrowUp") {
+            if (currentIdx <= 0) {
+              event.preventDefault();
+              event.currentTarget.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+            } else {
+              event.preventDefault();
+              items[currentIdx - 1]?.focus();
+            }
+          }
+        }}
       >
         <form
           class="knowledge-search"
           onSubmit={(event) => {
             event.preventDefault();
             clearTimeout(timer);
-            search(text());
+            dispatchSearch(text());
           }}
         >
           <Icon name="search" />
@@ -80,19 +110,10 @@ export function WikiSearch(props: {
               const query = event.currentTarget.value;
               setText(query);
               clearTimeout(timer);
-              if (!query.trim()) search(query);
+              if (!query.trim()) dispatchSearch(query);
               else {
                 setStatus("searching");
-                timer = setTimeout(() => search(query), 180);
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") {
-                event.preventDefault();
-                event.currentTarget
-                  .closest("section")
-                  ?.querySelector<HTMLButtonElement>(".wiki-search-result")
-                  ?.focus();
+                timer = setTimeout(() => dispatchSearch(query), 180);
               }
             }}
           />

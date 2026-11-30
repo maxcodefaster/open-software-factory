@@ -102,7 +102,7 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
     else if (!item.ticketId)
       dependencies.openWorkspaceTab(
         { id: `chat:${item.projectId}`, view: "chat", label: "Chat" },
-        false,
+        true,
       );
     const navigation = new AbortController();
     inboxNavigation = navigation;

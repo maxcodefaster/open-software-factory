@@ -16,6 +16,7 @@ import {
 export function EnvironmentHeader(props: {
   navigation?: JSX.Element;
   environment: ProjectEnvironment;
+  loaded?: boolean;
   canManage: boolean;
   canEditDraft: boolean;
   busy: boolean;
@@ -65,21 +66,23 @@ export function EnvironmentHeader(props: {
           label="Environment"
           options={[
             { id: "development" as const, label: "Development" },
-            { id: "main-preview" as const, label: "Main-Preview" },
+            { id: "main-preview" as const, label: "Main Preview" },
           ]}
           value={props.environment}
           disabled={props.busy}
           onChange={(next) => props.onEnvironmentChange(next)}
         />
-        <SettingsAuthorityBadge
-          label={props.canManage ? "Project manager" : "View only"}
-          tone={props.canManage ? "project" : "readonly"}
-          detail={
-            props.canManage
-              ? "Variables are separate per environment; saved values stay hidden."
-              : "Project Manager access required to change variables."
-          }
-        />
+        <Show when={props.loaded !== false}>
+          <SettingsAuthorityBadge
+            label={props.canManage ? "Project Manager" : "View only"}
+            tone={props.canManage ? "project" : "readonly"}
+            detail={
+              props.canManage
+                ? "Variables are separate per environment; saved values stay hidden."
+                : "Project Manager access required to change variables."
+            }
+          />
+        </Show>
       </div>
     </header>
   );
@@ -95,13 +98,13 @@ export function EnvironmentStatusNotices(props: {
     <>
       <Show when={!props.current.canManage}>
         <p class="model-settings-note">
-          Only Project managers can change variables. You can see names and kinds; values stay
+          Only Project Managers can change variables. You can see names and kinds; values stay
           hidden.
         </p>
       </Show>
       <Show when={!props.current.storeConfigured}>
         <p role="status">
-          Connect OpenBao to manage protected values. Existing editing remains available.
+          Secret storage isn&apos;t configured yet, so protected values can&apos;t be saved.
         </p>
       </Show>
       <Show when={props.current.pending || props.hasRetry}>

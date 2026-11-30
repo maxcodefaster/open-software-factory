@@ -68,23 +68,23 @@ export async function untilReachable<T>(call: () => Promise<T>, limitMs = 60_000
 
 export const genericFailure = "Factory could not complete that action. Try again.";
 export const sessionExpiredMessage =
-  "Your session expired. Reload the page and sign in again; your drafts are retained.";
+  "Your session expired. Reload to sign in again—your drafts are saved.";
 const databaseFailureMessage =
   "Factory could not confirm its saved state. Check the current status before starting another action.";
 
 const reasonMessages: Record<CommandErrorReason, string> = {
   "rate-limited":
-    "The model provider is limiting requests right now. Wait a minute, then retry. Retained work is kept.",
+    "The model provider is limiting requests right now. Wait a minute, then retry. Your work is safe.",
   "provider-auth":
-    "The model provider rejected Factory's credentials. Ask a System Manager to check the model connection, then retry. Retained work is kept.",
+    "The model provider rejected Factory's credentials. Ask a System Manager to check the model connection, then retry. Your work is safe.",
   "provider-quota":
-    "The model provider reports that the account has no quota left. Ask a System Manager to check the provider account, then retry. Retained work is kept.",
+    "The model provider reports that the account has no quota left. Ask a System Manager to check the provider account, then retry. Your work is safe.",
   "context-too-long":
-    "This conversation is too long for the model. Start a new conversation or shorten the request. Retained work is kept.",
+    "This conversation is too long for the model. Start a new conversation or shorten the request. Your work is safe.",
   "provider-unavailable":
-    "The model provider is temporarily unavailable. Wait a minute, then retry. Retained work is kept.",
+    "The model provider is temporarily unavailable. Wait a minute, then retry. Your work is safe.",
   "provider-network":
-    "Factory lost its connection to the model provider. Wait a minute, then retry. Retained work is kept.",
+    "Factory lost its connection to the model provider. Wait a minute, then retry. Your work is safe.",
   "coding-allowance":
     "The Coding allowance is used up. Your code is kept. Resume after the allowance resets or is raised.",
   "stale-request": "This request no longer matches what was saved. Reload and try again.",
@@ -144,7 +144,7 @@ const plainRules: readonly (readonly [RegExp, string])[] = [
   [/namespace collision/i, reasonMessages["namespace-collision"]],
   [
     /\bZero\b.*(?:unable to connect|disconnected|client state|not connected)/i,
-    "Shared updates are temporarily unavailable. Your drafts are retained and will reconnect automatically.",
+    "Live updates paused. Your drafts are saved and we'll reconnect automatically.",
   ],
   [/^(Type|Reference|Syntax|Range)Error\b/i, genericFailure],
 ];
@@ -157,7 +157,7 @@ export function plainErrorMessage(message: string, reason?: CommandErrorReason) 
   if (/failed to fetch|networkerror|load failed|network request failed/i.test(message))
     return unreachableMessage;
   for (const [pattern, replacement] of plainRules) if (pattern.test(message)) return replacement;
-  return message.replace(/\bRuntime Attempt\b/g, "Sandbox");
+  return message.replace(/\bRuntime Attempt\b/g, "workspace");
 }
 
 /** Plain wording for a stored failure, which can also carry provider codes. */

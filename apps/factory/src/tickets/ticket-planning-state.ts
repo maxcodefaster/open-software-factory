@@ -113,7 +113,13 @@ export function validateTechnicalDesignForSave(
   state: Extract<TechnicalDesignEditorState, { kind: "editing" }>,
   currentRevisionID: string,
 ): { ok: true; data: TechnicalDesignContent } | { ok: false; error: string } {
-  const parsed = technicalDesignContentInput.safeParse(state.draft);
+  const cleanedDraft = {
+    ...state.draft,
+    decisions: state.draft.decisions.map((line) => line.trim()).filter(Boolean),
+    assumptions: state.draft.assumptions.map((line) => line.trim()).filter(Boolean),
+    risks: state.draft.risks.map((line) => line.trim()).filter(Boolean),
+  };
+  const parsed = technicalDesignContentInput.safeParse(cleanedDraft);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     return {

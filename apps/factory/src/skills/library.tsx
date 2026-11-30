@@ -273,6 +273,7 @@ export function SkillLibrary(props: {
         editorOpen={surface().kind === "editor"}
         importing={surface().kind === "import"}
         draft={draft()}
+        defaultScope={scope()}
         projectId={props.projectId}
         canManageProject={view()?.canManageProject ?? false}
         canManageSystem={view()?.canManageSystem ?? false}

@@ -288,11 +288,10 @@ export function createTicketEditorPopovers(options: {
       const viewport = options.documentElement()?.closest(".ticket-workspace");
       const dismiss = (event: PointerEvent) => {
         if (toolbarVoiceActive()) return;
-        if (
-          active.kind === "toolbar" &&
-          event.target instanceof Node &&
-          !state.formatting?.contains(event.target)
-        ) {
+        if (!(event.target instanceof Node)) return;
+        if (active.kind === "toolbar" && !state.formatting?.contains(event.target)) {
+          setPopover({ kind: "closed" });
+        } else if (active.kind === "slash" && !state.command?.contains(event.target)) {
           setPopover({ kind: "closed" });
         }
       };
@@ -654,6 +653,16 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
             </Show>
           </div>
         )}
+      </Show>
+
+      <Show when={props.controller.voiceEditable()}>
+        <div class="sr-only" ref={props.controller.setEditorVoiceElement}>
+          <VoiceInputButton
+            compact
+            onStateChange={props.controller.handleEditorVoiceStateChange}
+            onTranscript={props.controller.applyEditorVoiceTranscript}
+          />
+        </div>
       </Show>
 
       <Show when={props.controller.slashMenu()}>

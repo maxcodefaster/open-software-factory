@@ -128,7 +128,7 @@ function speechErrorMessage(code?: string): string {
     case "no-speech":
       return "No speech was detected.";
     case "network":
-      return "Browser speech service is unavailable here. Enable cluster voice in Helm for offline dictation.";
+      return "Voice dictation isn't available in this browser right now. Ask your administrator to enable server voice transcription.";
     default:
       return "Voice dictation stopped unexpectedly.";
   }

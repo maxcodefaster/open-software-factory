@@ -184,6 +184,7 @@ export function MCPLibrary(props: {
       state.openMCPDraft(prev, {
         content,
         item,
+        defaultScope: scope(),
         monitoringSetup: Boolean(props.monitoringSetup),
         projectId: props.projectId,
         projectName: props.projectName,

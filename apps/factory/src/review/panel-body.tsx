@@ -123,6 +123,7 @@ export function ReviewPanelBody(props: {
       {(currentView) => {
         const floatingPinnedComposerOpen = () =>
           !props.compact &&
+          stageMode() === "recording" &&
           props.state.showComposer &&
           props.state.composerPhase.capture?.context.source === "recording";
         const showInlineGeneralBar = () =>
@@ -183,53 +184,57 @@ export function ReviewPanelBody(props: {
                   </div>
                 </div>
 
-                <Show
-                  when={stageMode() === "preview" && props.livePreview}
-                  fallback={
-                    <RecordingStage
-                      view={currentView()}
-                      viewKey={props.viewKey}
-                      mediaURL={props.mediaURL}
-                      active={props.active && stageMode() === "recording"}
-                      readOnly={props.readOnly}
-                      locked={machine.isCommandLocked(props.state.commandState)}
-                      hasDraftBody={Boolean(props.state.draft.body.trim())}
-                      markingVideo={props.state.composerPhase.kind === "marking"}
-                      selectedScenario={props.state.selectedScenario}
-                      showRecordingComposer={floatingPinnedComposerOpen()}
-                      composer={props.composer()}
-                      onCancelMarking={() => props.setComposerPhase(machine.cancelVideoMarking)}
-                      onSelectedScenario={props.onSelectedScenario}
-                      onOpenComposer={() =>
-                        props.setComposerPhase(machine.openComposerKeepingPosition)
-                      }
-                      onCapturedFrame={(captured: PanelReviewCapture) =>
-                        props.setComposerPhase((prev) => machine.startVideoMarking(prev, captured))
-                      }
-                      onSelectFramePoint={(x, y, rect) =>
-                        props.setComposerPhase((prev) =>
-                          machine.selectVideoFramePoint(
-                            prev,
+                <div hidden={stageMode() === "preview" && Boolean(props.livePreview)}>
+                  <RecordingStage
+                    view={currentView()}
+                    viewKey={props.viewKey}
+                    mediaURL={props.mediaURL}
+                    active={props.active && stageMode() === "recording"}
+                    readOnly={props.readOnly}
+                    locked={machine.isCommandLocked(props.state.commandState)}
+                    hasDraftBody={Boolean(props.state.draft.body.trim())}
+                    markingVideo={props.state.composerPhase.kind === "marking"}
+                    selectedScenario={props.state.selectedScenario}
+                    showRecordingComposer={floatingPinnedComposerOpen()}
+                    composer={props.composer()}
+                    onCancelMarking={() => props.setComposerPhase(machine.cancelVideoMarking)}
+                    onSelectedScenario={props.onSelectedScenario}
+                    onOpenComposer={() =>
+                      props.setComposerPhase(machine.openComposerKeepingPosition)
+                    }
+                    onCapturedFrame={(captured: PanelReviewCapture) =>
+                      props.setComposerPhase((prev) => machine.startVideoMarking(prev, captured))
+                    }
+                    onSelectFramePoint={(x, y, rect) =>
+                      props.setComposerPhase((prev) =>
+                        machine.selectVideoFramePoint(
+                          prev,
+                          x,
+                          y,
+                          calculateComposerPosition(
+                            stageShell?.getBoundingClientRect() ?? props.surfaceRect(),
+                            rect,
                             x,
                             y,
-                            calculateComposerPosition(
-                              stageShell?.getBoundingClientRect() ?? props.surfaceRect(),
-                              rect,
-                              x,
-                              y,
-                            ),
                           ),
-                        )
-                      }
-                      onFocusFeedback={props.onFocusFeedback}
-                      onError={props.onError}
-                      onStageReady={props.onStageReady}
-                      onRequestStageFullscreen={() => void toggleStageFullscreen()}
-                    />
-                  }
-                >
+                        ),
+                      )
+                    }
+                    onFocusFeedback={props.onFocusFeedback}
+                    onError={props.onError}
+                    onStageReady={props.onStageReady}
+                    onRequestStageFullscreen={() => void toggleStageFullscreen()}
+                  />
+                </div>
+                <Show when={props.livePreview}>
                   {(renderPreview) => (
-                    <div class="review-live-preview-stage">{renderPreview()()}</div>
+                    <div
+                      class="review-live-preview-stage"
+                      hidden={stageMode() !== "preview"}
+                      inert={stageMode() !== "preview"}
+                    >
+                      {renderPreview()()}
+                    </div>
                   )}
                 </Show>
               </div>

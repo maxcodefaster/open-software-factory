@@ -89,12 +89,18 @@ export function ContractPrices() {
       retry = undefined;
       setNotice("Saved for future work. Historical estimates stay unchanged.");
     } catch (cause) {
-      if (!disposed)
+      if (!disposed) {
+        const status =
+          typeof cause === "object" && cause !== null && "status" in cause
+            ? Number((cause as { status?: unknown }).status)
+            : 0;
+        if (status >= 400 && status < 500) retry = undefined;
         setError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
             : "Could not save contract prices",
         );
+      }
     } finally {
       if (!disposed) setBusy(false);
     }

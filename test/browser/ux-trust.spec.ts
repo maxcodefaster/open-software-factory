@@ -891,7 +891,7 @@ async function startupStopJourney(page: Page, variant: string, touch: boolean) {
   // admission requirement and must not be used to manufacture Build context.
   await expect(start).toBeEnabled();
   await expect(panel.getByLabel("Message conversation")).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "Stop OpenCode" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Stop coding" })).toHaveCount(0);
   await expect(start).toHaveAttribute(
     "title",
     "Stopped before Build started. Start implementation when ready.",
@@ -917,7 +917,7 @@ async function startupStopJourney(page: Page, variant: string, touch: boolean) {
   await expect(panel.locator(".agent-message.assistant strong")).toHaveText("owned Build");
   await openWiki();
   await expect(panel.locator(".agent-message.assistant")).toHaveCount(0);
-  const stop = panel.getByRole("button", { name: "Stop OpenCode", exact: true });
+  const stop = panel.getByRole("button", { name: "Stop coding", exact: true });
   await expect(stop).toBeVisible();
   const retained = panel.getByRole("group", {
     name: "Retained Ticket implementation",
@@ -925,9 +925,9 @@ async function startupStopJourney(page: Page, variant: string, touch: boolean) {
   });
   await expect(retained).toContainText("Startup Stop and reconnect");
   await expect(retained).toContainText("Working");
-  await expect(retained.getByRole("button", { name: "Stop OpenCode" })).toBeEnabled();
+  await expect(retained.getByRole("button", { name: "Stop coding" })).toBeEnabled();
   await expect(
-    panel.locator(".conversation-composer").getByRole("button", { name: "Stop OpenCode" }),
+    panel.locator(".conversation-composer").getByRole("button", { name: "Stop coding" }),
   ).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Send message", exact: true })).toBeVisible();
   if (touch)
@@ -2309,7 +2309,7 @@ test("keeps Build ready, working and stopped states compact across workspace wid
       await expect(panel.getByLabel("Message conversation")).toHaveCount(0);
     } else {
       await expect(panel.getByLabel("Message conversation")).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Stop OpenCode" })).toHaveCount(
+      await expect(panel.getByRole("button", { name: "Stop coding" })).toHaveCount(
         state === "working" ? 1 : 0,
       );
       if (state === "working") {

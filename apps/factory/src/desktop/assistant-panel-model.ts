@@ -198,6 +198,7 @@ export interface AssistantPanelModel {
   setError: Setter<string>;
   openTicketDraft: (proposed?: PersonalTicketDraft, stage?: "inbox" | "ready") => void;
   setSelectedEpicID: ReturnType<typeof createProjectPlanning>["setSelectedEpicID"];
+  openBoard?: (() => void) | undefined;
   browserRepository: () => string | undefined;
   selectKnowledgePage: (pageID: string) => void;
   openKnowledge: ReturnType<typeof createKnowledgeState>["open"];
@@ -228,6 +229,6 @@ export interface AssistantPanelModel {
   selectedTicketID: SourceAccessor<string | undefined>;
   interviewOwnsComposer: () => boolean;
   sendConversationMessage: (event: SubmitEvent) => Promise<void>;
-  sendProjectMessage?: ((text: string) => Promise<void>) | undefined;
+  sendProjectMessage?: ((text: string) => Promise<boolean>) | undefined;
   conversationPlaceholder: () => AssistantConversationPlaceholder;
 }

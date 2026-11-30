@@ -54,7 +54,12 @@ export function createDesktopSpaceActions(dependencies: {
     if (!projectID) return undefined;
     return (
       agentState.previewTargets().find((target) => target.id.startsWith(`staging:${projectID}`)) ??
-      agentState.previewTargets()[0]
+      agentState.previewTargets()[0] ?? {
+        id: `staging:${projectID}`,
+        label: "Main Preview",
+        detail: "Opens when selected",
+        projectId: projectID,
+      }
     );
   };
 
@@ -587,7 +592,7 @@ export function createDesktopSpaceActions(dependencies: {
     openOrchestrator,
     openTicketThread,
     returnToOrchestrator,
-    openNewChat: () => openOrchestrator(false),
+    openNewChat: () => openOrchestrator(false, { full: true }),
     openProjectChat,
   };
 }

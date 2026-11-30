@@ -1,6 +1,7 @@
 import { AbstractViewContribution } from "@theia/core/lib/browser/shell/view-contribution";
+import { ThemeService } from "@theia/core/lib/browser/theming";
 import { BaseWidget, type Message } from "@theia/core/lib/browser/widgets/widget";
-import { injectable } from "@theia/core/shared/inversify";
+import { inject, injectable } from "@theia/core/shared/inversify";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -12,7 +13,7 @@ import {
   readyRuntime,
   runtimePreparationCopy,
 } from "./factory-runtime-context";
-import { factoryTerminalTheme } from "./factory-theme";
+import { type FactoryThemeMode, factoryTerminalThemeForMode } from "./factory-theme";
 import { factoryWriteContext } from "./factory-write-context";
 
 export const factoryTerminalWidgetID = "factory-terminal";
@@ -61,6 +62,7 @@ class TerminalView {
     readonly id: string,
     readonly runtime: FactoryRuntimeReference,
     styles: CSSStyleDeclaration,
+    themeMode: FactoryThemeMode,
   ) {
     this.host.className = "factory-terminal-host";
     this.host.hidden = true;
@@ -72,7 +74,7 @@ class TerminalView {
       fontSize: 13,
       lineHeight: 1.3,
       scrollback: 2_000,
-      theme: factoryTerminalTheme,
+      theme: factoryTerminalThemeForMode(themeMode),
     });
     this.terminal.loadAddon(this.fit);
     this.terminal.open(this.host);
@@ -100,10 +102,15 @@ class TerminalView {
       }
     });
     this.#resizeObserver = new ResizeObserver(() => {
-      if (!this.host.hidden) this.fit.fit();
+      if (!this.host.hidden && this.host.clientWidth > 0 && this.host.clientHeight > 0)
+        this.fit.fit();
     });
     this.#resizeObserver.observe(this.host);
     this.#connect();
+  }
+
+  setTheme(mode: FactoryThemeMode) {
+    this.terminal.options.theme = factoryTerminalThemeForMode(mode);
   }
 
   show(visible: boolean) {
@@ -184,7 +191,7 @@ class TerminalView {
       if (this.#closing) return;
       if ([1000, 1008, 1012].includes(event.code)) {
         this.terminal.write(
-          "\r\nThis Runtime Attempt is no longer connected. Select Terminal to check compute.\r\n",
+          "\r\nThis workspace session disconnected. Select Terminal to reconnect.\r\n",
         );
         factoryRuntimeContext.refresh(this.runtime);
         return;
@@ -208,12 +215,13 @@ export class FactoryTerminalWidget extends BaseWidget {
   readonly #status = document.createElement("div");
   readonly #contextSubscription: { dispose(): void };
   readonly #writeSubscription: { dispose(): void };
+  readonly #themeSubscription: { dispose(): void };
   #runtime: FactoryRuntimeReference | undefined;
   #terminals: StoredTerminal[] = [];
   #activeID: string | undefined;
   #attached = false;
 
-  constructor() {
+  constructor(@inject(ThemeService) private readonly themes: ThemeService) {
     super();
     this.id = factoryTerminalWidgetID;
     this.title.label = "Terminal";
@@ -279,6 +287,14 @@ export class FactoryTerminalWidget extends BaseWidget {
       }
       this.#render();
     });
+    this.#themeSubscription = this.themes.onDidColorThemeChange(() => {
+      const mode = this.#currentThemeMode();
+      for (const view of this.#views.values()) view.setTheme(mode);
+    });
+  }
+
+  #currentThemeMode(): FactoryThemeMode {
+    return this.themes.getCurrentTheme().type === "dark" ? "dark" : "light";
   }
 
   protected override onAfterAttach(message: Message): void {
@@ -301,6 +317,7 @@ export class FactoryTerminalWidget extends BaseWidget {
   override dispose(): void {
     this.#contextSubscription.dispose();
     this.#writeSubscription.dispose();
+    this.#themeSubscription.dispose();
     for (const view of this.#views.values()) view.dispose();
     this.#views.clear();
     super.dispose();
@@ -376,7 +393,12 @@ export class FactoryTerminalWidget extends BaseWidget {
     for (const terminal of this.#terminals) {
       let view = this.#views.get(terminal.id);
       if (!view) {
-        view = new TerminalView(terminal.id, this.#runtime, getComputedStyle(this.node));
+        view = new TerminalView(
+          terminal.id,
+          this.#runtime,
+          getComputedStyle(this.node),
+          this.#currentThemeMode(),
+        );
         this.#views.set(terminal.id, view);
         this.#panels.append(view.host);
       }

@@ -264,14 +264,14 @@ test("release settings retain human version choice and show read-only handoff wi
     await releases.getByRole("button", { name: "Confirm revocation" }).click();
     await expect.poll(() => revocations).toBe(1);
     await releases.getByRole("button", { name: "Details for 1.5.0", exact: true }).click();
-    await expect(releases.getByRole("link", { name: "Open Forgejo release" })).toHaveAttribute(
+    await expect(releases.getByRole("link", { name: "Open release in Git" })).toHaveAttribute(
       "href",
       "https://forge.example/releases/v1.5.0",
     );
     const readBefore = reads;
     await invalidateFixtureRead(page, "releases");
     await expect.poll(() => reads).toBeGreaterThan(readBefore);
-    await expect(releases.getByRole("link", { name: "Open Forgejo release" })).toBeVisible();
+    await expect(releases.getByRole("link", { name: "Open release in Git" })).toBeVisible();
     await releases.getByRole("button", { name: "Copy web reference", exact: true }).click();
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))

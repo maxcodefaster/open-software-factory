@@ -63,9 +63,9 @@ export function buildAgentHint(view: AgentView) {
     return "Stopped before Build started. Start implementation when ready.";
   if (view.state === "stopped") return "Stopped. Your next message resumes the session.";
   if (view.state === "committed")
-    return "Source submitted. Verification and your review determine whether the Change is ready.";
+    return "Changes submitted. Checks and your review will confirm it's ready to deliver.";
   if (view.state === "failed" && !buildAgentNeedsStart(view))
-    return "The previous attempt failed. Your next message starts a new Build turn with the retained code.";
+    return "The last run failed. Send a message to continue from the current code.";
   return agentStatusLabels[view.state];
 }
 
@@ -84,17 +84,16 @@ export function buildAgentNeedsStart(view: AgentView) {
 }
 
 export function buildAgentEmptyMessage(view: AgentView) {
-  if (view.stopPending)
-    return "Waiting for Stop confirmation. The admitted work will not be replayed.";
-  if (view.commitOperation) return "Waiting for source submission to settle.";
+  if (view.stopPending) return "Stopping… this run won't restart automatically.";
+  if (view.commitOperation) return "Waiting for changes to finish submitting.";
   if (view.turn?.purpose === "review") return "Independent review activity will appear here.";
   return {
-    idle: "Ask about the Project, or start implementation of this approved Ticket.",
+    idle: "Ask about the project, or start implementation of this approved ticket.",
     starting: "Preparing implementation. Activity will appear here.",
     working: "Implementation activity will appear here.",
     waiting: "Review this turn's result before continuing.",
     failed: "Review the implementation issue above before retrying.",
-    stopped: "Your source is retained. Resume implementation when ready.",
+    stopped: "Your code is saved. Resume when you're ready.",
     committed: "Review the submitted changes, or describe a correction.",
   }[view.state];
 }
@@ -114,8 +113,8 @@ export function buildAgentActivityNotice(view: AgentView) {
     view.sessionAvailable
   )
     return view.messages.length
-      ? "Showing the last activity from this retained session."
-      : "Activity will load when the Workspace resumes.";
+      ? "Showing the last recorded activity from this session."
+      : "Activity will load when the workspace resumes.";
   return view.messages.length
     ? "Live activity unavailable. Showing last known output."
     : "Live activity temporarily unavailable.";

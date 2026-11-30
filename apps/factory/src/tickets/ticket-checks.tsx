@@ -157,14 +157,14 @@ export function TicketChecks(props: {
               {props.details?.verificationState
                 ? "Earlier check results do not approve these corrections."
                 : props.preparing
-                  ? "Work starts automatically when preparation finishes. Your requirements and existing code are retained."
+                  ? "Work starts automatically when preparation finishes. Your requirements and existing code are safe."
                   : "The coding agent is implementing the approved requirements. Checks and independent review follow source submission."}
             </p>
           </Show>
           <Show when={forgejoSsoURL(props.details?.actionRunUrl)}>
             {(href) => (
               <a href={href()} target="_blank" rel="noreferrer">
-                Open Forgejo checks
+                View CI logs
               </a>
             )}
           </Show>

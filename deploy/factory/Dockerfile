@@ -70,7 +70,7 @@ COPY templates ./templates
 # Runtime keeps the sealed baseline and models, not Factory's tests or build-time generators.
 # Starter tests remain part of the admitted project template.
 RUN find apps/factory/src packages scripts/kubernetes -type f \( -name '*.test.ts' -o -name '*.spec.ts' \) -delete \
-  && rm packages/db/src/generate.ts packages/db/src/new-migration.ts packages/zero-schema/src/generate.ts packages/zero-schema/src/projection.ts \
+  && rm packages/db/src/generate.ts packages/zero-schema/src/generate.ts packages/zero-schema/src/projection.ts \
   && rm -r packages/db/native
 # COPY retains checkout modes. Keep public code readable to the non-root
 # runtime even with umask 077, without making code writable or touching state.

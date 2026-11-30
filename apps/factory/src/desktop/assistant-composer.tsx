@@ -180,15 +180,14 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
       </Show>
       <Show when={props.model.agent().codingPause}>
         <p class="agent-activity-notice" role="status">
-          Coding is paused. Existing code is retained. Resume from the Ticket after its allowance is
-          available.
+          Coding is paused, and your code is safe. Resume from the ticket once budget is available.
         </p>
       </Show>
       <Show when={props.model.agentViewLoaded() && !props.model.agentCanRun()}>
         <p class="agent-unavailable">
           {props.model.threadChange()?.state === "branch-pending"
-            ? "Preparing the Change branch. Implementation will be available when it is ready."
-            : `This Change is ${props.model.threadChange()?.state ?? "unavailable"}. OpenCode is read-only.`}
+            ? "Setting up the ticket branch. Coding will be ready in a moment."
+            : `This ticket is ${props.model.threadChange()?.state ?? "unavailable"}. Coding chat is read-only.`}
         </p>
       </Show>
       <Show when={props.model.agentCanRun() && !props.model.agent().codingPause}>
@@ -241,7 +240,7 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
                   props.model.codingWriterBlocked()
                     ? "Editing is held or being transferred. You can keep drafting…"
                     : props.model.agent().state === "failed"
-                      ? "Describe what to fix in the retained code…"
+                      ? "Describe what to fix…"
                       : props.model.agent().state === "stopped"
                         ? "Ask a question or describe the next change…"
                         : props.model.agentTurnBusy()
@@ -331,7 +330,7 @@ function BuildComposerSection(props: { model: AssistantPanelModel }) {
                   type="button"
                   class="agent-control"
                   aria-label={
-                    props.model.agentNeedsResolution() ? "Stop unresolved turn" : "Stop OpenCode"
+                    props.model.agentNeedsResolution() ? "Stop unresolved turn" : "Stop coding"
                   }
                   disabled={props.model.pending() || props.model.agent().stopPending}
                   onClick={() => void props.model.stopAgent()}
@@ -366,7 +365,7 @@ function ConversationComposerForm(props: {
   const [browserOnline, setBrowserOnline] = createSignal(
     typeof navigator === "undefined" ? true : navigator.onLine !== false,
   );
-  let dispatchingQueue = false;
+  const [dispatchingQueue, setDispatchingQueue] = createSignal(false);
 
   if (typeof window !== "undefined") {
     const onOnline = () => setBrowserOnline(true);
@@ -401,28 +400,37 @@ function ConversationComposerForm(props: {
         browserOnline(),
         props.model.assistantPending(),
         props.model.assistantContextLoading(),
+        dispatchingQueue(),
         threadKey(),
         queuedMessages().length,
       ] as const,
-    ([online, pending, loading, key, count]) => {
+    ([online, pending, loading, dispatching, key, count]) => {
       if (
         !online ||
         pending ||
         loading ||
         count === 0 ||
-        dispatchingQueue ||
+        dispatching ||
         !props.model.sendProjectMessage
       )
         return;
       const next = (queuedByThread()[key] ?? [])[0];
       if (!next) return;
-      dispatchingQueue = true;
+      setDispatchingQueue(true);
       setQueuedByThread((previous) => ({
         ...previous,
         [key]: (previous[key] ?? []).slice(1),
       }));
       void props.model
         .sendProjectMessage(next.text)
+        .then((sent) => {
+          if (sent === false) {
+            setQueuedByThread((previous) => ({
+              ...previous,
+              [key]: [next, ...(previous[key] ?? [])],
+            }));
+          }
+        })
         .catch(() => {
           // Restore at front of outbox if dispatch failed before admission.
           setQueuedByThread((previous) => ({
@@ -431,7 +439,7 @@ function ConversationComposerForm(props: {
           }));
         })
         .finally(() => {
-          dispatchingQueue = false;
+          setDispatchingQueue(false);
         });
     },
   );
@@ -456,6 +464,10 @@ function ConversationComposerForm(props: {
           [key]: [...(previous[key] ?? []), { id: crypto.randomUUID(), text: queuedText }],
         }));
         form.reset();
+        if (input) {
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         return;
       }
       await props.model.sendConversationMessage(event);

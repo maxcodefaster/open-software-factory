@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { withoutRepeatedTitle } from "#knowledge-domain/document-merge";
 import type { knowledgeIcons } from "#knowledge-domain/page-tree";
 import { plainErrorMessage } from "../command-error";
@@ -176,7 +176,11 @@ export function KnowledgeWorkspace(props: {
     setHistoryLoading(true);
     try {
       await props.onHistory(page.id);
-      if (historyRequest === request) setHistoryRevisionID(props.revisions[0]?.id);
+      if (historyRequest === request) {
+        onSettled(() => {
+          if (historyRequest === request) setHistoryRevisionID(props.revisions[0]?.id);
+        });
+      }
     } catch {
       if (historyRequest === request)
         setHistoryError("History could not be loaded. Close and try again.");
@@ -267,6 +271,10 @@ export function KnowledgeWorkspace(props: {
   );
 
   function changeDraft(field: "title" | "body", value: string) {
+    if (untrack(saveState) === "failed") {
+      setSaveState("idle");
+      setSaveError("");
+    }
     setDraft((current) => (current ? { ...current, [field]: value } : current));
   }
 

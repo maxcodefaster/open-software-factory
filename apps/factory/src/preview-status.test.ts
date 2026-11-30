@@ -10,15 +10,15 @@ test("starting compute is named before the App is awaited", () => {
     waited: 5_000,
     phase: "loading",
   });
-  expect(status.headline).toContain("Starting compute");
+  expect(status.headline).toContain("Starting preview");
 });
 
 test.each(["pausing", "paused", "resuming"])(
   "a %s Workspace is resumed before its App is awaited",
   (state) => {
     const status = previewStatus({ attempt: { state }, app, waited: 0, phase: "loading" });
-    expect(status.headline).toBe("Resuming compute for the Preview…");
-    expect(status.detail).toContain("as soon as the App is reachable");
+    expect(status.headline).toBe("Resuming preview…");
+    expect(status.detail).toContain("as soon as the app is reachable");
   },
 );
 
@@ -54,7 +54,7 @@ test("capacity waits keep their own explanation", () => {
       waited: 0,
       phase: "loading",
     }).headline,
-  ).toContain("execution capacity");
+  ).toContain("available workspace");
 });
 
 test.each([
@@ -68,7 +68,7 @@ test.each([
     phase: "failed",
   });
   expect(status.cause).toContain(cause);
-  expect(status.detail).toContain("restarts a crashed App");
+  expect(status.detail).toContain("restarts a crashed app");
 });
 
 test("a recorded runtime failure wins over a generic transport cause", () => {

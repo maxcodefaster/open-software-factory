@@ -123,5 +123,5 @@ test("App demand falls back to runtime.get when hub.use rejects an idle-claimed 
     () => time,
   );
   expect(await demand("original", "viewer")).toBe(true);
-  expect(waitTimeouts).toEqual([1_000, 1_250]);
+  expect(waitTimeouts).toEqual([250, 500]);
 });

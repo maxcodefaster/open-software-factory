@@ -165,12 +165,13 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                 <input
                   name="clientSecret"
                   type="password"
-                  required
+                  required={value().mode !== "oidc"}
                   minlength={16}
                   disabled={busy()}
+                  placeholder={value().mode === "oidc" ? "Leave blank to keep existing secret" : ""}
                   autocomplete="new-password"
                 />
-                <small>Encrypted in OpenBao. Never shown after saving.</small>
+                <small>Encrypted at rest. Never shown after saving.</small>
               </label>
               <label class="control-field">
                 Company domain
@@ -235,11 +236,11 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
               class="primary-button"
               disabled={busy() || !value().storeConfigured}
             >
-              {busy() ? "Saving" : "Save sign-in setup"}
+              {busy() ? "Saving…" : "Save sign-in setup"}
             </button>
             <Show when={!value().storeConfigured}>
               <p class="model-settings-note">
-                Connect OpenBao to save protected sign-in configuration.
+                Secret storage must be configured before saving sign-in settings.
               </p>
             </Show>
           </form>

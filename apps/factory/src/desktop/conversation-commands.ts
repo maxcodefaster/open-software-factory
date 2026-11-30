@@ -113,6 +113,7 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
       dependencies.setSecondaryPane?.("chat");
       dependencies.setAgentOpen(true);
       await new Promise<void>((resolve) => onSettled(resolve));
+      await dependencies.refreshConversation(projectID, ticketID).catch(() => {});
     } else {
       dependencies.setSecondaryPane?.("chat");
       dependencies.setAgentOpen(true);
@@ -144,9 +145,13 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
     );
   }
 
-  async function sendProjectMessage(text: string, form?: HTMLFormElement, intent?: PlanningIntent) {
+  async function sendProjectMessage(
+    text: string,
+    form?: HTMLFormElement,
+    intent?: PlanningIntent,
+  ): Promise<boolean> {
     const projectID = dependencies.selectedProjectID();
-    if (!projectID) return;
+    if (!projectID) return false;
     const ticketID = dependencies.assistantTicketID();
     const initialContextID = dependencies.conversation()?.contextId ?? undefined;
     const initialKey = dependencies.assistantKey();
@@ -251,7 +256,8 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
       dependencies.assistantKey(),
     );
     clearStreamedAnswer();
-    if (result.ok || !contextIsCurrent()) return;
+    if (result.ok) return true;
+    if (!contextIsCurrent()) return false;
 
     const refreshed = await serverCall(
       getConversation({
@@ -264,14 +270,14 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
         ],
       }),
     ).catch(() => null);
-    if (!refreshed || !contextIsCurrent()) return;
+    if (!refreshed || !contextIsCurrent()) return false;
     dependencies.publishConversation(refreshed);
     const admitted =
       commandId &&
       refreshed.entries.some(
         (entry) => entry.kind === "user-message" && entry.payload["commandId"] === commandId,
       );
-    if (!admitted || !commandId) return;
+    if (!admitted || !commandId) return false;
     try {
       clearSubmittedDraft();
       dependencies.setError(savedResponseNotice(refreshed.turn, commandId));
@@ -282,6 +288,7 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
           : "Browser recovery is unavailable.",
       );
     }
+    return true;
   }
 
   async function submitInterviewAnswer(

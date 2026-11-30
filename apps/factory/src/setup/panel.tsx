@@ -309,16 +309,6 @@ export function ProjectSetupPanel(props: {
   }
   return (
     <section class="project-setup-panel" aria-label="Project setup">
-      <div class="setup-introduction">
-        <h2>
-          {props.setup.draft()?.state === "created"
-            ? props.setup.draft()?.name
-            : "Create a project"}
-        </h2>
-        <Show when={props.setup.draft()?.state !== "created"}>
-          <p>Start from a ready-to-use app or bring your existing Git history into Factory.</p>
-        </Show>
-      </div>
       <Show when={props.setup.error()}>
         <p class="form-error" role="alert">
           {props.setup.error()}

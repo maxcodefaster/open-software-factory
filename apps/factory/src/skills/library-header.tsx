@@ -39,7 +39,7 @@ export function SkillLibraryHeader(props: {
   return (
     <header class="skill-library-heading workspace-heading" hidden={props.hidden}>
       <div class="skill-library-title workspace-heading-title">
-        <h2>Skills library</h2>
+        <h2>Skills</h2>
         <Show when={props.browsing}>
           <span class="skill-result-count" aria-live="polite">
             {props.hasView

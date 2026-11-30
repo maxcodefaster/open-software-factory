@@ -44,7 +44,7 @@ test("an expired session reads as a sign-in instruction, not a generic failure",
   });
   await expect(serverCall(Promise.reject(expired))).rejects.toMatchObject({
     status: 401,
-    message: "Your session expired. Reload the page and sign in again; your drafts are retained.",
+    message: "Your session expired. Reload to sign in again—your drafts are saved.",
   });
   const outage = Object.assign(new Error("Server function call failed with status 500"), {
     status: 500,

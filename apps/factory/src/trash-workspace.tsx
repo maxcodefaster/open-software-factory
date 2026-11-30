@@ -14,9 +14,9 @@ export function TrashWorkspace(props: {
     <section class="trash-workspace" aria-label="Trash">
       <header class="model-settings-heading">
         <div>
-          <h2>Trash</h2>
+          <h2 class="sr-only">Trash</h2>
           <small>
-            Restore Tickets without restarting work. Workspace files and history are retained.
+            Restore tickets without restarting work. Workspace files and history are safe.
           </small>
         </div>
       </header>

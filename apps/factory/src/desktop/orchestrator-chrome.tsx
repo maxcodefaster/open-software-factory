@@ -278,7 +278,7 @@ export function OrchestratorThreadSwitcher(props: {
             </span>
             <span class="chat-thread-meta">
               <strong>Orchestrator</strong>
-              <small>{props.model.selectedProject()?.name ?? "Project router"}</small>
+              <small>{props.model.selectedProject()?.name ?? "Project assistant"}</small>
             </span>
             <Show when={!props.model.assistantTicketID()}>
               <span class="chat-thread-check" aria-hidden="true">
@@ -543,13 +543,13 @@ export function OrchestratorActionCards(props: { model: AssistantPanelModel }) {
     return ids;
   });
 
-  const visibleItems = createMemo(() =>
+  const filteredItems = createMemo(() =>
     props.model
       .needsYouItems()
-      .filter((item) => !item.ticketId || !persistedBroadcastTicketIDs().has(item.ticketId))
-      .slice(0, 4),
+      .filter((item) => !item.ticketId || !persistedBroadcastTicketIDs().has(item.ticketId)),
   );
-  const overflowCount = () => Math.max(0, props.model.needsYouItems().length - 4);
+  const visibleItems = createMemo(() => filteredItems().slice(0, 4));
+  const overflowCount = () => Math.max(0, filteredItems().length - 4);
   const hasAnything = () => visibleItems().length > 0 || receipts().length > 0;
 
   return (

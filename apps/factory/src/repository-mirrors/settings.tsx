@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { FreshAuthentication } from "../access/fresh-authentication";
 import { getRepositoryMirrorProjects } from "../server-functions/repository-mirrors";
 import { serverCall } from "../server-functions/result";
@@ -35,9 +35,9 @@ export function RepositoryMirrorSettings(props: {
   }
 
   createEffect(
-    () => props.active,
-    (active) => {
-      if (!active || untrack(projectsState).kind === "loaded") return;
+    () => [props.active, props.projectID] as const,
+    ([active]) => {
+      if (!active) return;
       disposed = false;
       loadProjects();
       return () => {
@@ -58,8 +58,8 @@ export function RepositoryMirrorSettings(props: {
   return (
     <section class="repository-mirrors" aria-label="Repository mirrors">
       <p>
-        Copy pushed branches, tags and history to an external Git repository. Forgejo synchronizes
-        after pushes and checks hourly.
+        Copy pushed branches, tags and history to an external Git repository. Synced automatically
+        after pushes and checked hourly.
       </p>
       <p>
         Git only. Accounts, Tickets, secrets, uploads and unpushed work are not included. Changes

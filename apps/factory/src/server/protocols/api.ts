@@ -122,12 +122,15 @@ export function createApiProtocol(services: ApiServices) {
         const workspaceID = url.searchParams.get("workspace") ?? undefined;
         if (workspaceID && !/^[a-f0-9-]{36}$/.test(workspaceID))
           return json({ error: "Workspace identity is invalid" }, 400);
+        const themeParam = url.searchParams.get("theme");
+        const theme = themeParam === "dark" || themeParam === "light" ? themeParam : undefined;
         return Response.redirect(
           await developerIDEEdge.issue(
             session.user.id,
             session.session.id,
             url.searchParams.get("embed") === "1",
             workspaceID,
+            theme,
           ),
           302,
         );

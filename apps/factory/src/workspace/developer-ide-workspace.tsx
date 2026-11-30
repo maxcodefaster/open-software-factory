@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 import {
   type ActivityNavigationRequest,
   type DevelopmentPreviewMessage,
@@ -71,8 +71,6 @@ export function DeveloperIDEWorkspace(props: {
   const editorRecovering = () => editorPhase().kind === "restarting";
   const sourceRecovering = () => sourcePhase().kind === "checking";
   const startingSelection = () => sourcePhase().kind === "starting-selection";
-  const showEditorActions = () =>
-    Boolean(editorError() || ide.editorIsSlow(editorPhase()) || editorRecovering());
 
   const preparation = selectedSourcePreparation(async (projectID) => {
     await serverCall(
@@ -85,7 +83,7 @@ export function DeveloperIDEWorkspace(props: {
       preparation.select(allowed && !preparingSelection ? projectID : undefined),
   );
 
-  const { retrySource, startSelection, restartEditor } = ide.createDeveloperIDEActions({
+  const { retrySource, startSelection } = ide.createDeveloperIDEActions({
     session,
     timers,
     props,
@@ -171,7 +169,7 @@ export function DeveloperIDEWorkspace(props: {
   );
 
   createEffect(
-    () => [props.allowed, ready(), editorOrigin(), resolvedTheme()] as const,
+    () => [props.allowed, ready(), editorOrigin(), resolvedTheme(), props.active] as const,
     ([allowed, editorReady, origin, theme]) =>
       ide.postThemePreference(frame, origin, allowed, editorReady, theme),
   );
@@ -223,8 +221,9 @@ export function DeveloperIDEWorkspace(props: {
     if (!ready() && frame && currentAttachment) frame.src = currentAttachment.url;
   };
 
-  // Automatically recover transient or terminal editor failures with bounded backoff.
+  // Automatically recover transient editor failures with bounded backoff while visible.
   let editorBackoffMS = 1_000;
+  let editorAutoAttempts = 0;
   createEffect(
     () =>
       [
@@ -233,21 +232,25 @@ export function DeveloperIDEWorkspace(props: {
         editorState(),
         props.projectID,
         props.allowed,
+        props.active,
         editorRecovering(),
       ] as const,
-    ([isReady, err, state, projectID, allowed, recovering]) => {
+    ([isReady, err, state, projectID, allowed, active, recovering]) => {
       if (isReady) {
         editorBackoffMS = 1_000;
+        editorAutoAttempts = 0;
         return;
       }
-      if (!allowed || !projectID || recovering) return;
+      if (!active || !allowed || !projectID || recovering || editorAutoAttempts >= 4) return;
       const terminal = ide.TERMINAL_STATES.has(state ?? "");
       if (!err && !terminal) return;
       const delay = editorBackoffMS;
       editorBackoffMS = Math.min(editorBackoffMS * 2, 15_000);
+      editorAutoAttempts++;
       const timer = setTimeout(() => {
-        if (terminal) void restartEditor();
-        else {
+        // Never trigger a blocking window.confirm() automatically for terminal editors;
+        // transient connection/load errors retry non-destructively.
+        if (!terminal) {
           reloadFrame();
           setEditorRetry((value) => value + 1);
         }
@@ -256,8 +259,9 @@ export function DeveloperIDEWorkspace(props: {
     },
   );
 
-  // Automatically recover transient file access / compute selection failures with bounded backoff.
+  // Automatically recover transient file access failures with bounded backoff while visible.
   let sourceBackoffMS = 1_000;
+  let sourceAutoAttempts = 0;
   createEffect(
     () =>
       [
@@ -265,19 +269,23 @@ export function DeveloperIDEWorkspace(props: {
         fileError(),
         props.workspaceID,
         props.allowed,
+        props.active,
         sourceRecovering(),
         startingSelection(),
       ] as const,
-    ([available, err, workspaceID, allowed, recovering, starting]) => {
+    ([available, err, workspaceID, allowed, active, recovering, starting]) => {
       if (workspaceID && available === workspaceID) {
         sourceBackoffMS = 1_000;
+        sourceAutoAttempts = 0;
         return;
       }
-      if (!allowed || !err || recovering || starting) return;
+      if (!active || !allowed || !err || recovering || starting || sourceAutoAttempts >= 4) return;
       const delay = sourceBackoffMS;
       sourceBackoffMS = Math.min(sourceBackoffMS * 2, 15_000);
+      sourceAutoAttempts++;
       const timer = setTimeout(() => {
-        if (!workspaceID && props.onStartSelection) void startSelection();
+        if (!workspaceID && props.onRetrySelection) props.onRetrySelection();
+        else if (!workspaceID && props.onStartSelection) void startSelection();
         else void retrySource();
       }, delay);
       onCleanup(() => clearTimeout(timer));
@@ -311,7 +319,7 @@ export function DeveloperIDEWorkspace(props: {
               <iframe
                 title="Factory IDE"
                 ref={frame}
-                src={current().url}
+                src={`${current().url}&theme=${untrack(resolvedTheme)}`}
                 data-editor-epoch={current().epoch}
                 data-workspace-id={selected()}
                 onLoad={(event) => {
@@ -330,9 +338,20 @@ export function DeveloperIDEWorkspace(props: {
                   })
                 }
               />
-              <Show when={!ready() || editorError() || editorRecovering()}>
+              <Show
+                when={
+                  !ready() ||
+                  editorError() ||
+                  editorRecovering() ||
+                  (ready() && Boolean(props.workspaceID) && selected() !== props.workspaceID)
+                }
+              >
                 <div class="runtime-frame-state empty-workspace" role="status">
-                  <p>{ide.editorFrameOverlayMessage(editorPhase())}</p>
+                  <p>
+                    {!ready() || editorError() || editorRecovering()
+                      ? ide.editorFrameOverlayMessage(editorPhase())
+                      : "Opening your workspace…"}
+                  </p>
                 </div>
               </Show>
             </div>
@@ -352,10 +371,19 @@ export function DeveloperIDEWorkspace(props: {
         </Show>
         <Show when={sourceState() === "paused" && availableSource() === props.workspaceID}>
           <div class="editor-source-status editor-paused-status" role="status">
-            Files and unsaved edits are kept. Opening current files may resume compute, not Coding.
+            Your files and unsaved edits are safe. Opening a file wakes the workspace without
+            starting the coding agent.
           </div>
         </Show>
-        <Show when={showEditorActions() || fileError() || sourcePhase().checkMessage}>
+        <Show
+          when={
+            fileError() ||
+            sourcePhase().checkMessage ||
+            startingSelection() ||
+            sourceRecovering() ||
+            editorRecovering()
+          }
+        >
           <div class="editor-recovery" role="status">
             <Show when={fileError()}>
               <p>{fileError()}</p>
@@ -368,7 +396,7 @@ export function DeveloperIDEWorkspace(props: {
             <Show when={startingSelection() || sourceRecovering() || editorRecovering()}>
               <p>
                 {startingSelection()
-                  ? "Starting workspace compute…"
+                  ? "Starting workspace…"
                   : editorRecovering()
                     ? "Reconnecting editor…"
                     : "Reconnecting workspace files…"}

@@ -176,7 +176,14 @@ export function AccessSettings(props: {
                 <h3>Managed accounts</h3>
                 <p>Installation user accounts. Project membership is granted per Project.</p>
               </div>
-              <Show when={!companySignIn()}>
+              <Show
+                when={!companySignIn()}
+                fallback={
+                  <p class="model-settings-note">
+                    Accounts are managed through your company directory (SSO/SCIM).
+                  </p>
+                }
+              >
                 <div class="settings-section-actions">
                   <button
                     type="button"
@@ -339,9 +346,9 @@ export function AccessSettings(props: {
             <section class="settings-section" aria-label="Project membership">
               <div class="settings-section-header">
                 <div>
-                  <h3>{project().name}</h3>
+                  <h3>Project members</h3>
                   <p>
-                    Everyone can view App previews. Only Developers access code; personal files and
+                    Everyone can view app previews. Only Developers access code; personal files and
                     terminals stay private. Project management is a separate permission.
                   </p>
                 </div>

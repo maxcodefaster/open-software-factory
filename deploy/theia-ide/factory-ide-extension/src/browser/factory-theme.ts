@@ -114,7 +114,35 @@ export const factoryTerminalTheme = {
   brightWhite: "#202521",
 };
 
+export const factoryDarkTerminalTheme = {
+  background: factoryDarkTheme.json.colors["editor.background"] ?? "#2d353b",
+  foreground: factoryDarkTheme.json.colors["editor.foreground"] ?? "#d3c6aa",
+  cursor: "#83c092",
+  cursorAccent: factoryDarkTheme.json.colors["editor.background"] ?? "#2d353b",
+  selectionBackground: "#495156",
+  black: "#343f44",
+  red: "#e67e80",
+  green: "#a7c080",
+  yellow: "#dbbc7f",
+  blue: "#7fbbb3",
+  magenta: "#d699b6",
+  cyan: "#83c092",
+  white: "#d3c6aa",
+  brightBlack: "#859289",
+  brightRed: "#e67e80",
+  brightGreen: "#a7c080",
+  brightYellow: "#dbbc7f",
+  brightBlue: "#7fbbb3",
+  brightMagenta: "#d699b6",
+  brightCyan: "#83c092",
+  brightWhite: "#ece2cc",
+};
+
 export type FactoryThemeMode = "light" | "dark";
+
+export function factoryTerminalThemeForMode(mode: FactoryThemeMode) {
+  return mode === "dark" ? factoryDarkTerminalTheme : factoryTerminalTheme;
+}
 
 export function factoryThemeIDForMode(mode: FactoryThemeMode): string {
   return mode === "dark" ? factoryDarkTheme.id : factoryTheme.id;

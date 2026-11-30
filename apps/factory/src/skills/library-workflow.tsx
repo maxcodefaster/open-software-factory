@@ -8,6 +8,7 @@ export function SkillLibraryWorkflowScreens(props: {
   editorOpen: boolean;
   importing: boolean;
   draft: SkillEditorDraft | undefined;
+  defaultScope?: SkillScope;
   projectId: string | undefined;
   canManageProject: boolean;
   canManageSystem: boolean;
@@ -26,7 +27,7 @@ export function SkillLibraryWorkflowScreens(props: {
               content={editor.content}
               entry={editor.entry}
               warnings={editor.warnings}
-              scope="personal"
+              scope={editor.entry?.scope ?? props.defaultScope ?? "personal"}
               projectId={props.projectId}
               canManageProject={props.canManageProject}
               canManageSystem={props.canManageSystem}

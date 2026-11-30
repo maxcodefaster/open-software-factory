@@ -234,7 +234,7 @@ export function PreviewReview(props: {
           {error()}
         </p>
       </Show>
-      <Show when={isPopoverMounted(popover())}>
+      <Show when={props.active || isPopoverMounted(popover())}>
         <section
           class="preview-comment-popover"
           aria-label="Preview feedback"

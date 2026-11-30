@@ -261,6 +261,7 @@ export class RuntimeChannelState {
       this.appTargets.set(socket.data.attemptID, targets);
       checkBrowserApps(socket.data.attemptID);
       if (this.ready(socket.data.attemptID)) {
+        this.#notifyWaiters(socket.data.attemptID);
         this.observeStatus(socket, "ready");
       }
       return true;
@@ -372,6 +373,7 @@ export class RuntimeChannelState {
       if (timer) clearTimeout(timer);
       this.disconnectTimers.delete(`${socket.data.attemptID}:parent`);
       if (this.ready(socket.data.attemptID)) {
+        this.#notifyWaiters(socket.data.attemptID);
         this.observeStatus(socket, "ready");
       } else if (this.sourceParents.has(socket)) {
         this.observeStatus(socket, "source-ready");

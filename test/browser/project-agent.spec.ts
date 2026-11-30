@@ -271,7 +271,7 @@ test("takes one cited Project conversation through interview, approval, and Buil
     await expect(page.locator(".agent-activity, .agent-message.assistant").last()).toBeVisible({
       timeout: 300_000,
     });
-    const stop = panel.getByRole("button", { name: "Stop OpenCode" });
+    const stop = panel.getByRole("button", { name: "Stop coding" });
     if (await stop.isVisible()) await stop.click();
   } else {
     await expect(panel.getByRole("button", { name: "Start implementation" })).toBeDisabled();

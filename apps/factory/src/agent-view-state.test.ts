@@ -88,10 +88,10 @@ test("a status-only refresh keeps admitted input while a stopped Workspace is no
     retainAgentActivity(previous, "other", unavailable, false).view.admittedMessages,
   ).toBeUndefined();
   expect(buildAgentActivityNotice({ ...unavailable, runtimeState: "stopped" })).toBe(
-    "Activity will load when the Workspace resumes.",
+    "Activity will load when the workspace resumes.",
   );
   expect(buildAgentActivityNotice({ ...unavailable, runtimeState: "paused" })).toBe(
-    "Activity will load when the Workspace resumes.",
+    "Activity will load when the workspace resumes.",
   );
 });
 
@@ -120,7 +120,7 @@ test("a known failed turn in a ready retained Session accepts new Build instruct
     }),
   };
   expect(buildAgentNeedsStart(view)).toBe(false);
-  expect(buildAgentHint(view)).toContain("next message");
+  expect(buildAgentHint(view)).toContain("Send a message");
   for (const unavailable of [
     { ...view, runtimeState: "stopped" },
     { ...view, runtimeConnected: false },
@@ -156,7 +156,7 @@ test("a stopped Sandbox does not turn a retained failed Build into Project resea
     }),
   };
   expect(buildAgentNeedsStart(view)).toBe(false);
-  expect(buildAgentHint(view)).toContain("retained code");
+  expect(buildAgentHint(view)).toContain("current code");
 });
 
 test("interrupted connection does not claim work is observed running or restart it", () => {
@@ -224,7 +224,7 @@ test("only a confirmed stopped session shows the resume hint", () => {
   expect(buildAgentStatus(loaded)).toBe("Working");
   expect(buildAgentStatus(unavailable)).toBe("Submitted for verification");
   expect(buildAgentHint(unavailable)).toBe(
-    "Source submitted. Verification and your review determine whether the Change is ready.",
+    "Changes submitted. Checks and your review will confirm it's ready to deliver.",
   );
 });
 

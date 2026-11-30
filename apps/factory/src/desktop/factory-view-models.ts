@@ -609,6 +609,7 @@ export function createFactoryViewModels(dependencies: FactoryViewModelsDependenc
     interviewOwnsComposer: presentation.interviewOwnsComposer,
     sendConversationMessage: conversationCommands.sendConversationMessage,
     sendProjectMessage: (text: string) => conversationCommands.sendProjectMessage(text),
+    openBoard: workspaceActions.openBoard,
     conversationPlaceholder: presentation.conversationPlaceholder,
   };
 

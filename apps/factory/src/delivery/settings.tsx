@@ -26,6 +26,7 @@ function blocked(view: DeliveryView) {
 export function DeliverySettings(props: { projectID: string; active: boolean }) {
   const [view, setView] = createSignal<DeliveryView>();
   const [state, setState] = createSignal<DeliveryCommandState>({ kind: "idle" });
+  const [savedNotice, setSavedNotice] = createSignal(false);
   let generation = 0;
   let command: { id: string; enabled: boolean; expectedPolicyId: string | null } | undefined;
 
@@ -91,6 +92,7 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
     const epoch = generation;
     const id = props.projectID;
     if (!current || busy()) return;
+    setSavedNotice(false);
     if (!command || command.enabled !== enabled || command.expectedPolicyId !== current.policyId) {
       command = { id: crypto.randomUUID(), enabled, expectedPolicyId: current.policyId };
     }
@@ -113,6 +115,7 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
       if (epoch !== generation) return;
       setView(value);
       setState({ kind: "idle" });
+      setSavedNotice(true);
       command = undefined;
     } catch (cause) {
       if (epoch !== generation) return;
@@ -141,11 +144,12 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
           <Show when={view()}>
             {(value) => (
               <span role="status">
+                {savedNotice() ? "Saved. " : ""}
                 {value().enabled
-                  ? "Automatic Delivery is enabled for eligible Tickets."
+                  ? "Automatic Delivery is enabled for eligible tickets."
                   : value().policyId
                     ? "Delivery delegation is inactive. Renew it with current authority."
-                    : "Each Ticket requires human Delivery approval."}
+                    : "Each ticket requires human Delivery approval."}
               </span>
             )}
           </Show>

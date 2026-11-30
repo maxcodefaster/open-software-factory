@@ -52,7 +52,7 @@ interface CodingCommandsDependencies {
   ) => void;
   refreshLifecycleState: () => Promise<void>;
   delivery: Accessor<DeliveryView | undefined>;
-  retryReview: (changeID: string) => Promise<void>;
+  retryReview: (changeID: string, explicitReviewID?: string) => Promise<void>;
   conversationMode: () => ConversationMode;
   agentReadFence: {
     beginRead: () => { revision: number; read: number };
@@ -183,7 +183,7 @@ export function createCodingCommands(dependencies: CodingCommandsDependencies) {
       dependencies.agent().turn?.state === "failed" &&
       dependencies.delivery()?.reviewId
     )
-      return dependencies.retryReview(change.id);
+      return dependencies.retryReview(change.id, dependencies.delivery()?.reviewId ?? undefined);
     const scope = `coding-resume:${change.id}:${pause.turnID}`;
     await dependencies.mutate(async () => {
       const commandId = dependencies.agentCommandIds.forInput(scope, pause.turnID);

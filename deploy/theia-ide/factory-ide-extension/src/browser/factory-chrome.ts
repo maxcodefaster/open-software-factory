@@ -70,11 +70,14 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
     this.#stopAccessibility = installAccessibility(document);
     this.#themeRegistration = this.monacoThemes.registerParsedTheme(factoryTheme);
     this.#darkThemeRegistration = this.monacoThemes.registerParsedTheme(factoryDarkTheme);
+    const queryTheme = new URLSearchParams(window.location.search).get("theme");
     const initialMode =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
+      queryTheme === "dark" || queryTheme === "light"
+        ? queryTheme
+        : typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
     this.themes.setCurrentTheme(factoryThemeIDForMode(initialMode), false);
     this.#bindThemeMessages();
     this.shell.rightPanelHandler.container.hide();
@@ -102,24 +105,29 @@ export class FactoryChromeContribution implements FrontendApplicationContributio
 
   #bindThemeMessages(): void {
     let factoryOrigin: string | undefined;
+    let pending: { origin: string; mode: "light" | "dark" } | undefined;
     let disposed = false;
     void authorizedFactoryOrigin(window.location.href, document.referrer)
       .then((origin) => {
-        if (!disposed) factoryOrigin = origin;
+        if (disposed) return;
+        factoryOrigin = origin;
+        if (pending && pending.origin === origin) {
+          this.themes.setCurrentTheme(factoryThemeIDForMode(pending.mode), false);
+          pending = undefined;
+        }
       })
       .catch(() => {
         /* Ignore standalone/unauthorized contexts; initial theme remains active. */
       });
     const onMessage = (event: MessageEvent<unknown>) => {
-      if (
-        window.parent === window ||
-        event.source !== window.parent ||
-        !factoryOrigin ||
-        event.origin !== factoryOrigin
-      )
-        return;
+      if (window.parent === window || event.source !== window.parent) return;
       const mode = parseFactoryThemeMessage(event.data);
       if (!mode) return;
+      if (!factoryOrigin) {
+        pending = { origin: event.origin, mode };
+        return;
+      }
+      if (event.origin !== factoryOrigin) return;
       this.themes.setCurrentTheme(factoryThemeIDForMode(mode), false);
     };
     window.addEventListener("message", onMessage);

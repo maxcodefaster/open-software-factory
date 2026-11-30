@@ -3,6 +3,8 @@ import { Icon } from "../icon";
 import type { KnowledgeGeneration } from "./contracts";
 import { wikiGenerationProgress } from "./wiki-progress";
 
+const generationStartTimes = new Map<string, number>();
+
 export function WorkspaceGenerationBanner(props: {
   generation?: KnowledgeGeneration | undefined;
   loading: boolean;
@@ -19,7 +21,12 @@ export function WorkspaceGenerationBanner(props: {
         : undefined,
     (id) => {
       if (!id) return setGenerationStartedAt(undefined);
-      setGenerationStartedAt(Date.now());
+      let started = generationStartTimes.get(id);
+      if (started === undefined) {
+        started = Date.now();
+        generationStartTimes.set(id, started);
+      }
+      setGenerationStartedAt(started);
       setGenerationNow(Date.now());
       const timer = setInterval(() => setGenerationNow(Date.now()), 15_000);
       return () => clearInterval(timer);
@@ -73,7 +80,7 @@ export function WorkspaceGenerationBanner(props: {
             }
             onClick={props.onGenerate}
           >
-            Retry update
+            {props.hasPublishedPages ? "Retry update" : "Retry creation"}
           </button>
         </Show>
       </div>

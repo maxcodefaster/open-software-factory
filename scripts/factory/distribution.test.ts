@@ -41,7 +41,7 @@ test("application build tools match the upstream artifact pins", async () => {
   expect(dockerfile).not.toContain("mkcert");
   expect(dockerfile).not.toContain("COPY --from=docker");
   expect(dockerfile).not.toContain("COPY deploy/local");
-  expect(dockerfile).toContain('"/var/lib/factory/bootstrap.lock"');
+  expect(dockerfile).toContain('ENTRYPOINT ["bun", "scripts/kubernetes/start.ts"]');
   expect(dockerfile).toContain('"scripts/kubernetes/start.ts"');
   expect(dockerfile).toContain("scripts/factory/native-installation.ts");
   expect(dockerfile).toContain(`ARG SQLITE_SOURCE=${upstream.sqlite.source}`);
@@ -844,7 +844,7 @@ test("fixed upstream transport proof and vulnerability scan precede image signin
     const commands = dockerfile.split(`FROM tools AS ${stage}\n`)[1]?.split("\nFROM ")[0];
     expect(commands).toBeDefined();
     expect(commands?.indexOf("COPY package.json bun.lock")).toBeLessThan(
-      commands?.indexOf("RUN bun install") ?? -1,
+      commands?.indexOf("bun install") ?? -1,
     );
   }
 });

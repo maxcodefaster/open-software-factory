@@ -268,9 +268,7 @@ for (const fresh of [false, true])
       await expect(notice).toContainText(fresh ? "Working" : "Starting");
       await expect(editing).toContainText("Shared across this Ticket's conversations");
       await expect(editing).toContainText("Agent working · requested by Anna");
-      await expect(panel.getByRole("button", { name: "Stop OpenCode", exact: true })).toHaveCount(
-        0,
-      );
+      await expect(panel.getByRole("button", { name: "Stop coding", exact: true })).toHaveCount(0);
       await expect(
         panel.getByText("Implementing the approved Ticket.", { exact: true }),
       ).toHaveCount(0);
@@ -300,7 +298,7 @@ for (const fresh of [false, true])
       await expect(
         panel.getByText("Implementing the approved Ticket.", { exact: true }),
       ).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Stop OpenCode", exact: true })).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Stop coding", exact: true })).toBeVisible();
       await expect(notice).toHaveCount(0);
       await expect(counts).toBeVisible();
       await chooseConversation(page, "10000000-0000-4000-8000-000000000005");
@@ -339,9 +337,7 @@ for (const fresh of [false, true])
       await page.getByRole("button", { name: "Open Project research", exact: true }).click();
       await expect(notice).toHaveCount(0);
       await expect(editing).toHaveCount(0);
-      await expect(panel.getByRole("button", { name: "Stop OpenCode", exact: true })).toHaveCount(
-        0,
-      );
+      await expect(panel.getByRole("button", { name: "Stop coding", exact: true })).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   });

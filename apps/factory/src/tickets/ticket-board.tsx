@@ -194,6 +194,11 @@ export function TicketBoardContents(props: {
     const attentionItem = () => needsYouByTicketID().get(input.ticket.id);
     const openCard = () => {
       close();
+      const attention = attentionItem();
+      if (attention && props.onOpenInboxItem) {
+        props.onOpenInboxItem(attention);
+        return;
+      }
       props.onSelect(input.ticket.id);
     };
     return (
@@ -298,7 +303,15 @@ export function TicketBoardContents(props: {
                 <span>Completed &amp; cancelled</span>
                 <span>{props.archivedTickets.length} tickets</span>
               </header>
-              <For each={props.archivedTickets} keyed={(ticket) => ticket.id}>
+              <For
+                each={props.archivedTickets}
+                keyed={(ticket) => ticket.id}
+                fallback={
+                  <p class="ticket-archive-empty" role="status">
+                    No completed or cancelled tickets yet.
+                  </p>
+                }
+              >
                 {(ticket) => (
                   <button
                     type="button"

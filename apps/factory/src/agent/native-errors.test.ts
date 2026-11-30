@@ -16,7 +16,7 @@ test("other failures keep their own words", () => {
   expect(readableError(new Error("Patch failed at line 500"))).toBe("Patch failed at line 500");
   expect(readableError({ data: { message: "Checkout is locked" } })).toBe("Checkout is locked");
   expect(readableError(42)).toBe(
-    "The agent stopped unexpectedly. Retained work is kept. Retry to continue.",
+    "The agent stopped unexpectedly. Your work is safe. Retry to continue.",
   );
 });
 
@@ -41,19 +41,19 @@ test("the default provider path keeps exact credential, quota, rate and transpor
   const cases: [unknown, string][] = [
     [
       { message: "rate_limit_exceeded: https://provider.invalid/?token=private-token" },
-      "The model provider is limiting requests right now. Wait a minute, then retry. Retained work is kept.",
+      "The model provider is limiting requests right now. Wait a minute, then retry. Your work is safe.",
     ],
     [
       new Error("401 Incorrect API key provided: sk-private-key"),
-      "The model provider rejected Factory's credentials. Ask a System Manager to check the model connection, then retry. Retained work is kept.",
+      "The model provider rejected Factory's credentials. Ask a System Manager to check the model connection, then retry. Your work is safe.",
     ],
     [
       { data: { message: "insufficient_quota: private-account" } },
-      "The model provider reports that the account has no quota left. Ask a System Manager to check the provider account, then retry. Retained work is kept.",
+      "The model provider reports that the account has no quota left. Ask a System Manager to check the provider account, then retry. Your work is safe.",
     ],
     [
       "TypeError: fetch failed https://user:private-password@provider.invalid",
-      "Factory lost its connection to the model provider. Wait a minute, then retry. Retained work is kept.",
+      "Factory lost its connection to the model provider. Wait a minute, then retry. Your work is safe.",
     ],
   ];
   for (const [error, expected] of cases) expect(readableError(error)).toBe(expected);

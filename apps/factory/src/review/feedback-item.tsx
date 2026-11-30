@@ -250,7 +250,7 @@ export function FeedbackItem(props: {
                   </button>
                 </header>
                 <small>
-                  {props.previous ? "Earlier source basis · " : "Source basis · "}
+                  {props.previous ? "Earlier commit · " : "Commit · "}
                   {props.item.commitSha.slice(0, 8)}
                 </small>
                 <Show when={props.item.annotation}>
@@ -258,9 +258,7 @@ export function FeedbackItem(props: {
                     <>
                       <Show
                         when={annotation().mediaId}
-                        fallback={
-                          <p>No context image. The page and element anchor are retained.</p>
-                        }
+                        fallback={<p>No context image. The page and element anchor are saved.</p>}
                       >
                         {(mediaID) => (
                           <div class="review-saved-frame-window">
@@ -280,13 +278,13 @@ export function FeedbackItem(props: {
                       <small>{annotation().page}</small>
                       <Show when={annotation().source === "preview"}>
                         <p class="review-context-note">
-                          Preview context, not clean-candidate proof.
+                          Captured from Live Preview (may include uncommitted changes).
                         </p>
                       </Show>
                       <Show when={representation() === "dom-reconstruction"}>
                         <p class="review-context-note">
-                          DOM reconstruction. It can differ from the browser's pixels and is not a
-                          replay of the current Preview.
+                          Approximate element snapshot — may look slightly different from the live
+                          page.
                         </p>
                       </Show>
                     </>

@@ -38,13 +38,13 @@ export function ModelConnectionCredentials(props: {
   return (
     <SettingsCard
       title="API connections"
-      description="Keys encrypted in OpenBao. Saved keys are never shown here."
+      description="API keys are encrypted at rest and never shown after saving."
       class="model-credentials"
       ariaLabel="API connections"
       footerHint={
         <Show when={savedNotice()}>
           <span role="status">
-            Connection encrypted in OpenBao. Choose it above and click Save &amp; check.
+            Connection saved and encrypted. Choose it above and click Save &amp; check.
           </span>
         </Show>
       }
@@ -64,7 +64,7 @@ export function ModelConnectionCredentials(props: {
               <div class="settings-row model-credential-row">
                 <div class="settings-row-copy">
                   <strong>{connectionLabel(entry)}</strong>
-                  <small>Encrypted in OpenBao · v{entry.version}</small>
+                  <small>Encrypted · v{entry.version}</small>
                 </div>
                 <div class="settings-row-control">
                   <button
@@ -86,7 +86,7 @@ export function ModelConnectionCredentials(props: {
       <SettingsDialog
         open={props.active !== false && Boolean(activeForm())}
         title={activeForm()?.target ? "Update connection key" : "Add connection"}
-        subtitle="Keys are encrypted in OpenBao and never shown after saving."
+        subtitle="API keys are encrypted at rest and never shown after saving."
         closeDisabled={props.form.kind === "saving"}
         onClose={props.onCancel}
       >

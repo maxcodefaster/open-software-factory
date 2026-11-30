@@ -47,7 +47,7 @@ function reconnectingEditorDocument() {
   // Only the initial, unsuccessful document retries its read. A working Theia
   // document never receives this timer, so dirty buffers are not reloaded.
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="1"><title>Opening your editor</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:Canvas;color:CanvasText;font:16px/1.5 system-ui,sans-serif}p{max-width:36ch;padding:24px;text-align:center}</style></head><body><p role="status">Reconnecting to your editor…</p></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="1"><title>Opening your editor</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:Canvas;color:CanvasText;font:16px/1.5 system-ui,sans-serif}p{max-width:36ch;padding:24px;text-align:center}</style></head><body><p role="status">Reconnecting to your editor…</p></body></html>`,
     {
       status: 503,
       headers: {
@@ -110,7 +110,13 @@ export function createDeveloperIDEEdge(
     matches(path: string) {
       return editorRoute.test(path);
     },
-    async issue(userID: string, sessionID: string, embedded: boolean, workspaceID?: string) {
+    async issue(
+      userID: string,
+      sessionID: string,
+      embedded: boolean,
+      workspaceID?: string,
+      theme?: "light" | "dark",
+    ) {
       const current = await editors.get(userID);
       if (workspaceID) await sources.get(workspaceID, userID);
       const token = await access.issue({
@@ -127,6 +133,9 @@ export function createDeveloperIDEEdge(
       url.searchParams.set("factory-grant", token);
       if (workspaceID) {
         url.searchParams.set("workspace", workspaceID);
+      }
+      if (theme) {
+        url.searchParams.set("theme", theme);
       }
       return url.href;
     },

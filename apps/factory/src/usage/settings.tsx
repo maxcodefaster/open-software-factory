@@ -151,12 +151,21 @@ export function UsageSettings(props: {
       setLimitsOpen(false);
       setNotice("Saved. Existing work is retained.");
     } catch (cause) {
-      if (generation === epoch)
+      if (generation === epoch) {
+        const status =
+          typeof cause === "object" && cause !== null && "status" in cause
+            ? Number((cause as { status?: unknown }).status)
+            : 0;
+        if (status >= 400 && status < 500) {
+          retry = undefined;
+          setHasRetry(false);
+        }
         setError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
             : "Could not save Usage & limits",
         );
+      }
     } finally {
       if (generation === epoch) setBusy(false);
     }
@@ -194,7 +203,14 @@ export function UsageSettings(props: {
         detail: "Installation-wide usage, allowances, and contract prices.",
       };
     }
-    if (current && !current.canEdit) {
+    if (!current) {
+      return {
+        label: "Loading…",
+        tone: "readonly" as const,
+        detail: "Loading usage scope…",
+      };
+    }
+    if (!current.canEdit) {
       return {
         label: "Your usage · View only",
         tone: "readonly" as const,

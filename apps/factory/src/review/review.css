@@ -1086,6 +1086,7 @@
   min-height: 0;
 }
 
+.review-live-preview-stage > .runtime-workspace-tab,
 .review-live-preview-stage > .runtime-workspace {
   height: 100%;
 }
