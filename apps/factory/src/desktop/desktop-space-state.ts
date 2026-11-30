@@ -1,5 +1,3 @@
-import type { Change, Ticket } from "../change/contracts";
-import type { DeliveryView } from "../delivery/contracts";
 import type { WorkspaceTab } from "../workspace-tabs";
 
 export type DesktopSpaceKind =
@@ -110,44 +108,6 @@ export function resolveDesktopSpace(
       return "trash";
     case "inbox":
       return "inbox";
-  }
-}
-
-/**
- * Strict 1-Highlight Rule:
- * Returns at most ONE highlight key across all 3 zones of the Left Rail:
- * - Zone 1 tiles: "tile:board" | "tile:wiki" | "tile:live-app" | "tile:my-ide"
- * - Zone 2 rows: "ticket:<id>" | "chat:<contextId>"
- * - Zone 3 footer: "footer:settings"
- */
-export function resolveRailHighlight(input: {
-  space: DesktopSpaceKind;
-  selectedTicketID: string | undefined;
-  activeChatContextID: string | undefined;
-}): string {
-  switch (input.space) {
-    case "board":
-    case "ticket-draft":
-    case "trash":
-      return "tile:board";
-    case "wiki":
-      return "tile:wiki";
-    case "live-app":
-      return "tile:live-app";
-    case "my-ide":
-      return "tile:my-ide";
-    case "settings":
-      return "footer:settings";
-    case "ticket":
-      return input.selectedTicketID ? `ticket:${input.selectedTicketID}` : "tile:board";
-    case "chat":
-      return `chat:${input.activeChatContextID ?? "original"}`;
-    case "epic-proposal":
-      return input.selectedTicketID
-        ? `ticket:${input.selectedTicketID}`
-        : `chat:${input.activeChatContextID ?? "original"}`;
-    case "inbox":
-      return "tile:board";
   }
 }
 
@@ -477,25 +437,6 @@ export function clampSplitRatio(
 }
 
 export type TicketNarrativeStage = "Planning" | "Implementation" | "Review & revisions";
-
-export function resolveTicketNarrativeStage(input: {
-  ticket: Ticket | undefined;
-  change: Change | undefined;
-  delivery: DeliveryView | undefined;
-}): TicketNarrativeStage {
-  if (!input.change) return "Planning";
-  if (
-    input.ticket?.state === "done" ||
-    input.delivery?.reviewState === "passed" ||
-    input.delivery?.reviewState === "failed" ||
-    input.delivery?.verificationState === "passed" ||
-    input.change.verificationState === "passed" ||
-    input.change.state === "delivered" ||
-    input.change.state === "delivering"
-  )
-    return "Review & revisions";
-  return "Implementation";
-}
 
 export function resolveTimelineItemChapter(
   item: {

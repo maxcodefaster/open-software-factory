@@ -1,12 +1,94 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
-import { nativeActor } from "#runtime-kubernetes/substrate-control";
+import type { createDatabase } from "#db/client";
+import { runtimeIdentity } from "#runtime-domain/identity";
+import { nativeActor, substrateConnection } from "#runtime-kubernetes/substrate-control";
+import {
+  type requireSubstrateActor,
+  substrateTemplateSHA256,
+} from "../../apps/factory/src/runtime/substrate";
+import { boundNativeProvisioningResource } from "../../apps/factory/src/runtime/substrate-bound-provisioning";
 import { nativeRuntimeFixture } from "../fixtures/native-runtime";
 import { readNativeWorkspaceObservation } from "../fixtures/native-workspace-observation";
-import {
-  readReleaseNativeBinding,
-  readReleaseNativeTemplate,
-} from "../fixtures/release-installation";
+
+async function readReleaseNativeTemplate(
+  native: {
+    call(
+      method: string,
+      request: Record<string, unknown>,
+    ): Promise<Record<string, unknown> | undefined>;
+  },
+  binding: Awaited<ReturnType<typeof readReleaseNativeBinding>>,
+) {
+  const space = boundNativeProvisioningResource.parse(
+    await native.call("GetAtespace", { atespace: { name: binding.atespace } }),
+  );
+  const original = await native.call("GetActorTemplate", {
+    actorTemplate: { atespace: binding.atespace, name: "runtime" },
+  });
+  if (!original) throw new Error("Release native template unavailable");
+  const template = boundNativeProvisioningResource.parse(original);
+  if (
+    space.metadata.name !== binding.atespace ||
+    space.metadata.uid !== binding.intent.atespaceUID ||
+    template.metadata.atespace !== binding.atespace ||
+    template.metadata.name !== "runtime" ||
+    template.metadata.uid !== binding.intent.templateUID ||
+    template.metadata.version !== binding.intent.templateVersion ||
+    substrateTemplateSHA256(original) !== binding.intent.templateSHA256
+  )
+    throw new Error("Release native Atespace/template differs from its frozen original binding");
+  return original;
+}
+
+async function readReleaseNativeBinding(
+  database: ReturnType<typeof createDatabase>,
+  projectID: string,
+  attemptID: string,
+) {
+  type Bound = Parameters<typeof requireSubstrateActor>[1];
+  const [row] = await database.client<
+    Array<
+      Bound & {
+        id: string;
+        projectID: string;
+        workspaceID: string | null;
+        generation: number;
+        state: string;
+        stopIntendedAt: string | null;
+        deletedAt: string | null;
+        rejected: boolean;
+      }
+    >
+  >`
+    SELECT attempt.id,attempt.project_id AS "projectID",attempt.workspace_id AS "workspaceID",
+      attempt.generation::float8 AS generation,attempt.state,attempt.stop_intended_at::text AS "stopIntendedAt",
+      attempt.atespace,attempt.actor_name AS "actorName",attempt.actor_uid AS "actorUID",
+      attempt.create_attempted_at::text AS "attemptedAt",attempt.binding_intent AS intent,
+      attempt.deleted_at::text AS "deletedAt",attempt.create_rejected AS rejected
+    FROM factory.runtime_attempt attempt
+    WHERE attempt.id=${z.uuid().parse(attemptID)} AND attempt.project_id=${z.uuid().parse(projectID)}`;
+  if (!row?.intent || !row.actorUID || !row.attemptedAt || row.rejected)
+    throw new Error("Release attempt has no confirmed original native binding");
+  const ownerID =
+    "workspaceID" in row.intent
+      ? row.intent.workspaceID
+      : "isolatedID" in row.intent
+        ? row.intent.isolatedID
+        : row.intent.verificationID;
+  if (
+    !ownerID ||
+    row.intent.projectID !== projectID ||
+    row.intent.generation !== row.generation ||
+    (row.workspaceID !== null && row.workspaceID !== ownerID) ||
+    runtimeIdentity(ownerID, row.generation).attemptID !== attemptID ||
+    row.atespace !== `fa-${attemptID.replaceAll("-", "")}` ||
+    row.actorName !== `runtime-${attemptID.replaceAll("-", "")}`
+  )
+    throw new Error("Release native binding differs from its original Attempt/Workspace identity");
+  substrateConnection.parse(row.intent.connection);
+  return { ...row, actorUID: row.actorUID };
+}
 
 test("native fixture evidence reads the saved original Actor binding without worker exec, liveness claims or capabilities", async () => {
   const f = await nativeRuntimeFixture();

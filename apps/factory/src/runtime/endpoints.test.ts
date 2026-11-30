@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runtimeForgeURL, substrateFactoryURL, substrateRepositoryCloneURL } from "./endpoints";
+import { substrateFactoryURL, substrateRepositoryCloneURL } from "./endpoints";
 
 describe("runtime Factory endpoints", () => {
   test("native Git uses the admitted Forge TLS origin, never legacy internal host rewriting", () => {
@@ -131,17 +131,5 @@ describe("runtime Factory endpoints", () => {
           connectorURL: "wss://factory.example/internal/runtime-connect",
         }),
       ).toThrow();
-  });
-  test("resolves the configured control-plane Forge helper", () => {
-    const previous = process.env["FACTORY_FORGEJO_API_URL"];
-    try {
-      process.env["FACTORY_FORGEJO_API_URL"] = "http://127.0.0.1:63653/api/v1/";
-      expect(runtimeForgeURL()).toBe("http://host.orb.internal:63653/");
-      process.env["FACTORY_FORGEJO_API_URL"] = "https://forge.example/api/v1/";
-      expect(runtimeForgeURL()).toBe("https://forge.example/");
-    } finally {
-      if (previous === undefined) delete process.env["FACTORY_FORGEJO_API_URL"];
-      else process.env["FACTORY_FORGEJO_API_URL"] = previous;
-    }
   });
 });

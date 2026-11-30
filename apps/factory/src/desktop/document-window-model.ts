@@ -229,8 +229,3 @@ export interface DocumentWindowModel {
 export function isSettingsTabActive(model: DocumentWindowModel, tabID: string): boolean {
   return model.workspaceView() === "settings" && model.activeWorkspaceTab()?.id === tabID;
 }
-
-export function activeIDETab(model: DocumentWindowModel): WorkspaceTab | undefined {
-  const tab = model.activeWorkspaceTab();
-  return tab?.view === "ide" ? tab : undefined;
-}

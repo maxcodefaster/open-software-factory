@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Actor callbacks use their immutable native Connector origin. The control
 // plane's private HTTP backchannel is neither reachable nor admitted there.
 export function substrateFactoryURL(path: string, binding: unknown) {
@@ -23,13 +25,6 @@ export function substrateFactoryURL(path: string, binding: unknown) {
   )
     throw new Error("Native callback must stay within its bound Factory origin");
   return callback.href;
-}
-
-function runtimeHostURL(url: URL) {
-  if (["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
-    url.hostname = process.env["FACTORY_RUNTIME_HOST"] || "host.orb.internal";
-  }
-  return url.toString();
 }
 
 // Native Actors may reach only the immutable Connector binding's admitted TLS
@@ -82,18 +77,3 @@ export function substrateRepositoryCloneURL(
   destination.pathname = repository.pathname;
   return destination.href;
 }
-
-export function runtimeForgeURL() {
-  return runtimeHostURL(new URL("/", process.env["FACTORY_FORGEJO_API_URL"]));
-}
-
-export function runtimeReleaseRegistryURL() {
-  const configured = process.env["FACTORY_FORGEJO_PUBLIC_URL"];
-  if (configured) {
-    const url = new URL(configured);
-    if (url.protocol === "https:") return url.origin;
-  }
-  return runtimeForgeURL();
-}
-
-import { z } from "zod";

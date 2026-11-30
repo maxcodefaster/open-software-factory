@@ -41,34 +41,6 @@ export function buildCompletionText(text: string) {
   }
 }
 
-export function buildCompletionInstructions(criteria: number) {
-  if (!Number.isSafeInteger(criteria) || criteria < 1 || criteria > 100)
-    throw new Error("Build completion requires between 1 and 100 approved criteria");
-  return [
-    `Factory Build completion report v1: criteria=${criteria}`,
-    "Keep using your native tools until the approved work and normal repository checks are finished. A final answer ends execution; it is not a progress checkpoint. Do not invent a turn time or token limit.",
-    "Before finishing, inspect the real component integration and current diff. Cover every approved acceptance criterion and the current correction request. Do not count an unused module or a changed test environment as proof of completion.",
-    "Use the repository's normal check command without environment overrides that hide failures. For UI work inspect the declared App with Factory's browser, including its console and screenshot, and report any inspection failure.",
-    "Exercise the changed user workflow in that browser. A landing or sign-in screen alone does not verify a feature behind it. Use exactly owned synthetic accounts and records where the workflow needs them; do not use unrelated user data. Check the approved interactions, empty/error states and any required keyboard or narrow layout, then read a screenshot of the changed screen. Distinguish browser-observed behavior from source inspection and automated test results in the criterion evidence.",
-    "Fixable findings in the approved code, including minor UI or console issues, are work for your available native tools, not a genuine blocker. Fix them now, rerun affected checks and inspect again instead of ending incomplete with a to-do that you can carry out. Keep unrelated non-blocking advisories separate from acceptance; do not expand scope solely to clear every console message.",
-    "If a genuine blocker prevents progress, identify it and preserve the checkout. Do not claim readiness or successful checks you did not run. Partial implementation is incomplete, not ready.",
-    "End your final answer with exactly one fenced factory-build-result JSON block. Its fields are status (ready, incomplete or blocked), summary, criteria (one {criterion,evidence} per approved criterion, numbered from 1), checks (actual {command,passed} results), and remaining (unfinished items or blockers).",
-    "criterion is the one-based position in the approved specification's acceptanceCriteria array, not a new breakdown of the work. Do not split, merge, reorder or renumber criteria, even when one approved item contains several requirements. Cover those requirements together in that item's evidence.",
-    `Use exactly ${criteria} criterion entries, numbered 1 through ${criteria}. Replace every evidence placeholder in this exact-shape template with actual observations:`,
-    JSON.stringify({
-      status: "ready",
-      summary: "Describe the actual result.",
-      criteria: Array.from({ length: criteria }, (_, index) => ({
-        criterion: index + 1,
-        evidence: `Describe the actual observation for approved criterion ${index + 1}.`,
-      })),
-      checks: [{ command: "The exact normal check command you ran.", passed: true }],
-      remaining: [],
-    }),
-    "Use ready only when all criteria and the correction request are satisfied, at least one normal check has passed on the final code, no check is still failing, and remaining is empty. Report the latest result of each check after fixing earlier failures. This report is an agent claim; it does not replace independent Verification or human approval.",
-  ].join("\n");
-}
-
 export function buildGoalInstructions(criteria: number) {
   if (!Number.isSafeInteger(criteria) || criteria < 1 || criteria > 100)
     throw new Error("Build goal requires between 1 and 100 approved criteria");

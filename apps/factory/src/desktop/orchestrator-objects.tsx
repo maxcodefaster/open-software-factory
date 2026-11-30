@@ -124,15 +124,6 @@ export function buildContextualStarters(
   return starters.slice(0, 4);
 }
 
-export function isActiveTicket(ticket: Ticket): boolean {
-  return (
-    !ticket.trashedAt &&
-    !ticket.convertedToEpicId &&
-    ticket.state !== "done" &&
-    ticket.state !== "cancelled"
-  );
-}
-
 export function resolveOrchestratorTicketStage(
   ticket: Ticket,
   reviewTicketID?: string,
@@ -271,15 +262,6 @@ export function prefillOrchestratorComposer(panel: HTMLElement | undefined, text
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
   textarea.focus({ preventScroll: true });
   textarea.setSelectionRange(text.length, text.length);
-}
-
-export function insertTicketIntoPanelComposer(
-  panel: HTMLElement | undefined,
-  ticket: Ticket,
-): void {
-  const textarea = panel?.querySelector<HTMLTextAreaElement>("form.agent-composer textarea");
-  if (!textarea) return;
-  insertTicketIntoComposer(textarea, ticket);
 }
 
 export function summarizeProjectPulse(

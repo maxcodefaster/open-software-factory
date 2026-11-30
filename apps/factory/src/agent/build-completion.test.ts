@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
 import {
   assessBuildCompletion,
-  buildCompletionInstructions,
   buildCompletionText,
   buildGoalInstructions,
 } from "./build-completion";
 
-const prompt = { prompt: buildCompletionInstructions(2), criteria: 2 };
+const prompt = { prompt: "Factory Build completion report v1: criteria=2", criteria: 2 };
 const ready = {
   status: "ready",
   summary: "Integrated the requested change and tested it.",
@@ -49,42 +48,6 @@ test("new Builds have a goal and native completion without parsing a final JSON 
   ).toEqual({ ready: true });
 });
 
-test("completion instructions preserve the exact approved array positions", () => {
-  const instructions = buildCompletionInstructions(9);
-  expect(instructions).toContain("Do not split, merge, reorder or renumber criteria");
-  const example = instructions
-    .split("\n")
-    .map((line) => {
-      try {
-        return JSON.parse(line);
-      } catch {
-        return null;
-      }
-    })
-    .find((value) => value?.status === "ready");
-  expect(example.criteria.map((item: { criterion: number }) => item.criterion)).toEqual([
-    1, 2, 3, 4, 5, 6, 7, 8, 9,
-  ]);
-  for (const count of [0, -1, 101, 1.5, Number.NaN, Number.POSITIVE_INFINITY])
-    expect(() => buildCompletionInstructions(count)).toThrow();
-});
-
-test("UI guidance asks for the changed workflow rather than only its entry screen", () => {
-  const instructions = buildCompletionInstructions(2);
-  expect(instructions).toContain("Exercise the changed user workflow");
-  expect(instructions).toContain("A landing or sign-in screen alone");
-  expect(instructions).toContain("synthetic accounts");
-  expect(instructions).toContain("Distinguish browser-observed behavior from source inspection");
-});
-
-test("fixable App findings stay in the native implementation loop rather than become a handoff", () => {
-  const instructions = buildCompletionInstructions(2);
-  expect(instructions).toContain("Fixable findings in the approved code");
-  expect(instructions).toContain("not a genuine blocker");
-  expect(instructions).toContain("instead of ending incomplete with a to-do");
-  expect(instructions).toContain("unrelated non-blocking advisories separate from acceptance");
-});
-
 test("only complete criterion coverage and passing checks claim submission readiness", () => {
   expect(assessBuildCompletion(prompt, text(ready))).toEqual({
     ready: true,
@@ -113,7 +76,7 @@ test("quoted instructions cannot replace the approved criterion count", () => {
 });
 
 test("an incomplete handoff identifies missing criteria and failing checks", () => {
-  const completion = { prompt: buildCompletionInstructions(9), criteria: 9 };
+  const completion = { prompt: "Factory Build completion report v1: criteria=9", criteria: 9 };
   const criteria = Array.from({ length: 7 }, (_, index) => ({
     criterion: index + 1,
     evidence: `Observed criterion ${index + 1}.`,

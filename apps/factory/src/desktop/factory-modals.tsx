@@ -57,17 +57,3 @@ export function DesktopNotices(props: {
     </div>
   );
 }
-
-export function AgentOverlayBackdrop(props: { visible: () => boolean; onDismiss: () => void }) {
-  return (
-    <Show when={props.visible()}>
-      <button
-        type="button"
-        class="agent-overlay-backdrop"
-        aria-label="Dismiss Agent overlay"
-        tabindex={-1}
-        onClick={() => props.onDismiss()}
-      />
-    </Show>
-  );
-}

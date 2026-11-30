@@ -8,15 +8,11 @@ import {
   restoreAttachmentContent,
   splitAttachmentContent,
 } from "./composer";
-import { type AttachmentPrivacy, detectAttachmentFileType } from "./upload-state";
+import type { AttachmentPrivacy } from "./upload-state";
 import "./attachments.css";
 
 export type { AttachmentPickerHandle };
 export { AttachmentPicker, AttachmentProvider, useAttachmentPending, useAttachmentProject };
-
-export function attachmentFileType(file: File) {
-  return detectAttachmentFileType(file);
-}
 
 export function TextareaAttachments(props: {
   children?: JSX.Element;

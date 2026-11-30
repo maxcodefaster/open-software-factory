@@ -47,17 +47,8 @@ type browserAppProxy struct {
 	observations browserHTTPHistory
 }
 
-func newBrowserAppProxy(authority context.Context, channels []protocol.Channel, primaryIP string) (*browserAppProxy, error) {
-	ip := net.ParseIP(primaryIP)
-	if ip == nil || !ip.IsPrivate() {
-		return nil, errors.New("browser App destination must be the inspected private primary-container IP")
-	}
-	return newBrowserAppProxyDestination(authority, channels, ip)
-}
-
-// The fixed App-proxy container shares the exact primary container's network
-// namespace, but no filesystem or credentials. This also reaches Apps listening
-// only on localhost. Its launcher must verify that network namespace identity.
+// The App proxy shares the primary network namespace over loopback, reaching
+// declared Apps listening on localhost without exposing filesystem or credentials.
 func newBrowserLoopbackAppProxy(authority context.Context, channels []protocol.Channel) (*browserAppProxy, error) {
 	return newBrowserAppProxyDestination(authority, channels, net.ParseIP("127.0.0.1"))
 }

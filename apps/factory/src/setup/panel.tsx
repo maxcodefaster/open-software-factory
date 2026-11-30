@@ -514,19 +514,3 @@ export function ProjectSetupPanel(props: {
     </section>
   );
 }
-
-export function SetupEmptyBoard() {
-  return (
-    <section class="setup-empty-board" aria-label="Empty project board">
-      <For each={["Ideas", "Requirements", "Implementation", "Review"]}>
-        {(label) => (
-          <section class="lane">
-            <header class="lane-heading">
-              <h2>{label}</h2>
-            </header>
-          </section>
-        )}
-      </For>
-    </section>
-  );
-}

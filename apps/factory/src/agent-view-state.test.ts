@@ -3,7 +3,6 @@ import { turnObservationInput } from "#conversation-domain/turn-observation";
 import { fixtureValue } from "../../../test/fixtures/value";
 import type { AgentView } from "./agent/contracts";
 import {
-  buildAgentActivityNotice,
   buildAgentActivityStopped,
   buildAgentEmptyMessage,
   buildAgentHint,
@@ -87,12 +86,6 @@ test("a status-only refresh keeps admitted input while a stopped Workspace is no
   expect(
     retainAgentActivity(previous, "other", unavailable, false).view.admittedMessages,
   ).toBeUndefined();
-  expect(buildAgentActivityNotice({ ...unavailable, runtimeState: "stopped" })).toBe(
-    "Activity will load when the workspace resumes.",
-  );
-  expect(buildAgentActivityNotice({ ...unavailable, runtimeState: "paused" })).toBe(
-    "Activity will load when the workspace resumes.",
-  );
 });
 
 test("startup Stop offers Start rather than a nonexistent Session resume", () => {
@@ -256,30 +249,4 @@ test("submitted source does not invite another initial implementation or duplica
   );
   expect(buildAgentEmptyMessage(unavailable)).not.toBe(buildAgentHint(unavailable));
   expect(buildAgentEmptyMessage({ ...unavailable, stopPending: true })).not.toContain("Resume");
-});
-
-test("preparing a first Build does not report a nonexistent history outage", () => {
-  for (const state of ["idle", "starting"] as const) {
-    expect(
-      buildAgentActivityNotice({
-        ...unavailable,
-        state,
-        sessionAvailable: false,
-        runtimeState: "starting",
-      }),
-    ).toBeUndefined();
-  }
-  expect(buildAgentActivityNotice(unavailable)).toBe("Live activity temporarily unavailable.");
-  expect(
-    buildAgentActivityNotice({
-      ...unavailable,
-      state: "starting",
-      sessionAvailable: false,
-      messages: loaded.messages,
-    }),
-  ).toBe("Live activity unavailable. Showing last known output.");
-  expect(buildAgentActivityNotice(loaded)).toBeUndefined();
-  expect(
-    buildAgentActivityNotice({ ...unavailable, state: "failed", sessionAvailable: false }),
-  ).toBe("Live activity temporarily unavailable.");
 });

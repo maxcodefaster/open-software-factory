@@ -1,9 +1,9 @@
 import { defineConfig } from "@playwright/test";
-import { browserFiles, mixedPaidBrowserFiles } from "./scripts/testing/lanes";
+import { browserFiles } from "./scripts/testing/lanes";
 
 const { PLAYWRIGHT_CHROMIUM_EXECUTABLE } = process.env;
 const lane = process.env["FACTORY_BROWSER_LANE"] ?? "ui";
-if (!["ui", "native", "paid"].includes(lane)) throw new Error("Unknown browser test lane");
+if (!["ui", "native"].includes(lane)) throw new Error("Unknown browser test lane");
 const files = Object.values(browserFiles).flat();
 const ownedFactoryFiles = ["inbox-factory.spec.ts"];
 process.env["FACTORY_BROWSER_RUN_ID"] ??= crypto.randomUUID();
@@ -11,12 +11,7 @@ process.env["FACTORY_BROWSER_RUN_ID"] ??= crypto.randomUUID();
 export default defineConfig({
   globalSetup: "./test/fixtures/browser-build.ts",
   testDir: "test/browser",
-  testMatch:
-    lane === "ui"
-      ? "**/*.spec.ts"
-      : lane === "paid"
-        ? [...browserFiles.paid, ...mixedPaidBrowserFiles]
-        : browserFiles[lane as keyof typeof browserFiles],
+  testMatch: lane === "ui" ? "**/*.spec.ts" : browserFiles[lane as keyof typeof browserFiles],
   testIgnore: lane === "ui" ? files.map((name) => `**/${name}`) : [],
   ...(lane === "ui" ? { grepInvert: /@paid\b/ } : {}),
   ...(lane === "ui"

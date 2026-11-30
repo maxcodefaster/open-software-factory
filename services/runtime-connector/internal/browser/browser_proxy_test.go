@@ -26,16 +26,16 @@ func testBrowserProxy(t *testing.T, ctx context.Context, app *httptest.Server) *
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxy, err := newBrowserAppProxy(ctx, []protocol.Channel{
+	proxy, err := newBrowserLoopbackAppProxy(ctx, []protocol.Channel{
 		{Name: "web", Kind: "app", Target: app.URL},
 		{Name: "ide", Kind: "ide", Target: "http://127.0.0.1:15100"},
 		{Name: "agent", Kind: "agent", Target: "http://127.0.0.1:15101"},
-	}, "172.18.0.2")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address != net.JoinHostPort("172.18.0.2", target.Port()) {
+		if address != net.JoinHostPort("127.0.0.1", target.Port()) {
 			t.Errorf("proxy dialled unassigned destination %q", address)
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, target.Host)
@@ -339,19 +339,14 @@ func TestBrowserProxyRevocationInterruptsAnIncompleteRequestBody(t *testing.T) {
 	}
 }
 
-func TestBrowserProxyRefusesUninspectedOrAmbiguousDestinations(t *testing.T) {
-	for _, address := range []string{"127.0.0.1", "169.254.169.254", "8.8.8.8", "primary-container", ""} {
-		if _, err := newBrowserAppProxy(context.Background(), []protocol.Channel{{Name: "app", Kind: "app", Target: "http://localhost:4300"}}, address); err == nil {
-			t.Fatalf("accepted uninspected primary IP %q", address)
-		}
-	}
+func TestBrowserProxyRefusesInvalidOrAmbiguousChannels(t *testing.T) {
 	for _, channels := range [][]protocol.Channel{
 		{{Name: "ide", Kind: "ide", Target: "http://localhost:15100"}},
 		{{Name: "web", Kind: "app", Target: "http://8.8.8.8:4300"}},
 		{{Name: "web", Kind: "app", Target: "http://localhost:70000"}},
 		{{Name: "web", Kind: "app", Target: "http://localhost:4300"}, {Name: "other", Kind: "app", Target: "http://localhost:4300"}},
 	} {
-		if _, err := newBrowserAppProxy(context.Background(), channels, "172.18.0.2"); err == nil {
+		if _, err := newBrowserLoopbackAppProxy(context.Background(), channels); err == nil {
 			t.Fatal("accepted invalid or ambiguous App channels")
 		}
 	}

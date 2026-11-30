@@ -1,41 +1,6 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { type APIRequestContext, expect, type Page } from "@playwright/test";
-import { zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";
+import { expect, type Page } from "@playwright/test";
 import { createDatabase, type DatabaseTransaction } from "#db/client";
-import { nativeLifecycleWindowMS } from "#runtime-domain/timing";
-import { zeroSchema } from "#zero-schema";
-import { zeroServerMutators } from "#zero-schema/server";
-import { runtimeAttemptSchema } from "../../apps/factory/src/runtime/contracts";
-import { serverCall } from "../../apps/factory/src/server-functions/result";
 import { eventually } from "../fixtures/factory-process";
-import { ownedMCPAuthorization, ownedMCPAuthProvider } from "../fixtures/mcp-authorization";
-import { requestFunction } from "../fixtures/server-functions";
-
-export async function createPlanningEpic(input: {
-  database: ReturnType<typeof createDatabase>;
-  userID: string;
-  projectID: string;
-  title: string;
-  parentID?: string | null;
-}) {
-  const id = crypto.randomUUID();
-  await zeroDrizzle(zeroSchema, input.database.db).transaction((tx) =>
-    zeroServerMutators.epics.create.fn({
-      tx,
-      ctx: { userId: input.userID, systemManager: true },
-      args: {
-        id,
-        projectId: input.projectID,
-        title: input.title,
-        description: "",
-        parentId: input.parentID ?? null,
-      },
-    }),
-  );
-  return id;
-}
-
-const terminalRuntimeStates = new Set(["failed", "stopped"]);
 
 export async function signIn(page: Page) {
   const email = process.env["FACTORY_ADMIN_EMAIL"] ?? "admin@factory.local";
@@ -51,98 +16,6 @@ export async function signIn(page: Page) {
       .or(page.getByRole("button", { name: /^Account menu for / }))
       .first(),
   ).toBeVisible();
-}
-
-async function projectAttempts(request: APIRequestContext, projectID: string) {
-  const body = await serverCall(requestFunction(request, "getRuntimeAttempts", [projectID]));
-  return body.attempts;
-}
-
-export async function stopProjectRuntimes(request: APIRequestContext, projectID: string) {
-  const attempts = await projectAttempts(request, projectID);
-  const workspaces = attempts.filter(
-    (attempt) =>
-      attempt.workspaceId &&
-      !terminalRuntimeStates.has(attempt.state) &&
-      attempt.state !== "paused",
-  );
-  // Ordinary Workspace halt retains its Actor and canonical Source. Use the
-  // existing authenticated lifecycle command, never isolated execution's Stop.
-  if (workspaces.length) {
-    const base = process.env["FACTORY_BROWSER_BASE_URL"] ?? "http://127.0.0.1:3000";
-    const origin = new URL(base);
-    const cookie = (await request.storageState()).cookies
-      .filter((entry) => {
-        const domain = entry.domain.replace(/^\./, "");
-        const path = "/api/auth/oauth2/authorize";
-        return (
-          (entry.domain.startsWith(".")
-            ? origin.hostname === domain || origin.hostname.endsWith(`.${domain}`)
-            : origin.hostname === domain) &&
-          (!entry.secure || origin.protocol === "https:") &&
-          (entry.expires < 0 || entry.expires > Date.now() / 1000) &&
-          (path === entry.path ||
-            path.startsWith(entry.path.endsWith("/") ? entry.path : `${entry.path}/`))
-        );
-      })
-      .map((entry) => `${entry.name}=${entry.value}`)
-      .join("; ");
-    if (!cookie) throw Error("Workspace Pause requires its authenticated fixture session");
-    const grant = await ownedMCPAuthorization(base, cookie);
-    const client = new Client({ name: "owned-project-cleanup", version: "1.0.0" });
-    try {
-      await client.connect(
-        new StreamableHTTPClientTransport(new URL("/api/mcp", base), {
-          authProvider: ownedMCPAuthProvider(grant),
-        }),
-      );
-      for (const attempt of workspaces) {
-        const response = await client.callTool(
-          {
-            name: "pauseWorkspace",
-            arguments: { workspaceID: attempt.workspaceId, requestID: crypto.randomUUID() },
-          },
-          { timeout: nativeLifecycleWindowMS + 30_000 },
-        );
-        const text = response.content.find((part) => part.type === "text");
-        if (response.isError || text?.type !== "text")
-          throw Error("Workspace Pause is unconfirmed; retained Actor and Source were not deleted");
-        expect(runtimeAttemptSchema.parse(JSON.parse(text.text))).toMatchObject({
-          id: attempt.id,
-          projectId: projectID,
-          workspaceId: attempt.workspaceId,
-          state: "paused",
-          ...(attempt.native?.actorUID ? { native: { actorUID: attempt.native.actorUID } } : {}),
-        });
-      }
-    } finally {
-      await client.close();
-    }
-  }
-  await Promise.all(
-    attempts
-      .filter((attempt) => !attempt.workspaceId && !terminalRuntimeStates.has(attempt.state))
-      .map(async (attempt) => {
-        await serverCall(requestFunction(request, "stopRuntimeAttempt", [attempt.id]));
-      }),
-  );
-  if (!attempts.length) return;
-  await expect
-    .poll(
-      async () => {
-        const observed = await projectAttempts(request, projectID);
-        return (
-          attempts.every((attempt) => observed.some((current) => current.id === attempt.id)) &&
-          observed.every(
-            (attempt) =>
-              terminalRuntimeStates.has(attempt.state) ||
-              (attempt.workspaceId && attempt.state === "paused"),
-          )
-        );
-      },
-      { timeout: 180_000 },
-    )
-    .toBe(true);
 }
 
 export async function deleteFactoryProject(
@@ -310,17 +183,4 @@ export async function deleteFactoryProject(
   } finally {
     if (!ownedDatabase) await database.client.end({ timeout: 3 });
   }
-}
-
-export async function teardownFactoryProject(
-  request: APIRequestContext,
-  projectID: string | null | undefined,
-) {
-  if (!projectID) return;
-  await stopProjectRuntimes(request, projectID);
-  if ((await projectAttempts(request, projectID)).some((attempt) => attempt.workspaceId))
-    throw Error(
-      "Workspace Actor and Source are retained after Pause; explicit disposable Workspace teardown is unavailable. Project was not deleted",
-    );
-  await deleteFactoryProject(projectID);
 }

@@ -17,7 +17,6 @@ const nativeIntegrationExceptions = new Set([
   "native-project-releases",
   "native-skill-loading",
   "openbao",
-  "project-setup-forge",
   "substrate-coding-stop",
   "substrate-writer-input-stop",
 ]);
@@ -136,22 +135,8 @@ export function integrationLane(path: string) {
 }
 
 export const browserFiles = {
-  paid: ["agent-turn-live.spec.ts", "project-agent.spec.ts"],
-  native: [
-    "runtime-console.spec.ts",
-    "delivery.spec.ts",
-    "workspace-startup.live.spec.ts",
-    "starter-editor.live.spec.ts",
-    "stabilization.live.spec.ts",
-    "contributor-implementation.live.spec.ts",
-    // These read the retained installation's Forgejo token and listener.
-    "project-knowledge.spec.ts",
-    "project-runtime.spec.ts",
-  ],
+  native: [] as string[],
 };
-// These retain their ordinary UI cases in the default lane; only @paid cases
-// require the paid lane. They must also be discoverable by that explicit lane.
-export const mixedPaidBrowserFiles = ["ticket-requirements-journey.spec.ts"];
 export function browserLane(path: string) {
   const name = basename(path);
   for (const [lane, files] of Object.entries(browserFiles)) if (files.includes(name)) return lane;

@@ -98,28 +98,6 @@ export function buildAgentEmptyMessage(view: AgentView) {
   }[view.state];
 }
 
-export function buildAgentActivityNotice(view: AgentView) {
-  if (view.messagesAvailable) return undefined;
-  if (
-    !view.sessionAvailable &&
-    view.messages.length === 0 &&
-    (view.state === "idle" || view.state === "starting")
-  )
-    return undefined;
-  if (
-    (view.runtimeState === "stopped" ||
-      view.runtimeState === "paused" ||
-      view.runtimeState === "pausing") &&
-    view.sessionAvailable
-  )
-    return view.messages.length
-      ? "Showing the last recorded activity from this session."
-      : "Activity will load when the workspace resumes.";
-  return view.messages.length
-    ? "Live activity unavailable. Showing last known output."
-    : "Live activity temporarily unavailable.";
-}
-
 export function buildAgentActivityStopped(view: AgentView) {
   return view.state === "stopped" && view.runtimeState === "stopped" && !view.stopPending;
 }

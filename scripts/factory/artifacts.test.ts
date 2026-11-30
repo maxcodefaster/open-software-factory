@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,7 +11,6 @@ import {
   runtimeArtifactNames,
   runtimeArtifactsSchema,
 } from "./artifacts";
-import { createInstallation, loadInstallation } from "./installation";
 
 test("native installations require the complete six-role generation, including prepared Starter images", async () => {
   const names = [
@@ -162,40 +161,6 @@ test("release bundles validate completely and replace future defaults as one gen
       installRuntimeArtifacts(directory, { ...next, "runtime-host": "invalid" }),
     ).rejects.toThrow();
     expect(await publishedRuntimeArtifacts(directory)).toEqual(next);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("bundle replacement leaves retained installation image identities byte-for-byte unchanged", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "factory-retained-artifacts-"));
-  const original = runtimeArtifactsSchema.parse(
-    Object.fromEntries(
-      runtimeArtifactNames.map((name) => [
-        name,
-        `registry.example/${name}@sha256:${"a".repeat(64)}`,
-      ]),
-    ),
-  );
-  try {
-    const retained = await createInstallation(directory, "owned-artifacts", {
-      runtimeImage: original["runtime-host"],
-      browserImage: original["browser-tools"],
-    });
-    const identity = join(directory, ".factory/installations/owned-artifacts/installation.json");
-    const bytes = await readFile(identity);
-    const next = runtimeArtifactsSchema.parse(
-      Object.fromEntries(
-        runtimeArtifactNames.map((name) => [
-          name,
-          `registry.example/${name}@sha256:${"b".repeat(64)}`,
-        ]),
-      ),
-    );
-    await installRuntimeArtifacts(directory, next);
-    expect(await requirePublishedRuntimeArtifacts(directory)).toEqual(next);
-    expect(await loadInstallation(directory, "owned-artifacts")).toEqual(retained);
-    expect(await readFile(identity)).toEqual(bytes);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

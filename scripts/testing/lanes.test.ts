@@ -285,9 +285,6 @@ test("explicit lanes keep paid calls and retained-installation restarts outside 
   expect(integrationLane("test/integration/substrate-adapter.test.ts")).toBe("controllers");
   expect(integrationLane("test/integration/project-environments.live.test.ts")).toBe("live");
   expect(integrationLane("test/integration/openbao.test.ts")).toBe("native");
-  expect(browserLane("agent-turn-live.spec.ts")).toBe("paid");
-  expect(browserLane("project-agent.spec.ts")).toBe("paid");
-  expect(browserLane("runtime-console.spec.ts")).toBe("native");
   expect(browserLane("skill-settings.spec.ts")).toBe("ui");
   expect(() => browserLane("unclassified.live.spec.ts")).toThrow("Unclassified");
 });

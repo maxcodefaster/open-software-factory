@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { CommandError } from "../../apps/factory/src/command-error";
 import type { FactoryServices } from "../../apps/factory/src/server-functions/context";
 import { type ServerResult, serverCall } from "../../apps/factory/src/server-functions/result";
-import { recoverWorkspaceSource } from "../../apps/factory/src/source-recovery";
 import { createWorkspaceService } from "../../apps/factory/src/workspace/service";
 import {
   compiledFactoryEndpoint,
@@ -130,9 +129,7 @@ test("compiled Workspace commands retry the retained Source and only stop the in
   ]);
   effects.length = 0;
   const cancellation = new AbortController();
-  await recoverWorkspaceSource(workspace, cancellation.signal, {
-    ensure: (id, signal) => call("ensureWorkspaceSource", [id], signal),
-  });
+  await call("ensureWorkspaceSource", [workspace], cancellation.signal);
   expect(effects).toEqual([["source-ensure", workspace, actor]]);
   expect(await call("getWorkspaceSource", [workspace])).toMatchObject({ epoch: 1, state: "ready" });
   expect("stopSource" in service).toBe(false);

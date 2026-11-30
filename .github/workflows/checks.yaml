@@ -1,6 +1,5 @@
 name: Verify Factory
-# Runs for release publication (called from images.yaml) and on demand. Every commit is judged
-# locally by `bun run beta:gate`; GitHub runs these lanes only for a tagged release.
+# Runs for release publication (called from images.yaml) and on demand.
 on:
   workflow_dispatch:
   workflow_call:

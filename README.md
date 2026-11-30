@@ -125,7 +125,7 @@ Always invoke commands via `mise exec --` to use the pinned toolchain.
 | --- | --- |
 | `mise exec -- bun run test:unit` | Fast unit and domain tests (no external services). |
 | `mise exec -- bun run test:controllers [path]` | Database & controller integration tests. Pass an exact file/filter (e.g. `test/integration/inbox.test.ts`), or shard in parallel with `--shard=1/2` and `--shard=2/2`. |
-| `mise exec -- bun run test:browser [spec]` | Playwright UI journeys against an owned fixture (`test:browser:native` and `test:browser:paid` for native/paid lanes). Supports Playwright `--shard` args. |
+| `mise exec -- bun run test:browser [spec]` | Playwright UI journeys against an owned fixture. Supports Playwright `--shard` args. |
 | `mise exec -- bun run test:native [filter]` | Native service/runtime integration tests (`runtime:conformance` runs Substrate adapter & Workspace conformance). See [deploy/substrate/README.md](deploy/substrate/README.md). |
 | `mise exec -- bun run check:integration` | Runs `check` plus the full controller suite. |
 
