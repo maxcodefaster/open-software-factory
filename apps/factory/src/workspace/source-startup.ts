@@ -202,8 +202,10 @@ export async function sourceStartupConfiguration(
       }
     }
   }
-  const content = await readFile(forward, ".factory/system.json");
-  const actorTemplate = await readActorTemplate(forward, actorTemplatePath);
+  const [content, actorTemplate] = await Promise.all([
+    readFile(forward, ".factory/system.json"),
+    readActorTemplate(forward, actorTemplatePath),
+  ]);
   return {
     systemContract: content === undefined ? null : parseSystemContract(content.toString("utf8")),
     actorTemplate,

@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Loading, Show } from "solid-js";
 import { defaultDesktopBackgroundKey } from "#interface-domain/background";
 import { factoryIdentityClient } from "../auth-client";
+import { plainErrorFor } from "../command-error";
 import { getMCPAuthorization } from "../server-functions/access";
 import { serverCall } from "../server-functions/result";
 
@@ -39,7 +40,7 @@ export function MCPAuthorization(props: { query: string; userName: string }) {
         throw new Error("Authorization has no confirmed redirect.");
       window.location.assign(data.url);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "MCP authorization could not complete.");
+      setError(cause ? plainErrorFor(cause) : "MCP authorization could not complete.");
       setBusy(false);
     }
   }

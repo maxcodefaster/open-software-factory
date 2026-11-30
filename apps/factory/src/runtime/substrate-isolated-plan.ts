@@ -173,7 +173,9 @@ export async function buildIsolatedProvisionPlan(options: {
     version: currentEnvironment?.version ?? 0,
     secretKey: currentEnvironment?.secretKey ?? null,
   };
-  const factoryOrigin = `https://${new URL(selected.connectorURL).host}`;
+  const connectorURL = new URL(selected.connectorURL);
+  const factoryOrigin = `https://${connectorURL.host}`;
+  const runtimeAllowedHost = `.runtime.${connectorURL.hostname}`;
   const contract =
     purpose.isolatedKind === "staging"
       ? await readContract(scope.repository, scope.revision)
@@ -255,7 +257,14 @@ export async function buildIsolatedProvisionPlan(options: {
     processes: declaration
       ? declaration.processes.map((process) => ({
           ...process,
-          ...(origins ? { env: { FACTORY_APP_ORIGINS: JSON.stringify(origins) } } : {}),
+          ...(origins
+            ? {
+                env: {
+                  FACTORY_APP_ORIGINS: JSON.stringify(origins),
+                  __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: runtimeAllowedHost,
+                },
+              }
+            : {}),
         }))
       : publicationProcess
         ? [publicationProcess]

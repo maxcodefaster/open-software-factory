@@ -13,12 +13,7 @@ import * as monaco from "@theia/monaco-editor-core";
 import type { MessageConnection } from "#factory-jsonrpc";
 import { type FactoryLanguage, languagePreset } from "./factory-language";
 import { languageConnection, languageRequest } from "./factory-language-connection";
-import {
-  FactoryRuntimeContext,
-  factoryRuntimeContext,
-  factoryRuntimePath,
-  readyRuntime,
-} from "./factory-runtime-context";
+import { factoryRuntimeContext, factoryRuntimePath, readyRuntime } from "./factory-runtime-context";
 import { workspaceResource, workspaceScheme } from "./factory-workspace-files";
 import { factoryWriteContext } from "./factory-write-context";
 
@@ -179,12 +174,12 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
   @inject(StatusBar) private readonly status!: StatusBar;
   @inject(CommandRegistry) private readonly commands!: CommandRegistry;
   private readonly dispose = new DisposableCollection();
-  private readonly runtime = new FactoryRuntimeContext();
   private readonly enabled = new Set<string>();
   private readonly manuallyDisabled = new Set<string>();
   private readonly peers = new Map<FactoryLanguage, Peer>();
   private readonly failures = new Map<FactoryLanguage, string>();
   private workspaceID: string | undefined;
+  private lastReadyAttemptID: string | undefined;
   private activeLanguage: FactoryLanguage | undefined;
   private busy = false;
 
@@ -199,20 +194,22 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
     );
     this.dispose.push(this.editors.onCurrentEditorChanged(() => this.select()));
     this.dispose.push(
-      this.runtime.subscribe(() => {
-        this.reconcile();
-      }),
-    );
-    this.dispose.push(
       factoryRuntimeContext.subscribe((state) => {
-        if (!state || state.workspaceID !== this.workspaceID) return;
-        if (["pausing", "paused", "pause-uncertain"].includes(state.state)) {
-          // A compute Pause must not be undone by an already-enabled language connection.
-          this.enabled.delete(state.workspaceID);
-          this.closePeers();
-          this.renderStatus();
+        if (state && state.workspaceID === this.workspaceID) {
+          if (["pausing", "paused", "pause-uncertain"].includes(state.state)) {
+            // A compute Pause must not be undone by an already-enabled language connection.
+            this.enabled.delete(state.workspaceID);
+            this.lastReadyAttemptID = undefined;
+            this.closePeers();
+          } else if (
+            state.state === "ready" &&
+            (state.attemptID ?? undefined) !== this.lastReadyAttemptID
+          ) {
+            this.lastReadyAttemptID = state.attemptID ?? undefined;
+            this.failures.clear();
+          }
         }
-        void this.runtime.observe();
+        this.reconcile();
       }),
     );
     this.dispose.push(
@@ -583,8 +580,9 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
     if (workspaceID !== this.workspaceID) {
       this.closePeers();
       this.workspaceID = workspaceID;
+      this.lastReadyAttemptID = undefined;
       this.failures.clear();
-      if (workspaceID) this.runtime.select(workspaceID);
+      if (workspaceID) factoryRuntimeContext.select(workspaceID);
     }
     this.reconcile();
   }
@@ -606,7 +604,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
     this.renderStatus();
     try {
       // This is the only path which may start compute, and the action names it.
-      await this.runtime.prepare();
+      await factoryRuntimeContext.prepare();
       if (workspaceID === this.workspaceID) {
         const stale = this.peers.get(this.activeLanguage);
         if (stale && !stale.ready) this.closePeer(stale);
@@ -619,7 +617,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
   }
 
   private reconcile() {
-    const runtime = readyRuntime(this.runtime.value);
+    const runtime = readyRuntime(factoryRuntimeContext.value);
     // Auto-attach when Workspace compute is already ready (never waking paused compute),
     // unless the user explicitly paused language tools for this Workspace.
     if (
@@ -895,7 +893,7 @@ export class FactoryLanguageTools implements FrontendApplicationContribution, Re
     const name = language === "python" ? "Python" : "TypeScript";
     const peer = this.peers.get(language);
     const allowed = factoryWriteContext.allows(this.workspaceID);
-    const failure = this.failures.get(language) ?? this.runtime.value?.failure;
+    const failure = this.failures.get(language) ?? factoryRuntimeContext.value?.failure;
     const working = this.busy || Boolean(peer && !peer.ready);
     void this.status.setElement(statusID, {
       name: "Project language tools",

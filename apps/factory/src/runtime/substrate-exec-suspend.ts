@@ -9,6 +9,7 @@ import {
 } from "#runtime-kubernetes/substrate-control";
 import { type PendingWriterHandoff, requireStoppedAgentInputsIn } from "../agent/runtime-api";
 import { CommandError } from "../command-error";
+import { removeRuntimeRepository } from "./git-http";
 import {
   allow,
   binding,
@@ -312,7 +313,7 @@ export async function stopIn(
         options: { uid: saved.actorUID, version: actor.metadata.version },
       });
       if (await getActor(ctx)) throw new Error("Native Delete has not completed");
-    } else if (!saved.actorUID)
+    } else if (!saved.actorUID && !saved.createRejected)
       throw new Error(
         "Unknown create outcome retained; absent Actor without an original UID is not confirmed deletion",
       );
@@ -326,6 +327,7 @@ export async function stopIn(
         if (!(error instanceof SubstrateRPCError && error.code === "NotFound")) throw error;
       }
     }
+    await removeRuntimeRepository(ctx.attemptID).catch(() => {});
     await db
       .update(runtimeAttempt)
       .set({ deletedAt: expression`now()` })

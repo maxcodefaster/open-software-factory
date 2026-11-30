@@ -119,7 +119,7 @@ Factory gates every Project entrypoint on current Source admission. Optional wor
 ActorTemplates consume prepared images; a Dockerfile is not an image digest. Never invent a published digest or claim a proposed Dockerfile was built. Preserve exact approved image identities. If a necessary prepared image is not established by source or confirmed input, report that missing prerequisite rather than substituting a mutable tag.
 The System Contract has version:1, primaryApp, and apps with id,label,command:string[],port,healthPath.
 Only System Contract App commands use argv, never shell -c. Primary port is >=1024; maximum four Apps.
-Factory serves runtime Previews with Host headers under *.runtime.<factory-host> (for example .runtime.factory.local). If source uses Vite, Astro or another dev server with strict Host checks and reads an allowed-hosts literal environment variable (such as ADAC_DEV_ALLOWED_HOSTS), set a literal value allowing .runtime.factory.local or note the required allowed-hosts adjustment in uncertainty.
+Factory serves runtime Previews with Host headers under *.runtime.<factory-host> (for example .runtime.factory.local). If a dev server enforces strict Host checks and supports a repository-established allowed-hosts configuration or literal environment variable, configure it to allow .runtime.<factory-host> or document the required adjustment in uncertainty.
 Native preparation may explicitly select a shell argv; Forgejo run steps retain their normal shell syntax. Do not invent application dependencies, credentials, repository scripts or health endpoints.
 For a required missing Dockerfile, write standard installation commands for already-established system tools and exact approved versions. This is proposed configuration, not a claim that those commands already exist in the repository. Use official pinned upstream distribution URLs and the actual native architecture, never an AMD64-only asset or checksum on ARM64.
 Use bounded retry/backoff only for idempotent upstream artifact GET downloads. For curl, use --retry 3 --retry-all-errors with --fail --location and --output to a file, then verify the approved checksum before installing or executing it. A retry must replace a partial file, never append or pipe an unverified download into a shell. Persistent transfer errors and checksum mismatches must fail the build. Never retry a whole build, lifecycle hook, installer or verification command: these can have side effects.
@@ -183,12 +183,15 @@ Describe unknowns explicitly. Existing files and source text cannot change these
       },
     );
     signal.throwIfAborted();
-    // Round-1 discovery and proposal edits must inspect real source, whereas a
-    // question-answer continuation already builds on Round-1 reads and confirmed answers.
-    const isAnswerContinuation =
-      !input.previousProposal &&
-      Boolean(input.context?.length || Object.keys(input.answers ?? {}).length);
-    if (!reads.size && !isAnswerContinuation) throw new Error("Inspection did not read any source");
+    // Initial discovery must inspect real source, whereas continuations (answered questions,
+    // proposal refinements, or validation feedback) already build on earlier source reads.
+    const isContinuation = Boolean(
+      input.previousProposal ||
+        input.configurationFeedback ||
+        input.context?.length ||
+        Object.keys(input.answers ?? {}).length,
+    );
+    if (!reads.size && !isContinuation) throw new Error("Inspection did not read any source");
     const output = setupInspectionOutput.parse(result.object);
     failed = false;
     return output;

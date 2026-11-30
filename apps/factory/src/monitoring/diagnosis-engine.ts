@@ -66,7 +66,7 @@ export async function diagnoseMonitoringIncident(input: MonitoringDiagnosisInput
   tools["find_application_code"] = createTool({
     id: "find_application_code",
     description:
-      "List application file paths in this Project's current default-branch source at an exact commit. This is a filename filter, not semantic or code-content search. Every whitespace-separated term must occur literally in the path. Start with the exact file path from the monitoring source. If no paths match, retry a shorter filename fragment or an empty query to list the available application files. Do not combine a file path with function names, symptoms or prose.",
+      "List application file paths in this Project's current default-branch source at an exact commit. This is a filename search, not semantic or code-content search. Results are ranked by how many whitespace-separated terms match the path. Start with the exact file path from the monitoring source. If no paths match, retry a shorter filename fragment or an empty query to list the available application files. Do not combine a file path with function names, symptoms or prose.",
     inputSchema: z
       .object({
         query: z

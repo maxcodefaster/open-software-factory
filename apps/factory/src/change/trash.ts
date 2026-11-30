@@ -74,10 +74,22 @@ export function createTicketTrashController(
         .select({ id: change.id })
         .from(change)
         .where(eq(change.ticketId, ticketID));
-      for (const change of changes) await agent.stop(change.id);
-      for (const change of changes) await verification.stopForTrash(change.id);
+      const failures: unknown[] = [];
+      for (const settled of await Promise.allSettled(changes.map((item) => agent.stop(item.id)))) {
+        if (settled.status === "rejected") failures.push(settled.reason);
+      }
+      for (const settled of await Promise.allSettled(
+        changes.map((item) => verification.stopForTrash(item.id)),
+      )) {
+        if (settled.status === "rejected") failures.push(settled.reason);
+      }
       const attempts = await unstoppedAttempts(ticketID);
-      for (const attempt of attempts) await runtime.stop(attempt.id);
+      for (const settled of await Promise.allSettled(
+        attempts.map((item) => runtime.stop(item.id)),
+      )) {
+        if (settled.status === "rejected") failures.push(settled.reason);
+      }
+      if (failures.length) throw failures[0];
       for (let observation = 0; observation < 60 && !closed; observation += 1) {
         const [work] = await unstoppedAttempts(ticketID).limit(1);
         if (!work) {

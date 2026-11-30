@@ -182,7 +182,9 @@ export async function prepareWorkspaceProvisionPlan(options: {
     currentEnvironment ?? { version: 0, secretKey: null };
   const apps = systemContract === null ? [] : systemContract.apps;
   const appName = (id: string) => (id === systemContract?.primaryApp ? "app" : `app-${id}`);
-  const factoryOrigin = `https://${new URL(config.connectorURL).host}`;
+  const connectorURL = new URL(config.connectorURL);
+  const factoryOrigin = `https://${connectorURL.host}`;
+  const runtimeAllowedHost = `.runtime.${connectorURL.hostname}`;
   const origins =
     systemContract === null
       ? undefined
@@ -200,7 +202,14 @@ export async function prepareWorkspaceProvisionPlan(options: {
     name: appName(app.id),
     label: app.label,
     command: app.command,
-    ...(origins ? { env: { FACTORY_APP_ORIGINS: JSON.stringify(origins) } } : {}),
+    ...(origins
+      ? {
+          env: {
+            FACTORY_APP_ORIGINS: JSON.stringify(origins),
+            __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: runtimeAllowedHost,
+          },
+        }
+      : {}),
   }));
   const agent = changeID
     ? await agentConfiguration(

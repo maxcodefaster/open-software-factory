@@ -29,6 +29,12 @@ describe("plainErrorMessage", () => {
     expect(plainErrorMessage("Cannot read properties of undefined (reading 'id')")).toBe(
       "Factory could not complete that action. Try again.",
     );
+    expect(plainErrorFor(new TypeError("Failed to construct 'URL': Invalid URL"))).toBe(
+      "Factory could not complete that action. Try again.",
+    );
+    expect(plainErrorFor(new RangeError("Maximum call stack size exceeded"))).toBe(
+      "Factory could not complete that action. Try again.",
+    );
     expect(
       plainErrorMessage("Zero was unable to connect for 60 seconds and was disconnected"),
     ).toBe("Live updates paused. Your drafts are saved and we'll reconnect automatically.");

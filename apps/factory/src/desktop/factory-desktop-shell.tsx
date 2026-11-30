@@ -1,5 +1,5 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
-import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import type { CodingReasoning } from "#conversation-domain/model-settings";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
 import { AttachmentProvider } from "../attachments/ui";
@@ -178,10 +178,10 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
         }
       };
       window.addEventListener("keydown", onKeyDown);
-      onCleanup(() => {
+      return () => {
         clearChord();
         window.removeEventListener("keydown", onKeyDown);
-      });
+      };
     },
   );
 

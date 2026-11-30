@@ -81,20 +81,24 @@ export async function starterFiles(input?: { platform: string; images: unknown }
   const root = resolve(import.meta.dir, "../../../../templates/starter-app");
   const files: { path: string; content: string }[] = [];
   async function walk(directory: string, prefix = "") {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (
-        ["node_modules", "dist", ".output", ".tanstack", ".git"].includes(entry.name) ||
-        entry.name.startsWith(".env")
-      )
-        continue;
-      if (entry.isSymbolicLink()) throw new Error("Starter contains a symlink");
-      const path = prefix + entry.name;
-      if (entry.isDirectory()) await walk(resolve(directory, entry.name), `${path}/`);
-      else if (entry.isFile())
-        files.push({ path, content: await readFile(resolve(directory, entry.name), "utf8") });
-    }
+    const entries = await readdir(directory, { withFileTypes: true });
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (
+          ["node_modules", "dist", ".output", ".tanstack", ".git"].includes(entry.name) ||
+          entry.name.startsWith(".env")
+        )
+          return;
+        if (entry.isSymbolicLink()) throw new Error("Starter contains a symlink");
+        const path = prefix + entry.name;
+        if (entry.isDirectory()) await walk(resolve(directory, entry.name), `${path}/`);
+        else if (entry.isFile())
+          files.push({ path, content: await readFile(resolve(directory, entry.name), "utf8") });
+      }),
+    );
   }
   await walk(root);
+  files.sort((left, right) => left.path.localeCompare(right.path));
   if (files.some((file) => file.path === ".factory/actor-template.json"))
     throw new Error("Starter ActorTemplate must use the selected published image catalog");
   files.push({ path: ".factory/actor-template.json", content: actorTemplate(images) });

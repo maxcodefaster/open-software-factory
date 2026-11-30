@@ -237,36 +237,38 @@ export async function verifyRetainedWorkspaceResources(
 ) {
   const sharedAtespace = Boolean(options?.sharedAtespace);
   const templateName = options?.templateName ?? original.template?.metadata.name ?? "runtime";
-  for (const kind of boundNativeProvisioningKinds) {
-    const method =
-      kind === "atespace"
-        ? "GetAtespace"
-        : kind === "policy"
-          ? "GetAtespaceAccessPolicy"
-          : "GetActorTemplate";
-    const request =
-      kind === "atespace"
-        ? { atespace: { name: atespace } }
-        : kind === "policy"
-          ? { atespace: { name: atespace }, name: "default" }
-          : { actorTemplate: { atespace, name: templateName } };
-    const actual = nativeResource.parse(await editor(method, request));
-    requireRetainedResourceIdentity(
-      actual,
-      original[kind],
-      original[`${kind}AttemptedAt`],
-      kind === "atespace" ? atespace : kind === "policy" ? "default" : templateName,
-      kind === "template" ? atespace : undefined,
-      sharedAtespace && kind !== "template",
-    );
-    if (
-      kind === "policy" &&
-      !isDeepStrictEqual(actual["bindings"], [{ role: "editor", members: [editorPrincipal] }])
-    )
-      throw new Error("Native Editor grant differs from immutable provisioning intent");
-    if (kind === "template" && substrateTemplateSHA256(actual) !== templateSHA256)
-      throw new Error("Native ActorTemplate spec differs from immutable provisioning intent");
-  }
+  await Promise.all(
+    boundNativeProvisioningKinds.map(async (kind) => {
+      const method =
+        kind === "atespace"
+          ? "GetAtespace"
+          : kind === "policy"
+            ? "GetAtespaceAccessPolicy"
+            : "GetActorTemplate";
+      const request =
+        kind === "atespace"
+          ? { atespace: { name: atespace } }
+          : kind === "policy"
+            ? { atespace: { name: atespace }, name: "default" }
+            : { actorTemplate: { atespace, name: templateName } };
+      const actual = nativeResource.parse(await editor(method, request));
+      requireRetainedResourceIdentity(
+        actual,
+        original[kind],
+        original[`${kind}AttemptedAt`],
+        kind === "atespace" ? atespace : kind === "policy" ? "default" : templateName,
+        kind === "template" ? atespace : undefined,
+        sharedAtespace && kind !== "template",
+      );
+      if (
+        kind === "policy" &&
+        !isDeepStrictEqual(actual["bindings"], [{ role: "editor", members: [editorPrincipal] }])
+      )
+        throw new Error("Native Editor grant differs from immutable provisioning intent");
+      if (kind === "template" && substrateTemplateSHA256(actual) !== templateSHA256)
+        throw new Error("Native ActorTemplate spec differs from immutable provisioning intent");
+    }),
+  );
 }
 
 export async function provisionAndPrepareBoundResources<T extends BoundNativeProvisioningFacts>(

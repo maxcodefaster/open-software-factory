@@ -811,11 +811,12 @@ test.each(["investigator", "writer"] as const)(
         return { output: { issues: [] } };
       },
     });
-    // Three tool rounds, then one answer with tools switched off.
-    expect(readers).toHaveLength(4);
+    // Bounded tool rounds, then one answer with tools switched off.
+    const expectedRounds = role === "investigator" ? 6 : 3;
+    expect(readers).toHaveLength(expectedRounds + 1);
     expect(result.published).toHaveLength(1);
     const stats = result.progress.at(-1)?.stats;
-    expect(stats?.toolRounds).toBeGreaterThanOrEqual(3);
+    expect(stats?.toolRounds).toBeGreaterThanOrEqual(expectedRounds);
   },
 );
 

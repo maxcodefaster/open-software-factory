@@ -104,10 +104,24 @@ export function createSourceHostManager(
     const output = await open(file, "wx", 0o600);
     const hash = createHash("sha256");
     try {
-      for (let i = 0; i < saved.bundle.chunks.length; i++) {
-        const bytes = checkedBundle(await objects.read(objectKey(saved, `chunk-${i}`)), saved, i);
-        hash.update(bytes);
-        await output.writeFile(bytes);
+      for (let offset = 0; offset < saved.bundle.chunks.length; offset += 8) {
+        const count = Math.min(8, saved.bundle.chunks.length - offset);
+        const batch = await Promise.all(
+          Array.from({ length: count }, (_, index) =>
+            objects.read(objectKey(saved, `chunk-${offset + index}`)),
+          ),
+        );
+        for (let index = 0; index < batch.length; index++) {
+          const chunk = batch[index];
+          if (!chunk)
+            throw new CommandError(
+              "unavailable",
+              "Source bundle chunk is unavailable; old data retained",
+            );
+          const bytes = checkedBundle(chunk, saved, offset + index);
+          hash.update(bytes);
+          await output.writeFile(bytes);
+        }
       }
       await output.sync();
     } finally {
@@ -268,7 +282,12 @@ export function createSourceHostManager(
       throw new CommandError("unavailable", "Independent Source connection is unconfirmed");
     })();
     hosts.set(state.workspaceID, host);
-    await host.ready;
+    try {
+      await host.ready;
+    } catch (error) {
+      await stopHost(state.workspaceID);
+      throw error;
+    }
     return host;
   }
 
@@ -306,7 +325,7 @@ export function createSourceHostManager(
     ensureService,
     request,
     async close() {
-      for (const workspace of hosts.keys()) await stopHost(workspace);
+      await Promise.allSettled([...hosts.keys()].map((workspace) => stopHost(workspace)));
     },
   };
 }

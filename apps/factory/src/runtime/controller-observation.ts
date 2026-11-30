@@ -88,8 +88,10 @@ export function createProjectRepositoryReader(forge: ForgeClient, forgeOwner: st
       revision: string,
       actorTemplatePath: string,
     ) {
-      const systemContract = await readWorkspaceContract(repositoryURL, revision);
-      const content = await readWorkspaceFile(repositoryURL, revision, actorTemplatePath);
+      const [systemContract, content] = await Promise.all([
+        readWorkspaceContract(repositoryURL, revision),
+        readWorkspaceFile(repositoryURL, revision, actorTemplatePath),
+      ]);
       return {
         systemContract,
         actorTemplate:

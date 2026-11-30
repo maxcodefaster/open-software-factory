@@ -166,20 +166,39 @@ export function createDeliveryPromotion(
     promotion: { id: string; previousAttemptID: string | null },
   ) {
     try {
-      if (promotion.previousAttemptID) await runtime.stop(promotion.previousAttemptID);
-      if (change.runtimeAttemptID) await runtime.pause(change.runtimeAttemptID);
+      const failures: unknown[] = [];
+      const record = (settled: PromiseSettledResult<unknown>) => {
+        if (settled.status === "rejected") failures.push(settled.reason);
+      };
       const verifications = await database.db
         .select({
+          id: verification.id,
           runtimeAttemptID: verification.runtimeAttemptId,
           runnerID: verification.runnerId,
         })
         .from(verification)
         .where(eq(verification.changeId, change.id));
+      const steps: Promise<unknown>[] = [];
+      if (promotion.previousAttemptID) steps.push(runtime.stop(promotion.previousAttemptID));
+      if (change.runtimeAttemptID) steps.push(runtime.pause(change.runtimeAttemptID));
       for (const recorded of verifications) {
-        if (recorded.runtimeAttemptID) await runtime.stop(recorded.runtimeAttemptID);
-        if (recorded.runnerID) await forge.deleteRunner(repository, Number(recorded.runnerID));
+        if (recorded.runtimeAttemptID) steps.push(runtime.stop(recorded.runtimeAttemptID));
+        if (recorded.runnerID) {
+          steps.push(
+            forge
+              .deleteRunner(repository, Number(recorded.runnerID))
+              .then(() =>
+                database.db
+                  .update(verification)
+                  .set({ runnerId: null, updatedAt: query`now()` })
+                  .where(eq(verification.id, recorded.id)),
+              ),
+          );
+        }
       }
-      await retireBranch(change.id);
+      for (const settled of await Promise.allSettled(steps)) record(settled);
+      for (const settled of await Promise.allSettled([retireBranch(change.id)])) record(settled);
+      if (failures.length) throw failures[0];
       await database.db
         .update(operationTable)
         .set({ error: null, updatedAt: query`now()` })

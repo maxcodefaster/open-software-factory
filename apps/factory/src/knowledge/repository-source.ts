@@ -135,29 +135,49 @@ export function createKnowledgeRepository(
   }
 
   async function sourceBundle(projectID: string, commitSha: string, pages: WikiPageSnapshot[]) {
-    const current = await inventory(projectID, commitSha);
-    if (current.files.length > 8_000 || JSON.stringify(pages).length > 240_000)
-      throw new Error("Project exceeds the bounded Wiki analysis size");
+    const [current, [previous]] = await Promise.all([
+      inventory(projectID, commitSha),
+      database.db
+        .select({ commit: expression<string>`${operation.payload}->>'sourceCommitSha'` })
+        .from(operation)
+        .where(and(projectGenerationWhere(projectID), eq(operation.state, "succeeded")))
+        .orderBy(desc(operation.completedAt))
+        .limit(1),
+    ]);
     const candidates = current.files.filter(
       (file) =>
-        file.size <= 80_000 &&
-        (file.path === current.project.actorTemplatePath ||
-          readableCodePath(file.path) ||
-          /\.mod$/i.test(file.path)) &&
+        file.size <= 512_000 &&
+        (file.path === current.project.actorTemplatePath || readableCodePath(file.path)) &&
         !file.path
           .split("/")
-          .some((part) => ["node_modules", "vendor", "dist", "build", ".git"].includes(part)) &&
+          .some((part) =>
+            [
+              "node_modules",
+              "vendor",
+              "dist",
+              "build",
+              ".git",
+              ".next",
+              ".nuxt",
+              ".output",
+              ".astro",
+              ".svelte-kit",
+              ".turbo",
+              ".cache",
+              "coverage",
+              "target",
+              "__pycache__",
+              ".venv",
+              "venv",
+            ].includes(part),
+          ) &&
         !/(^|\/)\.env(?:$|\.)/i.test(file.path) &&
-        !/(^|\/)(.*lock.*|.*\.min\.(?:[jt]s|css)|.*\.map|.*secret.*|.*credentials.*)$/i.test(
+        !/(^|\/)(?:package-lock\.json|pnpm-lock\.yaml|npm-shrinkwrap\.json|go\.sum|[^/]+\.lock|.*\.min\.(?:[jt]s|css)|.*\.map)$/i.test(
           file.path,
         ),
     );
-    const [previous] = await database.db
-      .select({ commit: expression<string>`${operation.payload}->>'sourceCommitSha'` })
-      .from(operation)
-      .where(and(projectGenerationWhere(projectID), eq(operation.state, "succeeded")))
-      .orderBy(desc(operation.completedAt))
-      .limit(1);
+    if (candidates.length > 16_000 || JSON.stringify(pages).length > 480_000)
+      throw new Error("Project exceeds the bounded Wiki analysis size");
     const previousFiles = previous ? (await inventory(projectID, previous.commit)).files : [];
     const old = new Map(previousFiles.map((file) => [file.path, file.sha]));
     const next = new Map(current.files.map((file) => [file.path, file.sha]));
@@ -208,33 +228,44 @@ export function createKnowledgeRepository(
       });
     }
     const nativePaths = new Set([current.project.actorTemplatePath, ".factory/system.json"]);
-    const seedPriority = (path: string) => {
-      if (nativePaths.has(path)) return 0;
-      if (/^readme(?:\.md)?$/i.test(path)) return 1;
-      if (/^(?:package\.json|go\.mod|pyproject\.toml|cargo\.toml)$/i.test(path)) return 2;
-      if (/^(?:astro|vite|next)\.config\.[mc]?[jt]s$/i.test(path)) return 3;
-      if (/^docs\/(?:architecture|overview)\.mdx?$/i.test(path)) return 4;
-      if (/^apps\/[^/]+\/(?:package\.json|readme(?:\.md)?)$/i.test(path)) return 5;
-      if (/^(?:infra|e2e|scripts)\//i.test(path)) return 9;
-      return 6;
-    };
-    const initial = candidates
-      .filter(
-        (file) =>
-          nativePaths.has(file.path) ||
-          /(^|\/)(readme(?:\.md)?|package\.json|go\.mod|pyproject\.toml|cargo\.toml|system\.json|main\.[a-z]+|index\.[jt]sx?)$/i.test(
-            file.path,
-          ) ||
-          /^(?:astro|vite|next)\.config\.[mc]?[jt]s$/i.test(file.path) ||
-          /^docs\/(?:architecture|overview)\.mdx?$/i.test(file.path),
-      )
+    const isSeedCandidate = (path: string) =>
+      nativePaths.has(path) ||
+      /(^|\/)(?:readme(?:\.mdx?)?|package\.json|go\.mod|pyproject\.toml|cargo\.toml|pom\.xml|build\.gradle(?:\.kts)?|composer\.json|gemfile|mix\.exs|package\.swift|pubspec\.yaml|deno\.jsonc?|makefile|justfile|dockerfile|containerfile|system\.json|main\.[a-z]+|index\.[jt]sx?)$/i.test(
+        path,
+      );
+    // Structural breadth-first seeding: native Factory config and root manifests/README first,
+    // then one shallow manifest/README per distinct top-level directory so no single folder
+    // crowds out the rest of a multi-component repository.
+    const eligible = candidates
+      .filter((file) => isSeedCandidate(file.path))
       .sort(
         (left, right) =>
-          seedPriority(left.path) - seedPriority(right.path) ||
+          Number(nativePaths.has(right.path)) - Number(nativePaths.has(left.path)) ||
           left.path.split("/").length - right.path.split("/").length ||
           left.path.localeCompare(right.path),
-      )
-      .slice(0, 8);
+      );
+    const initial: typeof eligible = [];
+    const seenTopDirs = new Set<string>();
+    const deferred: typeof eligible = [];
+    for (const file of eligible) {
+      const parts = file.path.split("/");
+      if (nativePaths.has(file.path) || parts.length === 1) {
+        initial.push(file);
+      } else {
+        const topDir = parts[0] ?? "";
+        if (!seenTopDirs.has(topDir)) {
+          seenTopDirs.add(topDir);
+          initial.push(file);
+        } else {
+          deferred.push(file);
+        }
+      }
+      if (initial.length >= 8) break;
+    }
+    for (const file of deferred) {
+      if (initial.length >= 8) break;
+      initial.push(file);
+    }
     const sources = await readFiles(initial.map((file) => file.path));
     return {
       ...current,

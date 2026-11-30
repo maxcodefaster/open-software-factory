@@ -14,7 +14,7 @@ export function applicationFixPath(path: string) {
     /(?:secret|credential|private[-_]?key|auth[-_]?policy)/i.test(path)
   )
     return false;
-  return /\.(?:tsx?|jsx?|mjs|cjs|go|py|rs|java|kt|cs|html|css|scss|svelte|vue|rb|php|exs?)$/i.test(
+  return /\.(?:tsx?|jsx?|mjs|cjs|go|py|rs|java|kt|cs|html|css|scss|sass|less|pcss|svelte|vue|astro|rb|php|exs?|swift|dart|zig|scala|c|h|cc|cpp|hpp|templ|erb|hbs|jinja2?|twig)$/i.test(
     path,
   );
 }

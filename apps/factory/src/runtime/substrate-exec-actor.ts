@@ -107,9 +107,13 @@ export function locked<T>(
 }
 
 export async function profile(ctx: SubstrateExecContext) {
-  const space = z
-    .object({ metadata: nativeMetadata })
-    .parse(await ctx.call("GetAtespace", { atespace: { name: ctx.atespace } }));
+  const [rawSpace, rawTemplate] = await Promise.all([
+    ctx.call("GetAtespace", { atespace: { name: ctx.atespace } }),
+    ctx.call("GetActorTemplate", {
+      actorTemplate: { atespace: ctx.atespace, name: ctx.templateName },
+    }),
+  ]);
+  const space = z.object({ metadata: nativeMetadata }).parse(rawSpace);
   const template = z
     .object({
       metadata: nativeMetadata,
@@ -125,11 +129,7 @@ export async function profile(ctx: SubstrateExecContext) {
         .passthrough(),
     })
     .passthrough()
-    .parse(
-      await ctx.call("GetActorTemplate", {
-        actorTemplate: { atespace: ctx.atespace, name: ctx.templateName },
-      }),
-    );
+    .parse(rawTemplate);
   if (
     space.metadata.name !== ctx.atespace ||
     space.metadata.uid !== ctx.config.atespaceUID ||

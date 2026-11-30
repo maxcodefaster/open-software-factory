@@ -47,10 +47,12 @@ export function readableCodePath(path: string) {
     !/(^|\/)(\.env($|\.)|.*(?:secret|credential|private[-_]?key).*|.*\.(?:pem|key|p12|pfx))$/i.test(
       path,
     ) &&
-    (/\.(?:mdx?|tsx?|jsx?|mjs|cjs|json|ya?ml|toml|go|py|rs|java|kt|cs|sh|sql|html|css|astro|svelte|vue|rb|php|exs?|tf)$/i.test(
+    (/\.(?:mdx?|tsx?|jsx?|mjs|cjs|jsonc?|ya?ml|toml|go|mod|py|rs|java|kt|cs|sh|bash|zsh|sql|html|css|scss|sass|less|pcss|astro|svelte|vue|rb|php|exs?|tf|hcl|tfvars|proto|graphql|gql|prisma|nix|dart|lua|zig|swift|scala|sbt|gradle|groovy|c|h|cc|cpp|hpp|ejs|hbs|pug|erb|jinja2?|njk|twig|templ|xml|ini|cfg|conf|properties|rst|adoc|txt)$/i.test(
       path,
     ) ||
-      /(?:^|\/)readme$/i.test(path) ||
+      /(?:^|\/)(?:readme|Makefile|Justfile|Gemfile|Rakefile|Procfile|Caddyfile|Jenkinsfile|CMakeLists\.txt)$/i.test(
+        path,
+      ) ||
       /(?:^|\/)(?:Dockerfile|Containerfile)(?:\.[^/]+)?$/i.test(path))
   );
 }

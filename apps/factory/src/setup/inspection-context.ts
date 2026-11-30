@@ -3,7 +3,9 @@ import {
   setupFeedbackKey,
   setupInspectionOutput,
 } from "#project-domain/setup";
+import { SubstrateProjectTemplateError } from "#runtime-kubernetes/substrate-project-template";
 import { SystemContractError } from "#system-contract/system-contract";
+import { CommandError, plainErrorMessage } from "../command-error";
 import { readableCodePath } from "../knowledge/code-read";
 import {
   configurationPath,
@@ -37,6 +39,10 @@ export function formatInspectionFailure(cause: unknown, signal: AbortSignal | un
   if (cause instanceof SetupConfigurationError) return cause.recovery;
   if (cause instanceof SystemContractError && cause.message.trim().length > 0)
     return `Proposed System Contract was invalid (${cause.message}). Previous answers and source are unchanged; retry when ready.`;
+  if (cause instanceof SubstrateProjectTemplateError && cause.message.trim().length > 0)
+    return `Proposed ActorTemplate was invalid (${cause.message}). Previous answers and source are unchanged; retry when ready.`;
+  if (cause instanceof CommandError && cause.message.trim().length > 0)
+    return plainErrorMessage(cause.message, cause.reason);
   return "Inspection could not finish. Previous answers and source are unchanged; retry when ready.";
 }
 

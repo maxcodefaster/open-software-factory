@@ -287,6 +287,7 @@ export function createRepositoryRegistration(options: {
           : "Repository setup could not finish. Check repository access.",
         excludeCreated: true,
       });
+      if (!ambiguous) await removeCredential(row).catch(() => {});
     }
   }
 

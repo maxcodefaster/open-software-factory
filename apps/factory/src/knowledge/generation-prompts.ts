@@ -10,10 +10,10 @@ export const planCheckSources = { perFile: 2_000, total: 16_000 };
 // Tool rounds an agent may spend before it must answer. Every round is a sequential provider call.
 export const toolRoundLimits: Record<string, number> = {
   "topic-planner": 8,
-  investigator: 3,
-  writer: 2,
-  checker: 2,
-  "topic-plan-checker": 2,
+  investigator: 6,
+  writer: 3,
+  checker: 3,
+  "topic-plan-checker": 4,
 };
 // A topic with at most this many seed files is investigated and written by one agent run.
 export const mergedTopicPaths = 8;
@@ -126,7 +126,7 @@ export const wikiPlanFinalReviewTask = `${wikiPlanReviewTask} This is the final 
 
 export const wikiPlannerTask =
   "Research manifests and core flows, then plan only useful affected topics. A new Wiki needs a concise overview plus child guides for each substantial product capability, application area, system architecture/data flow, and local development/verification workflow that cannot fit coherently in the overview. " +
-  "For multi-app or multi-domain repositories (multiple apps/*, packages/*, or rich docs/*), a single overview page pointing readers at repository Markdown files is incomplete—plan focused child guides synthesizing the actual product and architecture directly in the Wiki, prioritizing core product applications and domain flows ahead of external/third-party workspace wrappers (such as Coder or DevContainer guides). " +
+  "For multi-component or multi-domain repositories, a single overview page pointing readers at repository Markdown files is incomplete—plan focused child guides synthesizing the actual product and architecture directly in the Wiki, prioritizing core product applications and domain flows ahead of auxiliary or external workspace tooling. " +
   "documentedAreas are source exploration hints, not required pages—one guide can suffice for genuinely small single-purpose repositories regardless of README headings or doc count, with no target page count or padding. " +
   "Each purpose must state the material correction or uncovered reader task in at most 800 characters. Read existing pageIDs in full from currentPages, matching changed sources by citations and meaning (not only exact path overlap), and prefer the existing owner over a new topic. " +
   "completedPageIDs are already checked at this exact commit from an interrupted update: keep them as read-only context and link/parent targets, never assign them to a topic, and plan only remaining stale pages or genuinely missing guides. Return topics:[] for a genuine no-op even when changedPaths is nonempty. Discover existing seed paths with listDirectory and findFiles. Each active pageID belongs to at most one topic.";

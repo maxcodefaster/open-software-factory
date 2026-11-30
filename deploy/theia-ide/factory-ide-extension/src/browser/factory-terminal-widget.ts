@@ -147,6 +147,13 @@ class TerminalView {
     this.host.remove();
   }
 
+  reconnect() {
+    if (this.#disposed || this.#closing) return;
+    if (this.host.dataset.connectionState !== "disconnected") return;
+    this.terminal.write("\r\nReconnecting to terminal...\r\n");
+    this.#connect();
+  }
+
   #connect() {
     const path = factoryTerminalPath(this.runtime, this.id);
     if (!path || this.#disposed) return;
@@ -260,6 +267,13 @@ export class FactoryTerminalWidget extends BaseWidget {
     this.#contextSubscription = factoryRuntimeContext.subscribe((state) => {
       const runtime = readyRuntime(state);
       if (runtime?.attemptID !== this.#runtime?.attemptID) {
+        // Dispose stale views from paused/previous attempts so Resume creates live sockets.
+        for (const [id, view] of this.#views) {
+          if (!runtime || view.runtime.attemptID !== runtime.attemptID) {
+            view.dispose();
+            this.#views.delete(id);
+          }
+        }
         this.#runtime = runtime;
         this.#terminals = runtime
           ? (this.#catalogue.get(runtime.attemptID) ?? readStoredTerminals(runtime))
@@ -307,12 +321,16 @@ export class FactoryTerminalWidget extends BaseWidget {
   protected override onAfterShow(message: Message): void {
     super.onAfterShow(message);
     this.#render();
-    this.#views.get(this.#activeID ?? "")?.show(true);
+    const active = this.#views.get(this.#activeID ?? "");
+    active?.show(true);
+    active?.reconnect();
   }
 
   protected override onActivateRequest(message: Message): void {
     super.onActivateRequest(message);
-    this.#views.get(this.#activeID ?? "")?.focus();
+    const active = this.#views.get(this.#activeID ?? "");
+    active?.reconnect();
+    active?.focus();
   }
 
   override dispose(): void {
@@ -429,7 +447,9 @@ export class FactoryTerminalWidget extends BaseWidget {
       select.title = `${terminal.name}. Double-click or press F2 to rename.`;
       select.addEventListener("click", () => {
         this.#select(terminal.id);
-        this.#views.get(terminal.id)?.focus();
+        const current = this.#views.get(terminal.id);
+        current?.reconnect();
+        current?.focus();
       });
       select.addEventListener("dblclick", () => this.#rename(terminal, select));
       select.addEventListener("keydown", (event) => {

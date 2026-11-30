@@ -305,7 +305,9 @@ export const candidateReviewPermissions = [
 export function reviewNeedsBrowser(paths: readonly string[]) {
   return paths.some(
     (path) =>
-      /\.(tsx|jsx|html|css|scss|sass|less|vue|svelte)$/i.test(path) ||
+      /\.(tsx|jsx|html|css|scss|sass|less|pcss|vue|svelte|astro|ejs|hbs|pug|erb|jinja2?|twig|templ)$/i.test(
+        path,
+      ) ||
       /(?:^|\/)(?:pages|routes|components|views|hooks|stores|client|frontend)\/.*\.[jt]s$/i.test(
         path,
       ),

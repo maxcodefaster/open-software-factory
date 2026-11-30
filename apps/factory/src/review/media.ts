@@ -499,7 +499,17 @@ export function createReviewMedia(
         .select({ id: reviewMedia.id })
         .from(reviewMedia)
         .where(inArray(reviewMedia.state, ["deleted", "unavailable"]));
-      for (const item of deleted) await objects.remove(await key(item.id));
+      const first = deleted[0];
+      if (first) {
+        const prefix = (await key(first.id)).slice(0, -first.id.length);
+        for (let offset = 0; offset < deleted.length; offset += 8) {
+          await Promise.all(
+            deleted
+              .slice(offset, offset + 8)
+              .map((item) => objects.remove(`${prefix}${z.uuid().parse(item.id).toLowerCase()}`)),
+          );
+        }
+      }
     },
   };
 }

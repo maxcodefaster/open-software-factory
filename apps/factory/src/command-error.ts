@@ -179,6 +179,16 @@ export function plainErrorFor(cause: unknown): string {
     if (mapped) return mapped;
     return cause.message.trim().length > 0 ? plainErrorMessage(cause.message) : genericFailure;
   }
+  if (
+    cause instanceof TypeError ||
+    cause instanceof ReferenceError ||
+    cause instanceof SyntaxError ||
+    cause instanceof RangeError
+  ) {
+    if (/failed to fetch|networkerror|load failed|network request failed/i.test(cause.message))
+      return unreachableMessage;
+    return genericFailure;
+  }
   if (cause instanceof Error) {
     return cause.message.trim().length > 0 ? plainErrorMessage(cause.message) : genericFailure;
   }

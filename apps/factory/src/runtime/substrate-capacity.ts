@@ -266,6 +266,20 @@ export function createSubstrateCapacity(
           for (let slot = 0; slot < baseReadyReplicas; slot++) ready.push(baseResources);
         }
       }
+      const listedPools = new Map<string, unknown>();
+      if (
+        poolsInput &&
+        typeof poolsInput === "object" &&
+        Array.isArray((poolsInput as { items?: unknown[] }).items)
+      ) {
+        for (const item of (
+          poolsInput as { items: Array<{ metadata?: { namespace?: string; name?: string } }> }
+        ).items) {
+          const ns = item?.metadata?.namespace;
+          const name = item?.metadata?.name;
+          if (ns && name) listedPools.set(`${ns}/${name}`, item);
+        }
+      }
       for (const row of saved) {
         if (
           row.intent.database !== config.database ||
@@ -281,7 +295,10 @@ export function createSubstrateCapacity(
         if (row.rejected)
           throw new Error("Native capacity creation was rejected; foreign pools are never adopted");
         if (!row.attemptedAt) continue;
-        const actual = await getPool(row.intent);
+        const actual =
+          listedPools.get(
+            `${row.intent.pool.metadata.namespace}/${row.intent.pool.metadata.name}`,
+          ) ?? (await getPool(row.intent));
         if (!actual)
           throw new Error(
             "Original native capacity WorkerPool is missing; creation is never replayed",

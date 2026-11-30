@@ -189,7 +189,7 @@ export async function listPendingCredentialCleanupIntents(
       and(
         eq(operation.kind, REPOSITORY_INTENT_KIND),
         eq(operation.scopeType, "project"),
-        eq(operation.state, "committed"),
+        inArray(operation.state, ["committed", "failed"]),
         expression`(${operation.payload}->>'credentialKey') IS NOT NULL`,
         expression`(${operation.result}->>'credentialRemovedAt') IS NULL`,
       ),

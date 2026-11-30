@@ -74,6 +74,8 @@ export class FactoryRuntimeWidget extends BaseWidget {
   #selectedProcess = "app";
   #processes: RuntimeProcess[] = [];
   #events: EventSource | undefined;
+  #reconnectTimer: number | undefined;
+  #reconnectDelay = 1_000;
   readonly #visibility = () => {
     if (document.hidden) this.#disconnect();
     else this.#connect();
@@ -226,6 +228,8 @@ export class FactoryRuntimeWidget extends BaseWidget {
     super.onBeforeHide(message);
   }
   #disconnect() {
+    window.clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = undefined;
     this.#events?.close();
     this.#events = undefined;
   }
@@ -233,12 +237,15 @@ export class FactoryRuntimeWidget extends BaseWidget {
     if (this.#events || !this.isAttached || !this.isVisible || document.hidden) return;
     const runtime = this.#runtime;
     if (!runtime) return;
+    window.clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = undefined;
     const source = new EventSource(factoryRuntimePath(runtime, "processes/events"), {
       withCredentials: true,
     });
     this.#events = source;
     source.addEventListener("snapshot", (event) => {
       if (this.#events !== source || this.#runtime?.attemptID !== runtime.attemptID) return;
+      this.#reconnectDelay = 1_000;
       try {
         const value = JSON.parse((event as MessageEvent<string>).data) as RuntimeProcessResponse;
         this.#processes = Array.isArray(value.processes) ? value.processes : [];
@@ -255,6 +262,12 @@ export class FactoryRuntimeWidget extends BaseWidget {
       this.#disconnect();
       this.#output.textContent = "Workspace processes are reconnecting...";
       factoryRuntimeContext.refresh(runtime);
+      const delay = this.#reconnectDelay;
+      this.#reconnectDelay = Math.min(this.#reconnectDelay * 2, 5_000);
+      this.#reconnectTimer = window.setTimeout(() => {
+        this.#reconnectTimer = undefined;
+        if (this.#runtime?.attemptID === runtime.attemptID) this.#connect();
+      }, delay);
     });
   }
 
