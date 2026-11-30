@@ -169,7 +169,7 @@ function managedInput(input: Record<string, unknown>) {
   };
 }
 
-test("explicit managed TLS renders the issuer without any certificate-file input", async () => {
+test.concurrent("explicit managed TLS renders the issuer without any certificate-file input", async () => {
   const f = await fixture();
   try {
     await f.save(managedInput(f.input));
@@ -230,7 +230,7 @@ test("explicit managed TLS renders the issuer without any certificate-file input
   }
 });
 
-test("complete external fixtures retain their default without a tlsMode field", async () => {
+test.concurrent("complete external fixtures retain their default without a tlsMode field", async () => {
   const f = await fixture();
   try {
     expect("tlsMode" in f.input).toBe(false);
@@ -247,7 +247,7 @@ test("complete external fixtures retain their default without a tlsMode field", 
   }
 });
 
-test("external TLS requires the complete bundle and managed TLS requires explicit mode without TLS files", async () => {
+test.concurrent("external TLS requires the complete bundle and managed TLS requires explicit mode without TLS files", async () => {
   const f = await fixture();
   try {
     for (const tlsMode of ["managed", "unknown"]) {
@@ -330,7 +330,7 @@ async function managedTrustFixture() {
   return { ...f, prepared, ca, state, calls, cl };
 }
 
-test("managed public trust extraction fences ownership and uses a real public-only kubectl projection", async () => {
+test.concurrent("managed public trust extraction fences ownership and uses a real public-only kubectl projection", async () => {
   const f = await managedTrustFixture();
   try {
     const controller = new AbortController();
@@ -406,7 +406,7 @@ test("managed public trust extraction fences ownership and uses a real public-on
   }
 });
 
-test("the extracted managed CA verifies real HTTPS readiness without ambient trust", async () => {
+test.concurrent("the extracted managed CA verifies real HTTPS readiness without ambient trust", async () => {
   const f = await managedTrustFixture();
   let server: ReturnType<typeof Bun.serve> | undefined;
   try {
@@ -443,7 +443,7 @@ test("the extracted managed CA verifies real HTTPS readiness without ambient tru
   }
 });
 
-test("managed public trust refuses wrong Secret identities, hosts, types and malformed certificate data", async () => {
+test.concurrent("managed public trust refuses wrong Secret identities, hosts, types and malformed certificate data", async () => {
   const f = await managedTrustFixture();
   try {
     const original = [...f.state.fields];
@@ -480,7 +480,7 @@ test("managed public trust refuses wrong Secret identities, hosts, types and mal
   }
 });
 
-test("public readiness refuses absent or non-public trust before any request", async () => {
+test.concurrent("public readiness refuses absent or non-public trust before any request", async () => {
   const controller = new AbortController();
   for (const ca of ["", "not a certificate", "-----BEGIN PRIVATE KEY-----\nprivate"])
     await expect(
@@ -552,7 +552,7 @@ test.each(["managed", "external", "disabled"] as const)(
   15_000,
 );
 
-test("managed public trust refuses replacement, unavailable observations and cancellation without writes or retries", async () => {
+test.concurrent("managed public trust refuses replacement, unavailable observations and cancellation without writes or retries", async () => {
   const f = await managedTrustFixture();
   try {
     for (const field of [2, 3, 14]) {
@@ -611,7 +611,7 @@ test("managed public trust refuses replacement, unavailable observations and can
   }
 });
 
-test("native commissioning renders the real chart with separate fresh Secrets and no retained identities", async () => {
+test.concurrent("native commissioning renders the real chart with separate fresh Secrets and no retained identities", async () => {
   const f = await fixture();
   try {
     const native = await f.prepare();
@@ -699,7 +699,7 @@ test("native commissioning renders the real chart with separate fresh Secrets an
   }
 });
 
-test("native fixture hostnames never take over an existing Factory, Forge or runtime Ingress", async () => {
+test.concurrent("native fixture hostnames never take over an existing Factory, Forge or runtime Ingress", async () => {
   const f = await fixture();
   try {
     const native = await f.prepare();
@@ -725,7 +725,7 @@ test("native fixture hostnames never take over an existing Factory, Forge or run
   }
 });
 
-test("native commissioning rejects inherited identities, unadmitted egress and the wrong worker before creates", async () => {
+test.concurrent("native commissioning rejects inherited identities, unadmitted egress and the wrong worker before creates", async () => {
   const f = await fixture();
   try {
     for (const field of [
@@ -764,7 +764,7 @@ test("native commissioning rejects inherited identities, unadmitted egress and t
 });
 
 // Two independent real CAs can exceed the default unit-test deadline on a busy host.
-test("native TLS commissioning rejects a mismatched key, missing wildcard and wrong trust without a TLS bypass", async () => {
+test.concurrent("native TLS commissioning rejects a mismatched key, missing wildcard and wrong trust without a TLS bypass", async () => {
   const f = await fixture();
   try {
     const cert = join(f.directory, "other-cert.pem");
@@ -792,7 +792,7 @@ test("native TLS commissioning rejects a mismatched key, missing wildcard and wr
   }
 }, 30_000);
 
-test("native private files reject group access and symlinks before their bytes are commissioned", async () => {
+test.concurrent("native private files reject group access and symlinks before their bytes are commissioned", async () => {
   const f = await fixture();
   try {
     await chmod(f.input.provisionerTokenFile, 0o644);
@@ -815,7 +815,7 @@ test("native private files reject group access and symlinks before their bytes a
   }
 });
 
-test("native Secrets use create-only stdin under the original Namespace UID and never replay lost writes", async () => {
+test.concurrent("native Secrets use create-only stdin under the original Namespace UID and never replay lost writes", async () => {
   const f = await fixture();
   try {
     const native = await f.prepare();

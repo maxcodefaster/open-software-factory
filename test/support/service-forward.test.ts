@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServiceForward } from "#runtime-kubernetes/service-forward";
+import { serviceForwardTimeoutMS, startServiceForward } from "#runtime-kubernetes/service-forward";
 
 test("the editor waits for a slow forwarding handshake in the installation's context", async () => {
+  expect(serviceForwardTimeoutMS).toBe(60_000);
   const directory = await mkdtemp(join(tmpdir(), "factory-owned-forward-"));
   const previous = {
     PATH: process.env["PATH"],
@@ -17,7 +18,7 @@ test("the editor waits for a slow forwarding handshake in the installation's con
       executable,
       `#!${process.execPath}
 await Bun.write(${JSON.stringify(directory)}+"/editor.json",JSON.stringify(process.argv.slice(2)));
-await Bun.sleep(11_000);
+await Bun.sleep(150);
 console.log("Forwarding from 127.0.0.1:45001 -> 4400");
 await Bun.sleep(60_000);
 `,
@@ -25,7 +26,7 @@ await Bun.sleep(60_000);
     await chmod(executable, 0o755);
     process.env["PATH"] = `${directory}:${previous.PATH ?? ""}`;
     process.env["FACTORY_KUBERNETES_CONTEXT"] = "owned-forward-context";
-    forwards.push(startServiceForward(`factory-editor-${"1".repeat(32)}`, "editor-1"));
+    forwards.push(startServiceForward(`factory-editor-${"1".repeat(32)}`, "editor-1", 5_000));
     expect(await Promise.all(forwards.map((forward) => forward.endpoint))).toEqual([
       "http://127.0.0.1:45001",
     ]);

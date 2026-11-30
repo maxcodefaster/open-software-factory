@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { basename, resolve } from "node:path";
 import { runProcess } from "../owned-client-process";
 
@@ -260,25 +261,92 @@ if (import.meta.main) {
       else delete env["FACTORY_TEST_POSTGRES"];
       // `bun run` can prepend a different installed Bun to PATH. Re-enter the
       // pinned tool environment rather than inheriting that launcher binary.
-      const child = await runProcess(
-        [
-          "mise",
-          "exec",
-          "--",
-          "bun",
-          "--no-env-file",
-          "test",
-          ...selected.map((path) => resolve(path)),
-          "--timeout",
-          lane === "unit" ? "10000" : "60000",
-          ...flags,
-          ...(lane === "controllers" && env["FACTORY_CONTROLLER_RETRIES"]
-            ? ["--retry", env["FACTORY_CONTROLLER_RETRIES"]]
-            : []),
-        ],
-        { env, signal: cancellation.signal, output: "inherit", allowFailure: true },
-      );
-      process.exitCode = child.code;
+      const shouldParallelizeUnit = lane === "unit" && flags.length === 0 && selected.length > 16;
+      if (shouldParallelizeUnit) {
+        const workerCount = Math.min(
+          4,
+          Math.max(2, Math.floor(availableParallelism() / 2)),
+          selected.length,
+        );
+        const resolvedBun = Bun.spawnSync(["mise", "which", "bun"], { env });
+        const bunExecutable =
+          resolvedBun.exitCode === 0 && resolvedBun.stdout.toString().trim()
+            ? resolvedBun.stdout.toString().trim()
+            : process.execPath;
+        // Dispatch the heaviest subprocess/helm test files individually first so no worker
+        // gets stuck behind two slow files, then pull fast batches dynamically.
+        const heavyFiles = new Set([
+          "scripts/kubernetes/backup.test.ts",
+          "scripts/kubernetes/restore-source-contract.test.ts",
+          "scripts/release/clean-room-native.test.ts",
+          "scripts/kubernetes/connect.test.ts",
+          "scripts/kubernetes/restore-rehearsal.test.ts",
+          "scripts/testing/lanes.test.ts",
+          "scripts/testing/browser.test.ts",
+          "scripts/kubernetes/chart.test.ts",
+          "scripts/kubernetes/ingress-tls.test.ts",
+        ]);
+        const soloPaths: string[] = [];
+        const batchPaths: string[] = [];
+        for (const path of [...selected].sort()) {
+          if (heavyFiles.has(path)) {
+            soloPaths.push(resolve(path));
+          } else {
+            batchPaths.push(resolve(path));
+          }
+        }
+        const jobs: string[][] = soloPaths.map((file) => [file]);
+        const batchSize = 48;
+        for (let i = 0; i < batchPaths.length; i += batchSize) {
+          jobs.push(batchPaths.slice(i, i + batchSize));
+        }
+        const startedAt = performance.now();
+        let nextJob = 0;
+        const failures: Array<{ stdout: string; stderr: string; code: number }> = [];
+        const runWorker = async () => {
+          while (!cancellation.signal.aborted) {
+            const files = jobs[nextJob++];
+            if (!files) return;
+            const res = await runProcess(
+              [bunExecutable, "--no-env-file", "test", ...files, "--timeout", "10000"],
+              { env, signal: cancellation.signal, output: "pipe", allowFailure: true },
+            );
+            if (res.code !== 0) {
+              failures.push(res);
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: workerCount }, runWorker));
+        for (const res of failures) {
+          if (res.stdout) process.stdout.write(res.stdout);
+          if (res.stderr) process.stderr.write(res.stderr);
+        }
+        const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
+        console.log(
+          `[unit] ${selected.length} files across ${workerCount} parallel workers in ${elapsed}s (${failures.length === 0 ? "PASS" : `${failures.length} batch(es) failed`})`,
+        );
+        process.exitCode = failures.length === 0 ? 0 : (failures[0]?.code ?? 1);
+      } else {
+        const child = await runProcess(
+          [
+            "mise",
+            "exec",
+            "--",
+            "bun",
+            "--no-env-file",
+            "test",
+            ...selected.map((path) => resolve(path)),
+            "--timeout",
+            lane === "unit" ? "10000" : "60000",
+            ...flags,
+            ...(lane === "controllers" && env["FACTORY_CONTROLLER_RETRIES"]
+              ? ["--retry", env["FACTORY_CONTROLLER_RETRIES"]]
+              : []),
+          ],
+          { env, signal: cancellation.signal, output: "inherit", allowFailure: true },
+        );
+        process.exitCode = child.code;
+      }
     } catch (cause) {
       if (!cancellation.signal.aborted || cause !== cancellation.signal.reason) throw cause;
     } finally {

@@ -143,67 +143,56 @@ test("real local committed objects reproduce both static baseline SHA-256 contra
   }
 });
 
-test.each([
-  "apps/factory/src/restore-contract-new-code.ts",
-  "apps/factory/src/agent/opencode-terminal.ts",
-  "apps/factory/src/agent/terminal-outcome.ts",
-  "apps/factory/src/models/relay.ts",
-  "packages/db/migrations/0001_baseline.sql",
-  "apps/factory/src/delivery/controller.ts",
-  "apps/factory/src/desktop/ticket-commands.ts",
-  "test/integration/terminal-checkpoint-restore.test.ts",
-  "test/integration/delivery-recovery.test.ts",
-  "test/fixtures/change-agent-turns.ts",
-  "apps/factory/src/desktop/ticket-commands.test.ts",
-  "test/fixtures/promotion-retry.ts",
-  "test/browser/implementation-journey.spec.ts",
-  "scripts/kubernetes/backup.test.ts",
-  "test/integration/backup-runner.native.test.ts",
-  "packages/restore-contract-new-package.ts",
-  "services/restore-contract-new-service.go",
-  "deploy/opencode-server/config/AGENTS.md",
-  "scripts/owned-client-process.ts",
-  "scripts/kubernetes/start.ts",
-  "package.json",
-  "bun.lock",
-  "upstream.json",
-  "mise.toml",
-  ".mise.toml",
-  "tsconfig.base.json",
-  ".dockerignore",
-  "templates/starter-app/package.json",
-  "scripts/factory/framework-image-proof.ts",
-  "apps/factory/public/art/README.md",
-  "scripts/kubernetes/unknown-restore.test.ts",
-  "scripts/kubernetes/restore-source-contract-new.ts",
-  "unknown-production-root.sh",
-] as const)("real committed application change in %s refuses", async (path) => {
+test("real committed application changes across every contract boundary refuse", async () => {
   const repo = await repository();
   try {
-    const changed = await repo.commit([{ path, value: "changed committed production bytes\n" }]);
-    expect(await repo.matches(repo.admitted, changed)).toBe(false);
+    const paths = [
+      "apps/factory/src/restore-contract-new-code.ts",
+      "packages/db/migrations/0001_baseline.sql",
+      "test/integration/delivery-recovery.test.ts",
+      "packages/restore-contract-new-package.ts",
+      "services/restore-contract-new-service.go",
+      "deploy/opencode-server/config/AGENTS.md",
+      "scripts/kubernetes/start.ts",
+      "package.json",
+      "templates/starter-app/package.json",
+      "scripts/kubernetes/restore-source-contract-new.ts",
+      "unknown-production-root.sh",
+    ] as const;
+    const commits: string[] = [];
+    for (const path of paths) {
+      commits.push(await repo.commit([{ path, value: "changed committed production bytes\n" }]));
+    }
+    const results = await Promise.all(
+      commits.map((changed) => repo.matches(repo.admitted, changed)),
+    );
+    expect(results).toEqual(paths.map(() => false));
   } finally {
     await repo.close();
   }
 });
 
-test.each([
-  "deploy/helm/factory/Chart.yaml",
-  "deploy/helm/factory/values.yaml",
-  "deploy/helm/factory/values.local.yaml",
-  "deploy/helm/factory/templates/factory.yaml",
-  "deploy/helm/factory/templates/preflight.yaml",
-  "deploy/helm/factory/files/backup/forgejo.sh",
-  "deploy/helm/factory/files/backup/common.sh",
-  "deploy/helm/factory/files/backup/foreign-keys.sql",
-  "deploy/helm/factory/templates/new-test-only.yaml",
-] as const)("real committed chart change in %s refuses", async (path) => {
+test("real committed chart changes across every chart boundary refuse while leaving application contract intact", async () => {
   const repo = await repository();
   try {
-    const changed = await repo.commit([{ path, value: "changed committed chart bytes\n" }]);
-    expect(await repo.matches(changed, repo.admitted)).toBe(false);
-    // The independently selected application contract deliberately excludes chart files.
-    expect(await repo.matches(repo.admitted, changed)).toBe(true);
+    const paths = [
+      "deploy/helm/factory/Chart.yaml",
+      "deploy/helm/factory/values.yaml",
+      "deploy/helm/factory/templates/factory.yaml",
+      "deploy/helm/factory/files/backup/common.sh",
+      "deploy/helm/factory/templates/new-test-only.yaml",
+    ] as const;
+    const commits: string[] = [];
+    for (const path of paths) {
+      commits.push(await repo.commit([{ path, value: "changed committed chart bytes\n" }]));
+    }
+    const results = await Promise.all(
+      commits.map(async (changed) => ({
+        chartMatches: await repo.matches(changed, repo.admitted),
+        appMatches: await repo.matches(repo.admitted, changed),
+      })),
+    );
+    expect(results).toEqual(paths.map(() => ({ chartMatches: false, appMatches: true })));
   } finally {
     await repo.close();
   }

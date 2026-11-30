@@ -6,7 +6,11 @@ import { kubernetesConnectionEnvironment } from "./config";
 // process bootstrap as well as establishing the approved Kubernetes connection.
 export const serviceForwardTimeoutMS = 60_000;
 
-export function startServiceForward(namespace: string, podName: string) {
+export function startServiceForward(
+  namespace: string,
+  podName: string,
+  timeoutMS = serviceForwardTimeoutMS,
+) {
   const label = "Developer IDE";
   const ready = Promise.withResolvers<string>();
   const cancel = new AbortController();
@@ -31,7 +35,7 @@ export function startServiceForward(namespace: string, podName: string) {
   const timer = setTimeout(() => {
     child.kill();
     ready.reject(new Error(`${label} connection exceeded its deadline`));
-  }, serviceForwardTimeoutMS);
+  }, timeoutMS);
   void child.exited.then(() => {
     clearTimeout(timer);
     cancel.abort();

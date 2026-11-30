@@ -68,6 +68,13 @@ async function pinnedKubectl() {
   }
 }
 
+function testTimingMS(fallback: number, minimum = 50) {
+  const raw = process.env["FACTORY_CONNECT_TEST_PROBE_MS"];
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= minimum ? Math.floor(parsed) : fallback;
+}
+
 const configSchema = z.object({
   metadata: z.object({
     name: z.string(),
@@ -243,12 +250,14 @@ async function forward(
         : target.component === "forgejo"
           ? "/api/healthz"
           : "/keepalive";
+    const probeTimeoutMS = testTimingMS(5_000);
+    const probeIntervalMS = testTimingMS(5_000);
     while (!lifetime.signal.aborted) {
       const response = await fetch(new URL(path, target.url), {
         method: "HEAD",
         headers: { connection: "close" },
         redirect: "manual",
-        signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(5_000)]),
+        signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(probeTimeoutMS)]),
       }).catch(() => null);
       // Observe headers on a fresh socket. Idle HTTP reuse and cancelling a
       // GET body must not become reasons to tear down a browser's transport.
@@ -283,7 +292,7 @@ async function forward(
         }
         failures = 0;
       }
-      await delay(5_000, undefined, { signal: lifetime.signal }).catch(() => {});
+      await delay(probeIntervalMS, undefined, { signal: lifetime.signal }).catch(() => {});
     }
   }
   async function read(stream: ReadableStream<Uint8Array>, observe: boolean) {
@@ -363,7 +372,9 @@ export async function connectLocalFactory(
     let attempted = false;
     let previouslyConnected = false;
     let reconnecting = false;
-    let backoff = 1_000;
+    const initialBackoff = testTimingMS(1_000);
+    const maxBackoff = testTimingMS(10_000);
+    let backoff = initialBackoff;
     while (!controller.signal.aborted) {
       if (attempted) {
         let observed: unknown;
@@ -372,7 +383,7 @@ export async function connectLocalFactory(
         } catch {
           if (controller.signal.aborted) return;
           await delay(backoff, undefined, { signal: controller.signal });
-          backoff = Math.min(backoff * 2, 10_000);
+          backoff = Math.min(backoff * 2, maxBackoff);
           continue;
         }
         if (
@@ -386,7 +397,7 @@ export async function connectLocalFactory(
       const result = await forward(options, target, controller.signal, () => {
         previouslyConnected = true;
         reconnecting = false;
-        backoff = 1_000;
+        backoff = initialBackoff;
         active.add(target.role);
         if (active.size === original.targets.length) {
           report(announced ? "Local access restored." : "Local access connected.");

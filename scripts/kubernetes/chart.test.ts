@@ -20,20 +20,29 @@ const localValues = [
   "--set",
   "development=true",
 ];
-async function helm(args: string[], nativeDefaults = true) {
-  if (args[0] === "template" && nativeDefaults) {
-    if (!args.some((value) => value.startsWith("substrate.workspaceConfigurationSecret=")))
-      args.push("--set", "substrate.workspaceConfigurationSecret=native-workspaces");
-    if (!args.some((value) => value.startsWith("substrate.provisionerTokenSecret=")))
-      args.push("--set", "substrate.provisionerTokenSecret=native-provisioner");
+const helmCache = new Map<string, Promise<{ stdout: string; stderr: string; exitCode: number }>>();
+function helm(args: string[], nativeDefaults = true) {
+  const effective = [...args];
+  if (effective[0] === "template" && nativeDefaults) {
+    if (!effective.some((value) => value.startsWith("substrate.workspaceConfigurationSecret=")))
+      effective.push("--set", "substrate.workspaceConfigurationSecret=native-workspaces");
+    if (!effective.some((value) => value.startsWith("substrate.provisionerTokenSecret=")))
+      effective.push("--set", "substrate.provisionerTokenSecret=native-provisioner");
   }
-  const child = Bun.spawn(["helm", ...args], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { stdout, stderr, exitCode };
+  const key = JSON.stringify(effective);
+  const cached = helmCache.get(key);
+  if (cached) return cached;
+  const run = (async () => {
+    const child = Bun.spawn(["helm", ...effective], { stdout: "pipe", stderr: "pipe" });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    return { stdout, stderr, exitCode };
+  })();
+  helmCache.set(key, run);
+  return run;
 }
 type Resource = {
   kind: string;
@@ -125,7 +134,7 @@ function resources() {
   return rendered;
 }
 
-test("native Starter catalog is explicit, immutable and passed unchanged rather than selected from the control-plane host", async () => {
+test.concurrent("native Starter catalog is explicit, immutable and passed unchanged rather than selected from the control-plane host", async () => {
   const defaultConfig = (await resources()).find(
     (resource) => resource.kind === "ConfigMap" && resource.metadata.name === "portable-config",
   );
@@ -169,7 +178,7 @@ test("native Starter catalog is explicit, immutable and passed unchanged rather 
   }
 });
 
-test("maintenance fence is opt-in and independently configurable when enabled", async () => {
+test.concurrent("maintenance fence is opt-in and independently configurable when enabled", async () => {
   expect(
     (await resources()).find(
       (resource) => resource.kind === "Job" && resource.metadata.name === "portable-maintenance",
@@ -228,7 +237,7 @@ test("maintenance fence is opt-in and independently configurable when enabled", 
   ).toBe("200m");
 });
 
-test("native installation configuration and separately rotating credentials are required", async () => {
+test.concurrent("native installation configuration and separately rotating credentials are required", async () => {
   const missing = await helm(["template", "portable", chart, ...localValues], false);
   expect(missing.exitCode).not.toBe(0);
   expect(missing.stderr).toContain("substrate.workspaceConfigurationSecret");
@@ -264,7 +273,7 @@ test("native installation configuration and separately rotating credentials are 
   ]);
 });
 
-test("operators can right-size dependency CPU reservations without raising their limits", async () => {
+test.concurrent("operators can right-size dependency CPU reservations without raising their limits", async () => {
   const result = await helm([
     "template",
     "portable",
@@ -293,7 +302,7 @@ test("operators can right-size dependency CPU reservations without raising their
   }
 });
 
-test("native mirror hosts share the import allowlist without permitting private or unencrypted destinations", async () => {
+test.concurrent("native mirror hosts share the import allowlist without permitting private or unencrypted destinations", async () => {
   const result = await helm([
     "template",
     "portable",
@@ -355,7 +364,7 @@ test("native mirror hosts share the import allowlist without permitting private 
   }
 });
 
-test("the chart has native configuration and no legacy worker or execution reserve settings", async () => {
+test.concurrent("the chart has native configuration and no legacy worker or execution reserve settings", async () => {
   const all = await resources();
   const config = all.find(
     (item) => item.kind === "ConfigMap" && item.metadata.name === "portable-config",
@@ -373,7 +382,7 @@ test("the chart has native configuration and no legacy worker or execution reser
   expect(values.stateSize).toBe("8Gi");
 });
 
-test("the repository chart is a Kubernetes installation, not a host Docker launcher", async () => {
+test.concurrent("the repository chart is a Kubernetes installation, not a host Docker launcher", async () => {
   const all = await resources();
   const application = all.find((resource) => resource.kind === "Deployment");
   const pod = application?.spec?.template?.spec;
@@ -398,7 +407,7 @@ test("the repository chart is a Kubernetes installation, not a host Docker launc
     expect(dependency.spec?.template?.spec.automountServiceAccountToken).toBe(false);
 });
 
-test("the planning cache uses an explicit small worker count rather than host CPU count", async () => {
+test.concurrent("the planning cache uses an explicit small worker count rather than host CPU count", async () => {
   const all = await resources();
   const zero = all.find(
     (resource) => resource.kind === "StatefulSet" && resource.metadata.name === "portable-zero",
@@ -443,7 +452,7 @@ test("the planning cache uses an explicit small worker count rather than host CP
   }
 });
 
-test("all standard service images retain the maintained exact upstream pins", async () => {
+test.concurrent("all standard service images retain the maintained exact upstream pins", async () => {
   const all = await resources();
   const expected = {
     postgres: imagePins.postgres,
@@ -462,7 +471,7 @@ test("all standard service images retain the maintained exact upstream pins", as
   }
 });
 
-test("the chart provides one private persistent file store without operator S3 configuration", async () => {
+test.concurrent("the chart provides one private persistent file store without operator S3 configuration", async () => {
   const all = await resources();
   const config = all.find((resource) => resource.metadata.name === "portable-config")?.data;
   expect(config?.["FACTORY_OBJECT_S3_ENDPOINT"]).toBe(
@@ -506,7 +515,7 @@ test("the chart provides one private persistent file store without operator S3 c
   expect(template).toContain("Refusing to replace access to existing file data");
 });
 
-test("old external attachment configuration cannot silently switch retained files to an empty store", async () => {
+test.concurrent("old external attachment configuration cannot silently switch retained files to an empty store", async () => {
   const result = await helm([
     "template",
     "portable",
@@ -519,7 +528,7 @@ test("old external attachment configuration cannot silently switch retained file
   expect(result.stderr).toContain("Transfer retained external attachments");
 });
 
-test("fenced upgrades replace Factory even when image and configuration are unchanged; normal rolling upgrades do not force unnecessary restarts", async () => {
+test.concurrent("fenced upgrades replace Factory even when image and configuration are unchanged; normal rolling upgrades do not force unnecessary restarts", async () => {
   const defaultApp = (await resources()).find((resource) => resource.kind === "Deployment");
   expect(
     defaultApp?.spec?.template?.metadata?.annotations?.["factory.dev/upgrade-revision"],
@@ -544,7 +553,7 @@ test("fenced upgrades replace Factory even when image and configuration are unch
   );
 });
 
-test("optional external database, object storage, cert-manager, PDB, and ServiceMonitor render cleanly", async () => {
+test.concurrent("optional external database, object storage, cert-manager, PDB, and ServiceMonitor render cleanly", async () => {
   const result = await helm([
     "template",
     "portable",
@@ -589,7 +598,7 @@ test("optional external database, object storage, cert-manager, PDB, and Service
   );
 });
 
-test("cold installation progress allows the documented twenty-minute readiness window", async () => {
+test.concurrent("cold installation progress allows the documented twenty-minute readiness window", async () => {
   const application = (await resources()).find((resource) => resource.kind === "Deployment");
   expect(application?.spec?.progressDeadlineSeconds).toBe(1_200);
   const container = application?.spec?.template?.spec.containers[0];
@@ -603,7 +612,7 @@ test("cold installation progress allows the documented twenty-minute readiness w
   );
 });
 
-test("only Factory receives its rotating native Router mTLS identity", async () => {
+test.concurrent("only Factory receives its rotating native Router mTLS identity", async () => {
   const all = await resources();
   const application = all.find((resource) => resource.kind === "Deployment");
   expect(application?.spec?.template?.spec.volumes).toContainEqual({
@@ -726,7 +735,7 @@ test.each([
   },
 );
 
-test("PostgreSQL readiness allows its own connection check to finish under execution load", async () => {
+test.concurrent("PostgreSQL readiness allows its own connection check to finish under execution load", async () => {
   const postgres = (await resources()).find(
     (resource) => resource.kind === "StatefulSet" && resource.metadata.name === "portable-postgres",
   )?.spec?.template?.spec.containers[0];
@@ -744,7 +753,7 @@ test("PostgreSQL readiness allows its own connection check to finish under execu
   expect(postgres?.readinessProbe?.exec).toBeUndefined();
 });
 
-test("PostgreSQL detects lost coordination peers without expiring healthy idle owners", async () => {
+test.concurrent("PostgreSQL detects lost coordination peers without expiring healthy idle owners", async () => {
   const postgres = (await resources()).find(
     (resource) => resource.kind === "StatefulSet" && resource.metadata.name === "portable-postgres",
   )?.spec?.template?.spec.containers[0];
@@ -764,7 +773,7 @@ test("PostgreSQL detects lost coordination peers without expiring healthy idle o
   });
 });
 
-test("PostgreSQL liveness does not depend on container exec under runtime load", async () => {
+test.concurrent("PostgreSQL liveness does not depend on container exec under runtime load", async () => {
   const { all } = await renderAll();
   const postgres = workloads(all).find((item) => item.metadata.name === "portable-postgres")?.spec
     .template.spec.containers[0];
@@ -776,7 +785,7 @@ test("PostgreSQL liveness does not depend on container exec under runtime load",
   });
 });
 
-test("OpenBao liveness does not restart an encrypted store because container exec stalls", async () => {
+test.concurrent("OpenBao liveness does not restart an encrypted store because container exec stalls", async () => {
   const openbao = (await resources()).find(
     (resource) => resource.kind === "StatefulSet" && resource.metadata.name === "portable-openbao",
   )?.spec?.template?.spec.containers[0];
@@ -799,7 +808,7 @@ test("OpenBao liveness does not restart an encrypted store because container exe
   expect(config?.["FACTORY_OPENBAO_CA_FILE"]).toBe("/run/factory/openbao/ca.crt");
 });
 
-test("browser origins and internal Kubernetes callbacks remain separate", async () => {
+test.concurrent("browser origins and internal Kubernetes callbacks remain separate", async () => {
   const all = await resources();
   const config = all.find((resource) => resource.metadata.name === "portable-config")?.data;
   expect(config?.["FACTORY_BASE_URL"]).toBe("http://127.0.0.1:58000");
@@ -820,7 +829,7 @@ test("browser origins and internal Kubernetes callbacks remain separate", async 
   expect(publicService?.spec?.publishNotReadyAddresses).not.toBe(true);
 });
 
-test("installation permissions do not grant RBAC administration or wildcard access", async () => {
+test.concurrent("installation permissions do not grant RBAC administration or wildcard access", async () => {
   const role = (await resources()).find((resource) => resource.kind === "ClusterRole");
   expect(role?.rules?.length).toBeGreaterThan(0);
   for (const rule of role?.rules ?? []) {
@@ -832,13 +841,13 @@ test("installation permissions do not grant RBAC administration or wildcard acce
   }
 });
 
-test("offline upgrades refuse to silently replace retained credentials and TLS identities", async () => {
+test.concurrent("offline upgrades refuse to silently replace retained credentials and TLS identities", async () => {
   const result = await helm(["template", "portable", chart, "--is-upgrade", ...localValues]);
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr).toContain("retained Factory credentials are missing");
 });
 
-test("non-development installations require deliberate HTTPS browser origins", async () => {
+test.concurrent("non-development installations require deliberate HTTPS browser origins", async () => {
   const missing = await helm(["template", "portable", chart, "--set", `image=${applicationImage}`]);
   expect(missing.exitCode).not.toBe(0);
   expect(missing.stderr).toContain("publicURL");
@@ -864,7 +873,7 @@ test("non-development installations require deliberate HTTPS browser origins", a
   expect(insecureDevelopment.stderr).toContain("loopback");
 });
 
-test("standard Ingress routes the public UI, Forgejo and single-label runtime wildcard", async () => {
+test.concurrent("standard Ingress routes the public UI, Forgejo and single-label runtime wildcard", async () => {
   const result = await helm([
     "template",
     "portable",
@@ -905,7 +914,7 @@ test("standard Ingress routes the public UI, Forgejo and single-label runtime wi
   expect(config?.["FACTORY_ZERO_CACHE_PUBLIC_URL"]).toBe("https://factory.example.com/zero");
 });
 
-test("local planning transport keeps the same cookie hostname on a separate listener", async () => {
+test.concurrent("local planning transport keeps the same cookie hostname on a separate listener", async () => {
   for (const invalid of [
     "http://localhost:58002",
     "http://127.0.0.1:58000",
@@ -926,7 +935,7 @@ test("local planning transport keeps the same cookie hostname on a separate list
   }
 });
 
-test("the local preset keeps Factory/planning on loopback but requires native secrets and Forge HTTPS", async () => {
+test.concurrent("the local preset keeps Factory/planning on loopback but requires native secrets and Forge HTTPS", async () => {
   const result = await helm([
     "template",
     "factory",
@@ -1115,7 +1124,7 @@ test.each([
   60_000,
 );
 
-test("the application ServiceAccount has no cluster-wide Secret watch, update or wildcard grants", async () => {
+test.concurrent("the application ServiceAccount has no cluster-wide Secret watch, update or wildcard grants", async () => {
   const all = await resources();
   const account = all.find(
     (resource) => resource.kind === "Deployment" && resource.metadata.name === "portable",
@@ -1153,7 +1162,7 @@ test("the application ServiceAccount has no cluster-wide Secret watch, update or
   expect(granted("storage.k8s.io", "storageclasses")).toEqual([]);
 });
 
-test("every workload container drops capabilities and uses the runtime seccomp profile", async () => {
+test.concurrent("every workload container drops capabilities and uses the runtime seccomp profile", async () => {
   const { all } = await renderAll(["--set", "maintenance.fenceOnUpgrade=true"]);
   const found = workloads(all);
   expect(found.map((item) => item.metadata.name).sort()).toEqual([
@@ -1182,7 +1191,7 @@ test("every workload container drops capabilities and uses the runtime seccomp p
   }
 });
 
-test("only the volume-ownership init containers run as root", async () => {
+test.concurrent("only the volume-ownership init containers run as root", async () => {
   const { all } = await renderAll();
   const roots: string[] = [];
   for (const workload of workloads(all)) {
@@ -1206,7 +1215,7 @@ test("only the volume-ownership init containers run as root", async () => {
   expect(new Set(added)).toEqual(new Set(["CHOWN", "DAC_OVERRIDE", "FOWNER"]));
 });
 
-test("unprivileged services use the user their images define", async () => {
+test.concurrent("unprivileged services use the user their images define", async () => {
   const { all } = await renderAll();
   const user = (name: string) =>
     workloads(all).find((item) => item.metadata.name === name)?.spec.template.spec.securityContext
@@ -1219,7 +1228,7 @@ test("unprivileged services use the user their images define", async () => {
   expect(user("portable-backup")).toBe(1000);
 });
 
-test("every long-running service has liveness separate from readiness", async () => {
+test.concurrent("every long-running service has liveness separate from readiness", async () => {
   const { all } = await renderAll();
   for (const workload of workloads(all).filter(
     (item) =>
@@ -1242,7 +1251,7 @@ test("every long-running service has liveness separate from readiness", async ()
     ).toBeDefined();
 });
 
-test("default-deny ingress is followed by only the flows Factory uses", async () => {
+test.concurrent("default-deny ingress is followed by only the flows Factory uses", async () => {
   const { all } = await renderAll();
   const found = policies(all);
   const byName = new Map(found.map((policy) => [policy.metadata.name, policy]));
@@ -1294,7 +1303,7 @@ test("default-deny ingress is followed by only the flows Factory uses", async ()
   ]);
 });
 
-test("Ingress controller access follows the Ingress setting and namespace selector", async () => {
+test.concurrent("Ingress controller access follows the Ingress setting and namespace selector", async () => {
   const none = policies((await renderAll()).all)
     .flatMap((policy) => policy.spec.ingress ?? [])
     .flatMap((rule) => rule.from ?? []);
@@ -1342,11 +1351,11 @@ test("Ingress controller access follows the Ingress setting and namespace select
   expect(open?.spec.ingress?.[0]?.from).toContainEqual({ namespaceSelector: {} });
 });
 
-test("network policies can be disabled", async () => {
+test.concurrent("network policies can be disabled", async () => {
   expect(policies((await renderAll(["--set", "networkPolicy.enabled=false"])).all)).toHaveLength(0);
 });
 
-test("fresh OpenBao TLS has a distinct CA issuer and verifies its original leaf", async () => {
+test.concurrent("fresh OpenBao TLS has a distinct CA issuer and verifies its original leaf", async () => {
   const { all } = await renderAll();
   const secret = all.find(
     (item) => item.kind === "Secret" && item.metadata.name === "portable-openbao-tls",
@@ -1362,7 +1371,7 @@ test("fresh OpenBao TLS has a distinct CA issuer and verifies its original leaf"
   expect(leaf.checkIP("127.0.0.1")).toBe("127.0.0.1");
 });
 
-test("operator-owned Secrets replace generated ones and roll the pods that read them", async () => {
+test.concurrent("operator-owned Secrets replace generated ones and roll the pods that read them", async () => {
   const generated = await renderAll();
   const generatedSecrets = generated.all.filter((item) => item.kind === "Secret");
   expect(generatedSecrets.map((item) => item.metadata.name).sort()).toEqual([
@@ -1428,7 +1437,7 @@ test("operator-owned Secrets replace generated ones and roll the pods that read 
   expect(tls?.secret?.secretName).toBe("owned-tls");
 });
 
-test("an empty application image is refused with an actionable message", async () => {
+test.concurrent("an empty application image is refused with an actionable message", async () => {
   const result = await helm([
     "template",
     "portable",
@@ -1441,7 +1450,7 @@ test("an empty application image is refused with an actionable message", async (
   expect(result.stderr).toContain("image is required");
 });
 
-test("every chart-owned service image is pinned by digest", async () => {
+test.concurrent("every chart-owned service image is pinned by digest", async () => {
   const { all } = await renderAll();
   for (const workload of workloads(all).filter((item) => item.metadata.name !== "portable")) {
     if (["Job", "CronJob"].includes(workload.kind)) continue;
@@ -1453,7 +1462,7 @@ test("every chart-owned service image is pinned by digest", async () => {
   }
 });
 
-test("the preflight is a Helm test hook that is not privileged and never runs at install", async () => {
+test.concurrent("the preflight is a Helm test hook that is not privileged and never runs at install", async () => {
   const all = await resources();
   const hooks = all.filter((item) => item.metadata.annotations?.["helm.sh/hook"] === "test");
   expect(hooks.map((item) => item.kind)).toEqual(["Job"]);
@@ -1475,7 +1484,7 @@ test("the preflight is a Helm test hook that is not privileged and never runs at
   }
 });
 
-test("preflight authentication and read-only RBAC survive dependency hook success until the Job finishes", async () => {
+test.concurrent("preflight authentication and read-only RBAC survive dependency hook success until the Job finishes", async () => {
   const all = await resources();
   const job = all.find((item) => item.kind === "Job" && item.metadata.name.endsWith("-preflight"));
   const account = job?.spec?.template?.spec.serviceAccountName;
@@ -1506,7 +1515,7 @@ test("preflight authentication and read-only RBAC survive dependency hook succes
   );
 });
 
-test("Factory runs as an unprivileged user and fixes retained state ownership once", async () => {
+test.concurrent("Factory runs as an unprivileged user and fixes retained state ownership once", async () => {
   const { all } = await renderAll();
   const factory = workloads(all).find((item) => item.metadata.name === "portable");
   const pod = factory?.spec.template.spec;
@@ -1534,12 +1543,12 @@ test("Factory runs as an unprivileged user and fixes retained state ownership on
   expect(init?.image).toBe(main?.image);
 });
 
-test("the release smoke tests start the Factory image as the unprivileged user the chart uses", async () => {
+test.concurrent("the release smoke tests start the Factory image as the unprivileged user the chart uses", async () => {
   for (const file of [".github/workflows/checks.yaml", ".github/workflows/images.yaml"])
     expect(await readFile(file, "utf8")).toContain("--user 1000:1000");
 });
 
-test("backups are on by default and write to one dedicated retained claim", async () => {
+test.concurrent("backups are on by default and write to one dedicated retained claim", async () => {
   const all = await resources();
   const holder = all.find(
     (item) => item.kind === "StatefulSet" && item.metadata.name === "portable-backup-store",
@@ -1620,7 +1629,7 @@ test("backups are on by default and write to one dedicated retained claim", asyn
   expect(runner?.env?.some((entry) => entry.name === "PGPASSWORD")).toBe(false);
 });
 
-test("backup images are pinned and match the maintained service pins", async () => {
+test.concurrent("backup images are pinned and match the maintained service pins", async () => {
   const all = await resources();
   const pod = workloads(all).find((item) => item.kind === "CronJob")?.spec.template.spec;
   const images = new Map(
@@ -1642,7 +1651,7 @@ test("backup images are pinned and match the maintained service pins", async () 
   expect(imagePins.rclone).toContain(`:${upstream.rclone.version}@sha256:`);
 });
 
-test("the backup ServiceAccount may only exec into the exact PostgreSQL and Forgejo Pods", async () => {
+test.concurrent("the backup ServiceAccount may only exec into the exact PostgreSQL and Forgejo Pods", async () => {
   const all = await resources();
   const role = all.find((item) => item.kind === "Role" && item.metadata.name === "portable-backup");
   expect(role?.rules as unknown).toEqual([
@@ -1669,7 +1678,7 @@ test("the backup ServiceAccount may only exec into the exact PostgreSQL and Forg
   expect(JSON.stringify(cluster)).not.toContain("portable-backup");
 });
 
-test("backup Jobs may reach only the data services they read", async () => {
+test.concurrent("backup Jobs may reach only the data services they read", async () => {
   const { all } = await renderAll();
   const byName = new Map(policies(all).map((policy) => [policy.metadata.name, policy]));
   const from = (name: string) =>
@@ -1686,7 +1695,7 @@ test("backup Jobs may reach only the data services they read", async () => {
   ).toHaveLength(1);
 });
 
-test("backups retry network calls and keep failed steps from hiding behind later ones", async () => {
+test.concurrent("backups retry network calls and keep failed steps from hiding behind later ones", async () => {
   const all = await resources();
   const scripts = all.find(
     (item) => item.metadata.name === "portable-backup" && item.kind === "ConfigMap",
@@ -1719,7 +1728,7 @@ test("backups retry network calls and keep failed steps from hiding behind later
   expect(scripts["finalize.sh"]).toContain("exit 1");
 });
 
-test("a default install backs OpenBao up with the AppRole login Factory stores in a Secret", async () => {
+test.concurrent("a default install backs OpenBao up with the AppRole login Factory stores in a Secret", async () => {
   const all = await resources();
   const pod = workloads(all).find((item) => item.kind === "CronJob")?.spec.template.spec;
   const openbao = pod?.containers[0];
@@ -1757,7 +1766,7 @@ test("a default install backs OpenBao up with the AppRole login Factory stores i
   expect(all.some((item) => item.metadata.name === "portable-backup-openbao")).toBe(false);
 });
 
-test("native installations have no legacy unauthenticated OpenBao recovery listener", async () => {
+test.concurrent("native installations have no legacy unauthenticated OpenBao recovery listener", async () => {
   const all = await resources();
   expect(JSON.stringify(all)).not.toContain("8210");
   expect(all.some((item) => item.metadata.name === "portable-openbao-recovery")).toBe(false);
@@ -1765,7 +1774,7 @@ test("native installations have no legacy unauthenticated OpenBao recovery liste
   expect(values.openbao).not.toHaveProperty("recovery");
 });
 
-test("backups can send sets to an operator remote and carry an OpenBao snapshot token", async () => {
+test.concurrent("backups can send sets to an operator remote and carry an OpenBao snapshot token", async () => {
   const { all } = await renderAll([
     "--set",
     "backup.remote.existingSecret=backup-remote",
@@ -1797,7 +1806,7 @@ test("backups can send sets to an operator remote and carry an OpenBao snapshot 
   expect(pod?.volumes?.some((volume) => volume.secret?.secretName === "backup-remote")).toBe(true);
 });
 
-test("backup settings are validated and the whole feature can be disabled", async () => {
+test.concurrent("backup settings are validated and the whole feature can be disabled", async () => {
   const { all } = await renderAll(["--set", "backup.enabled=false"]);
   expect(JSON.stringify(all)).not.toContain("portable-backup");
   for (const [setting, message] of [
@@ -1813,7 +1822,7 @@ test("backup settings are validated and the whole feature can be disabled", asyn
   }
 }, 60_000);
 
-test("no PodDisruptionBudget is rendered because every service is a single replica on an RWO volume", async () => {
+test.concurrent("no PodDisruptionBudget is rendered because every service is a single replica on an RWO volume", async () => {
   expect((await resources()).some((item) => item.kind === "PodDisruptionBudget")).toBe(false);
   for (const workload of workloads(await resources()))
     if (workload.kind === "Deployment" || workload.kind === "StatefulSet")

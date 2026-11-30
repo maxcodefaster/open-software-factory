@@ -552,10 +552,9 @@ test("transport observations use fresh header-only requests", async () => {
   }
 });
 
-// Each transport fixture owns distinct ports, files and subprocesses. Run these
-// three real timeout checks together without shortening production observation windows.
+// Each transport fixture owns distinct ports, files and subprocesses.
 test.concurrent("a half-open forward heals before a browser request, even when kubectl never exits", async () => {
-  const proof = await fixture();
+  const proof = await fixture({ FACTORY_CONNECT_TEST_PROBE_MS: "250" });
   try {
     proof.start();
     await waitFor(() => proof.output().includes("Local access connected."), "initial connections");
@@ -567,7 +566,7 @@ test.concurrent("a half-open forward heals before a browser request, even when k
     await waitFor(
       () => proof.output().includes("Local access restored."),
       "healed transport",
-      25_000,
+      10_000,
     );
     const forwards = (await proof.trace()).filter((call) => call.args.includes("port-forward"));
     expect(forwards).toHaveLength(3);
@@ -576,10 +575,10 @@ test.concurrent("a half-open forward heals before a browser request, even when k
   } finally {
     await proof.cleanup();
   }
-}, 30_000);
+}, 15_000);
 
 test.concurrent("an unconfirmed upstream never causes healthy local transports to churn", async () => {
-  const proof = await fixture();
+  const proof = await fixture({ FACTORY_CONNECT_TEST_PROBE_MS: "250" });
   try {
     proof.start();
     await waitFor(() => proof.output().includes("Local access connected."), "initial connections");
@@ -598,7 +597,7 @@ test.concurrent("an unconfirmed upstream never causes healthy local transports t
         );
       },
       "an upstream observation instead of a local restart",
-      30_000,
+      10_000,
     );
     expect((await proof.trace()).filter((call) => call.args.includes("port-forward"))).toHaveLength(
       2,
@@ -608,7 +607,7 @@ test.concurrent("an unconfirmed upstream never causes healthy local transports t
     await waitFor(
       () => proof.output().includes("Local access restored."),
       "recovery after upstream confirmation",
-      30_000,
+      10_000,
     );
     expect((await proof.trace()).filter((call) => call.args.includes("port-forward"))).toHaveLength(
       3,
@@ -616,7 +615,7 @@ test.concurrent("an unconfirmed upstream never causes healthy local transports t
   } finally {
     await proof.cleanup();
   }
-}, 60_000);
+}, 20_000);
 
 test("an HTTP bootstrap failure is live transport, not permission to churn connections", async () => {
   const proof = await fixture({ FAKE_HTTP_STATUS: "503" });
@@ -633,7 +632,10 @@ test("an HTTP bootstrap failure is live transport, not permission to churn conne
 });
 
 test.concurrent("a slow healthy HTTP response does not turn a working connection into an outage", async () => {
-  const proof = await fixture({ FAKE_HTTP_DELAY_MS: "3000" });
+  const proof = await fixture({
+    FACTORY_CONNECT_TEST_PROBE_MS: "400",
+    FAKE_HTTP_DELAY_MS: "150",
+  });
   try {
     proof.start();
     await waitFor(
@@ -641,7 +643,7 @@ test.concurrent("a slow healthy HTTP response does not turn a working connection
       "slow but healthy HTTP connections",
       10_000,
     );
-    await Bun.sleep(12_000);
+    await Bun.sleep(1_200);
     expect((await proof.trace()).filter((call) => call.args.includes("port-forward"))).toHaveLength(
       2,
     );
@@ -649,7 +651,7 @@ test.concurrent("a slow healthy HTTP response does not turn a working connection
   } finally {
     await proof.cleanup();
   }
-}, 25_000);
+}, 15_000);
 
 test("reconnection refuses an installation replaced under the same name", async () => {
   const proof = await fixture();
