@@ -9,9 +9,8 @@ the live ARM product path from packaging, source-launcher and other architecture
 ## Prerequisites
 
 - Linux control-plane nodes, arm64 or amd64. Execution workers must match the selected
-  Linux arm64 or amd64 identity for the pinned
-  pinned gVisor profile. Install the official Substrate API, durable native object storage and the
-  exact SandboxConfig/WorkerPool described in [the native profile](../../substrate/README.md).
+  Linux arm64 or amd64 identity for the pinned gVisor or MicroVM profile. Install the official Substrate API, durable native object storage and the
+  shared multi-replica WorkerPool described in [the native profile](../../substrate/README.md) and [deploy/substrate/worker-pool.yaml](../../substrate/worker-pool.yaml).
 - Native API serving trust through the live `servicedns.podcert.ate.dev/identity` ClusterTrustBundle.
   The cluster must support that projection, the application's 600-second audience-bound token,
   and Substrate's `podidentity.podcert.ate.dev/identity` Pod certificate signer.
@@ -464,6 +463,14 @@ The local HTTP exception is restricted to loopback browser transport. Factory's 
 traffic uses Kubernetes Services. Actor callbacks use the pinned public WSS/HTTPS origin and
 admitted TLS egress, never that loopback listener, the Mac's host alias or a selected VM address.
 Forwarding and DNS checks do not qualify native Actor startup or a complete Project journey.
+
+## Upgrades, observability, and external storage
+
+- **Zero-downtime rolling upgrades**: `deploy/factory` uses `strategy: RollingUpdate` (`maxSurge: 1`, `maxUnavailable: 0`) with a `preStop` readiness drain (`rm -f /tmp/factory-ready.json && sleep 3`) and pod-local readiness markers, so normal app upgrades complete without dropping client traffic. For strict maintenance windows or restore operations, opt in to the pre-upgrade maintenance fence via `--set maintenance.fenceOnUpgrade=true`.
+- **Forward database migrations**: Empty databases initialize from `packages/db/migrations/0001_baseline.sql`. Existing installations automatically apply sequential forward migrations (`0002_*.sql` ff., scaffolded with `bun run db:migration:new <name>`) transactionally under a PostgreSQL advisory lock with SHA-256 verification.
+- **Internal Prometheus metrics**: Factory exposes Prometheus text metrics on `GET /metrics` only on internal/cluster/loopback addresses (`<release>-internal:3000/metrics`, returning `404` on public Ingress hosts). Enable `metrics.serviceMonitor.enabled=true` to render a Prometheus Operator `ServiceMonitor`.
+- **Scheduling, PDBs, and TLS**: Use `nodeSelector` and `tolerations` to pin Factory control-plane services away from Substrate runtime worker nodes (see [deploy/substrate/worker-pool.yaml](../../substrate/worker-pool.yaml)). Enable `podDisruptionBudget.enabled=true` on multi-node clusters and optionally set `ingress.certManagerIssuer` alongside `ingress.tlsSecret` for `cert-manager` certificates.
+- **Managed PostgreSQL / S3 overrides**: The chart runs one canonical self-contained appliance by default. To point at managed infrastructure without extra application code paths, set `postgres.enabled=false` with `externalDatabase.existingSecret` (logical replication enabled for Zero) and/or `objectStorage.enabled=false` with `externalObjectStorage.{endpoint,bucket,region,existingSecret}`.
 
 ## Backups and restore
 

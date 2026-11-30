@@ -18,29 +18,29 @@ Built on Kubernetes for Linux `arm64` and `amd64`, using **pinned official Subst
 
 Paste this into your coding agent (OpenCode, Claude Code, Codex, Cursor, etc.) from a clone of this repo:
 
-> Set up Open Software Factory locally using [mise](https://mise.jdx.dev): run `mise install` and `mise exec -- bun install --frozen-lockfile`, then check `README.md` and `deploy/helm/factory/README.md` to either connect to my Helm installation (`mise exec -- bun run factory:connect`) or start a local development instance (`mise exec -- bun run factory:up`). Verify health at `/health/ready` and report the URL and any missing Substrate environment variables.
+> Set up Open Software Factory locally using [mise](https://mise.jdx.dev): run `mise install` and `mise exec -- bun install --frozen-lockfile`, then check `README.md` and `deploy/helm/factory/README.md`. Inspect the local cluster with `mise exec -- bun run status` (or connect to a Helm installation with `mise exec -- bun run connect`), deploy changes with `mise exec -- bun run deploy`, and verify `/health/ready`.
 
 ### Run it yourself
 
-**Prerequisites:** [mise](https://mise.jdx.dev) (installs pinned Bun, Node, Go, Python, `kubectl`, `helm`, `kubeconform`, `mkcert`) and OrbStack/Docker (for local development) or a Kubernetes cluster with official Substrate commissioned.
+**Prerequisites:** [mise](https://mise.jdx.dev) (installs pinned Bun, Node, Go, Python, `kubectl`, `helm`, `kubeconform`, `mkcert`), Docker/OrbStack, and a Kubernetes cluster with official Substrate commissioned (see [deploy/helm/factory/README.md](deploy/helm/factory/README.md) and [deploy/substrate/worker-pool.yaml](deploy/substrate/worker-pool.yaml)).
 
 ```sh
 # 1. Install pinned toolchain and dependencies
 mise install
 mise exec -- bun install --frozen-lockfile
 
-# 2a. Connect to an existing local Helm installation (recommended for cluster installs)
-mise exec -- bun run factory:connect
+# 2. Check live cluster health, pods, DB migrations, Zero tables & metrics
+mise exec -- bun run status
 
-# 2b. Or start the local source launcher (requires native Substrate config, TLS origins & browser-tools image:
-#     FACTORY_SUBSTRATE_WORKSPACES_CONFIGURATION, FACTORY_FORGEJO_PUBLIC_URL, FACTORY_BROWSER_TOOLS_IMAGE)
-mise exec -- bun run factory:up
+# 3. Build & zero-downtime RollingUpdate deploy to your local Kubernetes cluster
+mise exec -- bun run deploy
 
-# 3. Verify health
-curl -fsS http://127.0.0.1:3000/health/ready
+# 4. Run a full Helm upgrade + helm test, or reset to a clean Greenfield DB
+mise exec -- bun run upgrade
+mise exec -- bun run reset
 ```
 
-Open `http://127.0.0.1:3000` (the launcher prints the generated admin password path), then configure model providers in **Settings**. For full cluster deployment, TLS, backups, and operations, see the [Helm chart guide](deploy/helm/factory/README.md).
+Need loopback port-forwards to a Helm release without Ingress? Run `mise exec -- bun run connect`. For production deployment, TLS, external Postgres/S3 overrides, backups, and operations, see the [Helm chart guide](deploy/helm/factory/README.md).
 
 ## Features
 
@@ -154,17 +154,18 @@ Map user actions directly to their owning code and focused regression checks (co
 
 ## Install
 
-Install and qualify pinned official Substrate on matching `arm64` or `amd64` workers first, then deploy Factory with digest-pinned images, public TLS origins, and Substrate credentials in `private-values.yaml`:
+Install official Substrate on a dedicated runtime worker node pool (see the reference 2-pool multi-replica manifest in [deploy/substrate/worker-pool.yaml](deploy/substrate/worker-pool.yaml)), then deploy Factory onto your control-plane nodes with digest-pinned images, public TLS origins, and Substrate credentials in `private-values.yaml`:
 
 ```sh
 mise exec -- kubectl create namespace factory
 mise exec -- kubectl label namespace factory ate.dev/api-access=true
 mise exec -- helm install factory ./deploy/helm/factory \
   --namespace factory --create-namespace --values private-values.yaml \
-  --wait=legacy --timeout 20m
+  --wait --timeout 10m
+mise exec -- helm test factory --namespace factory
 ```
 
-With Ingress enabled, the chart automatically issues and renews HTTPS certificates (or accepts an enterprise TLS Secret). Keep execution and editor namespaces unlabelled. See [deploy/helm/factory/README.md](deploy/helm/factory/README.md) for prerequisites, Router identity commissioning, backups, and recovery.
+The chart ships as one self-contained appliance by default (PostgreSQL, Zero, Forgejo, OpenBao, Garage S3, Voice), supports zero-downtime `RollingUpdate` upgrades with transactional forward DB migrations, exposes internal Prometheus `/metrics`, and offers thin overrides for managed PostgreSQL (`postgres.enabled=false`) and S3 (`objectStorage.enabled=false`). With Ingress enabled, it automatically issues and renews HTTPS certificates (or integrates with `cert-manager` / an operator TLS Secret). See [deploy/helm/factory/README.md](deploy/helm/factory/README.md) for prerequisites, Router identity commissioning, backups, and recovery.
 
 ---
 

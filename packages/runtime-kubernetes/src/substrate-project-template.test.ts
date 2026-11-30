@@ -79,34 +79,44 @@ describe("Project native ActorTemplate", () => {
   });
   test.each(["args", "wakeupProbe"])("Factory rejects unsupported work %s", (key) => {
     const value = project();
-    Object.assign(value.containers[0]!, {
+    const [work] = value.containers;
+    if (!work) throw new Error("missing work");
+    Object.assign(work, {
       [key]: key === "wakeupProbe" ? { httpGet: { path: "/ready", port: 3000 } } : ["sh"],
     });
     expect(() => parse(value)).toThrow(key === "args" ? /preparation command/ : /Factory owns/);
   });
   test("retains the native work preparation argv without a Dev Container hook language", () => {
     const value = project();
-    Object.assign(value.containers[0]!, {
+    const [workInput] = value.containers;
+    if (!workInput) throw new Error("missing work");
+    Object.assign(workInput, {
       command: ["/bin/sh", "-ec"],
       args: ["npm ci && npm run db:migrate"],
     });
-    const work = parse(value).containers[0]!;
-    expect(work.command).toEqual(["/bin/sh", "-ec"]);
-    expect(work.args).toEqual(["npm ci && npm run db:migrate"]);
+    const [work] = parse(value).containers;
+    expect(work?.command).toEqual(["/bin/sh", "-ec"]);
+    expect(work?.args).toEqual(["npm ci && npm run db:migrate"]);
   });
   test("rejects mutable images and unsupported privilege/device fields", () => {
     const value = project();
-    value.containers[0]!.image = "node:latest";
+    const [work] = value.containers;
+    if (!work) throw new Error("missing work");
+    work.image = "node:latest";
     expect(() => parse(value)).toThrow(/immutable/);
     for (const key of ["privileged", "devices", "securityContext", "resources", "depends_on"]) {
-      const value = project();
-      Object.assign(value.containers[1]!, { [key]: {} });
-      expect(() => parse(value)).toThrow();
+      const next = project();
+      const service = next.containers[1];
+      if (!service) throw new Error("missing service");
+      Object.assign(service, { [key]: {} });
+      expect(() => parse(next)).toThrow();
     }
   });
   test("requires explicit native service entrypoints", () => {
     const value = project();
-    Reflect.deleteProperty(value.containers[1]!, "command");
+    const service = value.containers[1];
+    if (!service) throw new Error("missing service");
+    Reflect.deleteProperty(service, "command");
     expect(() => parse(value)).toThrow(/explicit entrypoint/);
   });
   test.each([
@@ -118,52 +128,61 @@ describe("Project native ActorTemplate", () => {
     "SSL_CERT_FILE",
   ])("does not accept transport or infrastructure variable %s", (name) => {
     const value = project();
-    value.containers[1]!.env = [{ name, value: "not-authority" }];
+    const service = value.containers[1];
+    if (!service) throw new Error("missing service");
+    service.env = [{ name, value: "not-authority" }];
     expect(() => parse(value)).toThrow();
   });
   test("rejects duplicates, undeclared/overlapping/reserved mounts and missing work Source", () => {
     const mutations = [
       (value: ReturnType<typeof project>) => {
-        value.containers[1]!.name = "work";
+        if (value.containers[1]) value.containers[1].name = "work";
       },
       (value: ReturnType<typeof project>) => {
-        value.volumes[1]!.name = "source";
+        if (value.volumes[1]) value.volumes[1].name = "source";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts[0]!.name = "missing";
+        if (value.containers[0]?.volumeMounts[0])
+          value.containers[0].volumeMounts[0].name = "missing";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts = [];
+        if (value.containers[0]) value.containers[0].volumeMounts = [];
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.name = "factory-control";
+        if (value.containers[0]) value.containers[0].name = "factory-control";
       },
       (value: ReturnType<typeof project>) => {
-        value.volumes[1]!.name = "factory-skills";
+        if (value.volumes[1]) value.volumes[1].name = "factory-skills";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts[0]!.mountPath = "/run/factory-skills/admitted";
+        if (value.containers[0]?.volumeMounts[0])
+          value.containers[0].volumeMounts[0].mountPath = "/run/factory-skills/admitted";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[1]!.name = "database-";
+        if (value.containers[1]) value.containers[1].name = "database-";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts[0]!.mountPath = "/";
+        if (value.containers[0]?.volumeMounts[0])
+          value.containers[0].volumeMounts[0].mountPath = "/";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts[0]!.mountPath = "/opt/factory/stolen";
+        if (value.containers[0]?.volumeMounts[0])
+          value.containers[0].volumeMounts[0].mountPath = "/opt/factory/stolen";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts[0]!.mountPath = "/opt";
+        if (value.containers[0]?.volumeMounts[0])
+          value.containers[0].volumeMounts[0].mountPath = "/opt";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts[0]!.mountPath = "/workspaces/monorepo/";
+        if (value.containers[0]?.volumeMounts[0])
+          value.containers[0].volumeMounts[0].mountPath = "/workspaces/monorepo/";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts[0]!.mountPath = "/work/../escape";
+        if (value.containers[0]?.volumeMounts[0])
+          value.containers[0].volumeMounts[0].mountPath = "/work/../escape";
       },
       (value: ReturnType<typeof project>) => {
-        value.containers[0]!.volumeMounts.push({
+        value.containers[0]?.volumeMounts.push({
           name: "database",
           mountPath: "/workspaces/monorepo/data",
         });
@@ -178,19 +197,21 @@ describe("Project native ActorTemplate", () => {
   test("rejects host/external/image volumes rather than constructing another storage provider", () => {
     for (const type of ["external", "hostPath", "image", "systemInfo"]) {
       const value = project();
-      Object.assign(value.volumes[1]!, { [type]: {} });
+      const volume = value.volumes[1];
+      if (!volume) throw new Error("missing volume");
+      Object.assign(volume, { [type]: {} });
       expect(() => parse(value)).toThrow();
     }
   });
   test("keeps all Source writers in work rather than sharing its directories with services", () => {
     const source = project();
-    source.containers[1]!.volumeMounts.push({
+    source.containers[1]?.volumeMounts.push({
       name: "source",
       mountPath: "/checkout",
     });
     expect(() => parse(source)).toThrow(/must not be shared with native services/);
     const sharedData = project();
-    sharedData.containers[0]!.volumeMounts.push({
+    sharedData.containers[0]?.volumeMounts.push({
       name: "database",
       mountPath: "/service-data",
     });
