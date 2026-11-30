@@ -2,6 +2,7 @@ import { Loading, lazy, Match, Show, Switch, untrack } from "solid-js";
 import { zeroMutators } from "#zero-schema";
 import type { Ticket } from "../change/contracts";
 import { readPersonalTicketDraft } from "../change/drafts";
+import { t } from "../i18n/client";
 import { TicketAttentionControls } from "../inbox/ticket-people";
 import { InboxWorkspace } from "../inbox/workspace";
 import { ticketReference } from "../projects/ticket-content";
@@ -42,9 +43,9 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
       .replace(/^[-*•#>\d.\s[\]xX]+/, "")
       .trim()
       .slice(0, 140);
-    const title = firstLine || "Follow-up from Wiki";
+    const title = firstLine || t("desktop.followUpFromWiki");
     const body = pageTitle
-      ? `${selectedText.trim()}\n\n_Created from Wiki: ${pageTitle}_`
+      ? `${selectedText.trim()}\n\n${t("desktop.createdFromWiki", { pageTitle })}`
       : selectedText.trim();
     model.openTicketDraft({
       id: crypto.randomUUID(),
@@ -61,7 +62,7 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
     const page = model.knowledgePageList().find((entry) => entry.id === input.pageId);
     const projectId = model.selectedProjectID();
     const client = model.zero();
-    if (!page || !projectId || !client) throw new Error("Wiki page not found");
+    if (!page || !projectId || !client) throw new Error(t("desktop.wikiPageNotFound"));
     await model.commitZeroMutation(
       client.mutate(
         zeroMutators.knowledge.move({
@@ -80,7 +81,7 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
   ) {
     const page = model.selectedKnowledgePage();
     const client = model.zero();
-    if (!page || !client) throw new Error("Wiki page not found");
+    if (!page || !client) throw new Error(t("desktop.wikiPageNotFound"));
     await model.commitZeroMutation(
       client.mutate(
         zeroMutators.knowledge.setIcon({
@@ -98,7 +99,7 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
       on={model.activeWorkspaceTab()?.id}
       fallback={
         <p class="muted" role="status">
-          Opening workspace…
+          {t("desktop.openingWorkspace")}
         </p>
       }
     >
@@ -138,7 +139,7 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
                     {
                       id: `ticket-draft:${projectID}`,
                       view: "ticket-draft",
-                      label: draft.title || "New ticket",
+                      label: draft.title || t("desktop.newTicket"),
                     },
                     projectID,
                   );
@@ -280,19 +281,23 @@ export function DocumentWindowPanels(props: { model: DocumentWindowModel }) {
           {(cached) => (
             <section
               class="ticket-workspace ticket-optimistic-shell"
-              aria-label="Ticket preview"
+              aria-label={t("desktop.ticketPreviewAria")}
               aria-busy="true"
             >
               <div class="ticket-editor-frame">
-                <article class="ticket-document" aria-label="Ticket document">
+                <article class="ticket-document" aria-label={t("desktop.ticketDocumentAria")}>
                   <header class="ticket-document-heading workspace-heading">
                     <div class="ticket-eyebrow">
                       <span class="ticket-reference-pill">{ticketReference(cached().id)}</span>
                     </div>
-                    <h1 class="ticket-title workspace-heading-title">{cached().title}</h1>
+                    <h1 class="ticket-title workspace-heading-title font-sans text-xl font-medium leading-[1.3] tracking-[var(--tracking-tight)] text-ink">
+                      {cached().title}
+                    </h1>
                   </header>
                   <Show when={cached().description.trim()}>
-                    <p class="ticket-description">{cached().description}</p>
+                    <p class="ticket-description m-0 mt-3 text-sm leading-[var(--leading-body)] text-ink-muted">
+                      {cached().description}
+                    </p>
                   </Show>
                 </article>
               </div>

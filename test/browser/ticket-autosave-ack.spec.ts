@@ -54,7 +54,7 @@ function Surface() {
     contentDigest: "b".repeat(64), createdAt: ordinal === 4 ? "2026-11-22T11:00:00Z" : "2026-11-22T09:00:00Z" });
   const noop = () => {};
   const commission = () => setWork(v => v + 1);
-  return <main class="factory-desktop" data-background="river-landscape">
+  return <main class="factory-desktop" data-background="seaport-at-sunrise">
     <header class="factory-topbar">
       <button onClick={() => setOpen(true)}>Open Ticket</button>
       <button onClick={() => setOpen(false)}>Close Ticket</button>

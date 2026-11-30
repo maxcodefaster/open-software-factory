@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { epicFamilyIds } from "#ticket-domain/epic";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import type { Epic } from "../projects/contracts";
 import { WindowHeading } from "../workspace-chrome";
 
@@ -26,7 +27,7 @@ export function EpicEditor(props: {
   );
   return (
     <dialog
-      class="ticket-create-dialog epic-editor"
+      class="ticket-create-dialog epic-editor max-h-[calc(100dvh-var(--space-8))] max-w-[calc(100vw-var(--space-8))] overflow-auto border border-line-subtle p-4 text-ink backdrop:bg-[var(--material-backdrop)] backdrop:[backdrop-filter:var(--backdrop-backdrop)]"
       ref={dialog}
       aria-labelledby="epic-editor-title"
       onCancel={(event) => {
@@ -35,8 +36,8 @@ export function EpicEditor(props: {
       }}
     >
       <WindowHeading
-        eyebrow="Planning"
-        title={props.current ? "Edit Epic" : "New Epic"}
+        eyebrow={t("tickets.epicEditorEyebrow")}
+        title={props.current ? t("tickets.epicEditorEditTitle") : t("tickets.epicEditorNewTitle")}
         titleID="epic-editor-title"
         onClose={props.onClose}
       />
@@ -56,7 +57,7 @@ export function EpicEditor(props: {
               setError(
                 cause instanceof Error
                   ? plainErrorMessage(cause.message)
-                  : "Epic could not be saved",
+                  : t("tickets.epicSaveError"),
               ),
             );
         }}
@@ -66,8 +67,8 @@ export function EpicEditor(props: {
             {error()}
           </p>
         </Show>
-        <label>
-          Epic title
+        <label class="grid gap-1">
+          {t("tickets.epicTitleLabel")}
           <input
             name="title"
             value={props.current?.title ?? ""}
@@ -76,8 +77,8 @@ export function EpicEditor(props: {
             required
           />
         </label>
-        <label>
-          Description
+        <label class="grid gap-1">
+          {t("tickets.descriptionLabel")}
           <textarea
             name="description"
             value={props.current?.description ?? ""}
@@ -85,17 +86,17 @@ export function EpicEditor(props: {
             rows="3"
           />
         </label>
-        <label>
-          Parent Epic
-          <select name="parentId" value={props.current?.parentId ?? ""}>
-            <option value="">No parent</option>
+        <label class="grid gap-1">
+          {t("tickets.epicParentLabel")}
+          <select class="w-full" name="parentId" value={props.current?.parentId ?? ""}>
+            <option value="">{t("tickets.epicNoParent")}</option>
             <For each={props.epics.filter((epic) => !excluded().has(epic.id))}>
               {(epic) => <option value={epic.id}>{epic.title}</option>}
             </For>
           </select>
         </label>
         <button type="submit" class="primary-button" disabled={props.pending}>
-          Save Epic
+          {t("tickets.epicSaveButton")}
         </button>
       </form>
     </dialog>

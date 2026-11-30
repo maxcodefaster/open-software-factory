@@ -17,7 +17,7 @@ function Surface() {
   const [actionSource, setActionSource] = createSignal<() => ReviewActions | undefined>();
   const actions = () => actionSource()?.();
   return (
-    <main class="factory-desktop" data-background="river-landscape">
+    <main class="factory-desktop" data-background="seaport-at-sunrise">
       <header class="factory-topbar">
         <button type="button" class="quiet-button" onClick={() => setVisible(!visible())}>
           {visible() ? "Leave review" : "Return to review"}

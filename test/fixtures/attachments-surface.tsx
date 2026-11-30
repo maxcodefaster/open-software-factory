@@ -10,7 +10,6 @@ import { type ReviewActions, ReviewPanel } from "../../apps/factory/src/review/p
 import { TicketDraftWorkspace } from "../../apps/factory/src/tickets/ticket-draft-workspace";
 import "../../apps/factory/src/tokens.css";
 import "../../apps/factory/src/style.css";
-import "../../apps/factory/src/review/review.css";
 import "@fontsource-variable/inter";
 import "@fontsource/sansita/400-italic.css";
 import { fixtureValue } from "./value";

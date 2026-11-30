@@ -6,8 +6,10 @@ import type {
   SkillScope,
 } from "#conversation-domain/skill-library";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { serverCall } from "../server-functions/result";
 import { getSkillLibrary } from "../server-functions/skills";
+import { SettingsScopeBarSkeleton } from "../ui/settings-controls";
 import { SkillGalleryDetail } from "./gallery-detail";
 import type { SkillFilters } from "./gallery-state";
 import { createSkillLibraryCommands } from "./library-commands";
@@ -15,18 +17,17 @@ import { SkillLibraryGallery, SkillManageContextBar } from "./library-gallery";
 import { SkillLibraryHeader } from "./library-header";
 import * as state from "./library-state";
 import { SkillLibraryFeedback, SkillLibraryWorkflowScreens } from "./library-workflow";
-import "./library.css";
 
 export function SkillLibrary(props: {
   projectId?: string | undefined;
   projectName?: string | undefined;
+  canManageHint?: boolean | undefined;
   active?: boolean | undefined;
   navigation?: JSX.Element;
 }) {
   const [view, setView] = createSignal<SkillLibraryView>();
   const [filters, setFilters] = createSignal<SkillFilters>(state.initialSkillFilters());
   const [filtersOpen, setFiltersOpen] = createSignal(false);
-  const [actionsOpen, setActionsOpen] = createSignal(false);
   const [mode, setMode] = createSignal(state.initialSkillViewMode());
   const [surface, setSurface] = createSignal(state.initialSkillSurface());
   const [activity, setActivity] = createSignal(state.initialSkillActivity());
@@ -49,8 +50,7 @@ export function SkillLibrary(props: {
   let sequence = 0;
   let detailHeading: HTMLHeadingElement | undefined;
   let newButton: HTMLButtonElement | undefined;
-  let actionMenu: HTMLDivElement | undefined;
-  let actionTrigger: HTMLButtonElement | undefined;
+  let importButton: HTMLButtonElement | undefined;
   let filterRoot: HTMLDivElement | undefined;
   let filterButton: HTMLButtonElement | undefined;
   let libraryRoot: HTMLDivElement | undefined;
@@ -70,9 +70,7 @@ export function SkillLibrary(props: {
   }
   const report = (cause: unknown) => {
     const message =
-      cause instanceof Error
-        ? plainErrorMessage(cause.message)
-        : "Could not load library. Try reloading.";
+      cause instanceof Error ? plainErrorMessage(cause.message) : t("settingsOps.skillsLoadError");
     setActivity((current) => ({ ...current, error: message }));
   };
 
@@ -104,7 +102,7 @@ export function SkillLibrary(props: {
       } catch {
         setActivity((current) => ({
           ...current,
-          error: "The action completed, but the library could not refresh. Reload to see it.",
+          error: t("settingsOps.skillsRefreshError"),
         }));
       }
       return true;
@@ -143,19 +141,14 @@ export function SkillLibrary(props: {
       const dismiss = (event: PointerEvent) => {
         if (!(event.target instanceof Node)) return;
         if (filtersOpen() && !filterRoot?.contains(event.target)) setFiltersOpen(false);
-        if (actionsOpen() && !actionMenu?.contains(event.target)) setActionsOpen(false);
       };
       document.addEventListener("pointerdown", dismiss);
       return () => document.removeEventListener("pointerdown", dismiss);
     },
   );
 
-  function closeActions() {
-    setActionsOpen(false);
-  }
   function openSkill(id: string) {
     savedScroll = galleryScroll?.scrollTop ?? 0;
-    closeActions();
     setFiltersOpen(false);
     setSurface((current) => state.selectSkillEntry(current, id));
     requestAnimationFrame(() => {
@@ -191,7 +184,7 @@ export function SkillLibrary(props: {
       setMode((current) =>
         state.setSkillManageTarget(current, saved.scope as "project" | "system"),
       );
-    void mutate(async () => saved, "Skill saved. Choose where to enable it.").then(() => {
+    void mutate(async () => saved, t("settingsOps.skillsSavedNotice")).then(() => {
       if (selectedEntry()?.id === saved.libraryId) {
         requestAnimationFrame(() => {
           detailHeading?.closest(".skill-gallery-detail")?.scrollTo(0, 0);
@@ -203,7 +196,7 @@ export function SkillLibrary(props: {
 
   return (
     <div
-      class="skill-library"
+      class="skill-library @container/skill-library flex h-full min-h-0 min-w-0 flex-col gap-0 bg-transparent px-[var(--settings-canvas-inline,28px)] py-6 text-sm leading-[var(--leading-body)] caret-focus max-[760px]:p-4 [&_[hidden]]:hidden! [&::selection]:bg-accent-strong [&::selection]:text-ink [&_*::selection]:bg-accent-strong [&_*::selection]:text-ink [&_:is(button,input,select,summary,[tabindex])]:focus-visible:outline-2 [&_:is(button,input,select,summary,[tabindex])]:focus-visible:outline-offset-[3px] [&_:is(button,input,select,summary,[tabindex])]:focus-visible:outline-focus [&_:is(h2,h3,h4,p)]:m-0 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-[var(--tracking-tight)] [&_h3]:text-md [&_h3]:font-semibold [&_h3]:tracking-[-0.01em] [&_h4]:text-sm [&_h4]:font-semibold [&_summary]:cursor-pointer [&_summary]:font-medium [&_summary]:text-ink [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1 [&_label]:font-sans [&_label]:text-sm [&_label]:font-medium [&_label]:leading-[var(--leading-body)] [&_label]:tracking-normal [&_label]:normal-case [&_:is(input,select,textarea)]:min-w-0 [&_:is(input,select,textarea)]:max-w-full [&_:is(input:not([type=checkbox]),select)]:min-h-[38px] [&_button.quiet-button]:min-h-[34px] [&_pre]:max-h-[28rem] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:rounded-sm [&_pre]:bg-code! [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-[var(--leading-body)] pointer-coarse:[&_:is(button.quiet-button,input:not([type=checkbox]),select)]:min-h-11 pointer-coarse:[&_.skill-action-menu>button]:min-h-11 pointer-coarse:[&_details>summary:not(.workspace-menu-trigger)]:py-[calc((var(--touch-target)-1lh)/2)]"
       data-detail={selectedEntry() ? "true" : "false"}
       ref={(element) => {
         libraryRoot = element;
@@ -219,17 +212,12 @@ export function SkillLibrary(props: {
         navigation={props.navigation}
         busy={busy()}
         hasDraft={Boolean(draft())}
-        canManage={canManage()}
         managing={managing()}
         filters={filters()}
         filtersOpen={filtersOpen()}
-        actionsOpen={actionsOpen()}
         filterID={filterID}
-        onActionMenuRef={(element) => {
-          actionMenu = element;
-        }}
-        onActionTriggerRef={(element) => {
-          actionTrigger = element;
+        onImportButtonRef={(element) => {
+          importButton = element;
         }}
         onNewButtonRef={(element) => {
           newButton = element;
@@ -240,30 +228,14 @@ export function SkillLibrary(props: {
         onFilterButtonRef={(element) => {
           filterButton = element;
         }}
-        onToggleActions={() => {
-          setFiltersOpen(false);
-          setActionsOpen((open) => !open);
-        }}
-        onCloseActions={closeActions}
         onOpenImport={() => {
-          closeActions();
           clearFeedback();
           setSurface(state.openSkillImport);
           focusWorkflow(".skill-import-panel h3");
         }}
-        onEnterManage={() => {
-          closeActions();
-          setMode(state.enterSkillManageMode);
-          setFilters((current) => ({ ...current, owner: "all" }));
-          setSurface((current) => state.selectSkillEntry(current, undefined));
-          void load(props.projectId).catch(report);
-        }}
         onAddSkill={() => edit()}
         onUpdateFilters={(patch) => setFilters((current) => ({ ...current, ...patch }))}
-        onToggleFilters={() => {
-          closeActions();
-          setFiltersOpen((open) => !open);
-        }}
+        onToggleFilters={() => setFiltersOpen((open) => !open)}
         onDismissFilters={() => {
           setFiltersOpen(false);
           filterButton?.focus();
@@ -288,7 +260,7 @@ export function SkillLibrary(props: {
         onSaved={handleSaved}
         onCancelImport={() => {
           setSurface(state.closeSkillImport);
-          requestAnimationFrame(() => actionTrigger?.focus({ preventScroll: true }));
+          requestAnimationFrame(() => importButton?.focus({ preventScroll: true }));
         }}
         onImportPreview={(preview) => {
           clearFeedback();
@@ -296,8 +268,18 @@ export function SkillLibrary(props: {
           focusWorkflow(".skill-editor h3");
         }}
       />
-      <div class="skill-library-browser" hidden={surface().kind !== "browser"}>
-        <Show when={!selectedEntry() && canManage()}>
+      <div
+        class="skill-library-browser flex min-h-0 flex-1 flex-col gap-0 [&[hidden]]:hidden!"
+        hidden={surface().kind !== "browser"}
+      >
+        <Show
+          when={!selectedEntry() && canManage()}
+          fallback={
+            <Show when={!selectedEntry() && !view() && props.canManageHint}>
+              <SettingsScopeBarSkeleton />
+            </Show>
+          }
+        >
           <SkillManageContextBar
             managing={managing()}
             managementScope={managementScope()}
@@ -324,7 +306,7 @@ export function SkillLibrary(props: {
             }}
           />
         </Show>
-        <div class="skill-library-layout">
+        <div class="skill-library-layout flex min-h-0 flex-1 flex-col">
           <SkillLibraryGallery
             hidden={Boolean(selectedEntry())}
             managing={managing()}
@@ -376,7 +358,13 @@ export function SkillLibrary(props: {
         </div>
       </div>
       <SkillLibraryFeedback
-        statusText={state.skillActivityStatusText(activity())}
+        statusText={
+          activity().kind === "saving"
+            ? t("common.saving")
+            : activity().kind === "loading"
+              ? t("settingsOps.skillsLoading")
+              : activity().status
+        }
         error={activity().error}
         disabled={busy() || loading()}
         onReload={() => {

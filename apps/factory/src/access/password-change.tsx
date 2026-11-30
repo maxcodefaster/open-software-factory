@@ -5,10 +5,10 @@ import {
   passwordPolicy,
 } from "#identity-domain/password-policy";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { changeOwnPassword } from "../server-functions/access";
 import { serverCall } from "../server-functions/result";
 import { SettingsDialog } from "../ui/settings-dialog";
-import "./settings.css";
 
 export function PasswordChange(props: { fresh: boolean }) {
   const [open, setOpen] = createSignal(false);
@@ -41,26 +41,28 @@ export function PasswordChange(props: { fresh: boolean }) {
       setError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "The password could not be changed.",
+          : t("settingsCore.passwordChangeFailed"),
       );
     } finally {
       setBusy(false);
     }
   }
   return (
-    <section class="settings-section" aria-label="Change password">
+    <section class="settings-section" aria-label={t("settingsCore.passwordChangeTitle")}>
       <div class="settings-rows">
         <div class="settings-row">
           <div class="settings-row-copy">
-            <h3>Change password</h3>
+            <h3 class="m-0 text-md font-semibold tracking-[-0.01em]">
+              {t("settingsCore.passwordChangeTitle")}
+            </h3>
             <small>
-              {passwordPolicy.minLength}–{passwordPolicy.maxLength} characters. Other browser
-              sessions sign out; Agents keep running.
+              {t("settingsCore.passwordChangeHint", {
+                min: passwordPolicy.minLength,
+                max: passwordPolicy.maxLength,
+              })}
             </small>
             <Show when={!props.fresh}>
-              <small id={reasonID}>
-                Confirm your identity above before changing your password.
-              </small>
+              <small id={reasonID}>{t("settingsCore.passwordChangeReauthRequired")}</small>
             </Show>
           </div>
           <div class="settings-row-control">
@@ -75,26 +77,28 @@ export function PasswordChange(props: { fresh: boolean }) {
                 setOpen(true);
               }}
             >
-              Change password
+              {t("settingsCore.passwordChangeTitle")}
             </button>
           </div>
         </div>
       </div>
       <Show when={done()}>
         <p role="status" class="model-settings-note">
-          Password changed. Other browser sessions were signed out. Use the new password next time
-          you sign in.
+          {t("settingsCore.passwordChangeDone")}
         </p>
       </Show>
       <SettingsDialog
         open={open()}
-        title="Change password"
-        subtitle={`Choose a password of ${passwordPolicy.minLength} to ${passwordPolicy.maxLength} characters.`}
+        title={t("settingsCore.passwordChangeTitle")}
+        subtitle={t("settingsCore.passwordChangeDialogSubtitle", {
+          min: passwordPolicy.minLength,
+          max: passwordPolicy.maxLength,
+        })}
         closeDisabled={busy()}
         onClose={() => setOpen(false)}
       >
         <form
-          class="access-password-form"
+          class="access-password-form grid gap-3! max-w-[28rem] min-w-0 mt-2"
           novalidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -102,7 +106,7 @@ export function PasswordChange(props: { fresh: boolean }) {
           }}
         >
           <label class="control-field">
-            Current password
+            {t("settingsCore.passwordCurrentLabel")}
             <input
               name="currentPassword"
               type="password"
@@ -113,7 +117,7 @@ export function PasswordChange(props: { fresh: boolean }) {
             />
           </label>
           <label class="control-field">
-            New password
+            {t("settingsCore.passwordNewLabel")}
             <input
               name="newPassword"
               type="password"
@@ -125,7 +129,7 @@ export function PasswordChange(props: { fresh: boolean }) {
             />
           </label>
           <label class="control-field">
-            Confirm new password
+            {t("settingsCore.passwordConfirmLabel")}
             <input
               name="confirmPassword"
               type="password"
@@ -137,21 +141,27 @@ export function PasswordChange(props: { fresh: boolean }) {
             />
           </label>
           <Show when={error()}>
-            <p role="alert" class="access-error">
+            <p role="alert" class="access-error mt-3 mb-0 mx-0 text-danger text-sm">
               {error()}
             </p>
           </Show>
           <div class="control-actions">
             <button
               type="button"
-              class="quiet-button"
+              class="quiet-button justify-self-start"
               disabled={busy()}
               onClick={() => setOpen(false)}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
-            <button type="submit" class="primary-button" disabled={busy() || !props.fresh}>
-              {busy() ? "Changing password" : "Change password"}
+            <button
+              type="submit"
+              class="primary-button justify-self-start"
+              disabled={busy() || !props.fresh}
+            >
+              {busy()
+                ? t("settingsCore.passwordChangingButton")
+                : t("settingsCore.passwordChangeTitle")}
             </button>
           </div>
         </form>

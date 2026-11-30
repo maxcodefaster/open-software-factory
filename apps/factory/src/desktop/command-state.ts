@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import type { DesktopMutation } from "./contracts";
 
 export function createDesktopCommandState(contextKey: () => string) {
@@ -14,7 +15,9 @@ export function createDesktopCommandState(contextKey: () => string) {
     } catch (cause) {
       if (isCurrent())
         setError(
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Factory command failed",
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("desktop.errFactoryCommandFailed"),
         );
       return { ok: false };
     } finally {

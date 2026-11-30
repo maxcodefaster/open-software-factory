@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
+import { t } from "../i18n/client";
 import { SetupInspection } from "./inspection-panel";
 import { SetupReadiness } from "./readiness-panel";
-import "./setup.css";
 
 export function ProjectSetupSettings(props: {
   projectID: string;
@@ -9,7 +9,7 @@ export function ProjectSetupSettings(props: {
   canManage: boolean;
 }) {
   return (
-    <section class="setup-settings" aria-label="Project setup settings">
+    <section class="setup-settings grid gap-5" aria-label={t("settingsCore.setupSettingsAria")}>
       <Show when={props.canManage}>
         <SetupInspection
           projectID={props.projectID}

@@ -79,11 +79,7 @@ export interface AssistantEpicProposal {
   }[];
 }
 
-export type AssistantConversationPlaceholder =
-  | "Clarify this Ticket's requirements…"
-  | "Describe the change you want to plan…"
-  | "Ask about this Ticket…"
-  | "Ask about this Project…";
+export type AssistantConversationPlaceholder = string;
 
 export interface AssistantPanelModel {
   agentPresence: ReturnType<typeof createWindowPresence>;

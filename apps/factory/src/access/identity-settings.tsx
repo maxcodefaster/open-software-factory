@@ -3,6 +3,7 @@ import { z } from "zod";
 import { identityConfiguration } from "#identity-domain/configuration";
 import { protocolRequest } from "../api-client";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import {
   activateIdentityConfiguration,
   getIdentityConfiguration,
@@ -37,7 +38,9 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
       await operation();
     } catch (cause) {
       setError(
-        cause instanceof Error ? plainErrorMessage(cause.message) : "Could not update sign-in",
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsCore.identityUpdateFailed"),
       );
     } finally {
       setBusy(false);
@@ -89,8 +92,8 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
     lastInput = "";
     setNotice(
       mode() === "local"
-        ? "Saved. Activate to use this session policy."
-        : "Saved securely. Check company sign-in before activating.",
+        ? t("settingsCore.identitySavedLocal")
+        : t("settingsCore.identitySavedOidc"),
     );
   }
   async function check(commandID: string) {
@@ -109,16 +112,15 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
   async function activate(commandID: string) {
     const result = await serverCall(activateIdentityConfiguration({ data: [commandID] }));
     setCurrent(result);
-    setNotice("Sign-in configuration activated. Background Agents continue.");
+    setNotice(t("settingsCore.identityActivated"));
   }
   return (
-    <section aria-label="Factory sign-in configuration">
-      <p class="model-settings-note">
-        One identity provider for this installation. No project membership is granted by signing in.
-      </p>
+    <section aria-label={t("settingsCore.identitySectionAria")}>
+      <p class="model-settings-note">{t("settingsCore.identityNote")}</p>
       <Show when={current()}>
         {(value) => (
           <form
+            class="mt-3 grid gap-3 min-w-0"
             onSubmit={(event) => {
               event.preventDefault();
               const form = event.currentTarget;
@@ -126,19 +128,19 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
             }}
           >
             <label class="control-field">
-              Sign-in method
+              {t("settingsCore.identityMethodLabel")}
               <select
                 value={mode()}
                 disabled={busy()}
                 onChange={(event) => setMode(event.currentTarget.value)}
               >
-                <option value="local">Managed Factory accounts</option>
-                <option value="oidc">Company OIDC / Microsoft Entra ID</option>
+                <option value="local">{t("settingsCore.identityMethodLocal")}</option>
+                <option value="oidc">{t("settingsCore.identityMethodOidc")}</option>
               </select>
             </label>
             <Show when={mode() === "oidc"}>
               <label class="control-field">
-                Issuer URL
+                {t("settingsCore.identityIssuerLabel")}
                 <input
                   name="issuer"
                   type="url"
@@ -148,10 +150,10 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                   placeholder="https://login.microsoftonline.com/tenant-id/v2.0"
                   onInput={(event) => setIssuer(event.currentTarget.value)}
                 />
-                <small>Entra: use the tenant-specific issuer, never common or organizations.</small>
+                <small class="text-ink-muted text-xs">{t("settingsCore.identityIssuerHint")}</small>
               </label>
               <label class="control-field">
-                Client ID
+                {t("settingsCore.identityClientIdLabel")}
                 <input
                   name="clientID"
                   value={value().clientID ?? ""}
@@ -161,30 +163,35 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                 />
               </label>
               <label class="control-field">
-                Client secret
+                {t("settingsCore.identityClientSecretLabel")}
                 <input
                   name="clientSecret"
                   type="password"
                   required={value().mode !== "oidc"}
                   minlength={16}
                   disabled={busy()}
-                  placeholder={value().mode === "oidc" ? "Leave blank to keep existing secret" : ""}
+                  placeholder={
+                    value().mode === "oidc" ? t("settingsCore.identityClientSecretPlaceholder") : ""
+                  }
                   autocomplete="new-password"
                 />
-                <small>Encrypted at rest. Never shown after saving.</small>
+                <small class="text-ink-muted text-xs">
+                  {t("settingsCore.identityClientSecretHint")}
+                </small>
               </label>
               <label class="control-field">
-                Company domain
+                {t("settingsCore.identityDomainLabel")}
                 <input
                   name="domain"
                   value={value().domain ?? ""}
                   required
                   disabled={busy()}
-                  placeholder="company.com"
+                  placeholder={t("settingsCore.identityDomainPlaceholder")}
                 />
               </label>
               <p class="model-settings-note">
-                Callback: <code>{location.origin}/api/auth/sso/callback/company</code>
+                {t("settingsCore.identityCallbackLabel")}{" "}
+                <code class="wrap-anywhere">{location.origin}/api/auth/sso/callback/company</code>
               </p>
               <label class="control-check">
                 <input
@@ -193,12 +200,12 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                   disabled={busy()}
                   onChange={(event) => setShowDirectory(event.currentTarget.checked)}
                 />
-                Configure optional directory provisioning (SCIM)
+                {t("settingsCore.identityScimToggle")}
               </label>
               <Show when={showDirectory()}>
-                <div class="access-directory-fields">
+                <div class="access-directory-fields grid gap-3 p-4 border border-line-subtle rounded-md bg-card shadow-card">
                   <label class="control-field">
-                    SCIM bearer token
+                    {t("settingsCore.identityScimTokenLabel")}
                     <input
                       name="directoryToken"
                       type="password"
@@ -208,18 +215,17 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                     />
                   </label>
                   <label class="control-field">
-                    Stable directory claim
+                    {t("settingsCore.identityScimClaimLabel")}
                     <input name="directorySubjectClaim" value="oid" disabled={busy()} />
                   </label>
                   <p class="model-settings-note">
-                    SCIM endpoint: {location.origin}/api/auth/scim/v2. Entra externalId must match
-                    the verified oid claim. Directory changes grant no project roles.
+                    {t("settingsCore.identityScimNote", { origin: location.origin })}
                   </p>
                 </div>
               </Show>
             </Show>
             <label class="control-field">
-              Browser session duration
+              {t("settingsCore.identitySessionDurationLabel")}
               <input
                 name="sessionDays"
                 type="number"
@@ -229,31 +235,35 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                 onInput={(event) => setDays(Number(event.currentTarget.value))}
                 disabled={busy()}
               />
-              <small>Days, renewed by activity. Company sign-in is revalidated daily.</small>
+              <small class="text-ink-muted text-xs">
+                {t("settingsCore.identitySessionDurationHint")}
+              </small>
             </label>
             <button
               type="submit"
               class="primary-button"
               disabled={busy() || !value().storeConfigured}
             >
-              {busy() ? "Saving…" : "Save sign-in setup"}
+              {busy() ? t("common.saving") : t("settingsCore.identitySaveButton")}
             </button>
             <Show when={!value().storeConfigured}>
-              <p class="model-settings-note">
-                Secret storage must be configured before saving sign-in settings.
-              </p>
+              <p class="model-settings-note">{t("settingsCore.identityStoreNotConfigured")}</p>
             </Show>
           </form>
         )}
       </Show>
       <For each={current()?.candidates}>
         {(candidate) => (
-          <div class="access-list">
-            <p>{candidate.mode === "oidc" ? candidate.issuer : "Managed account policy"}</p>
+          <div class="access-list m-0 grid gap-2 py-3 px-4 border border-line-subtle rounded-md bg-card shadow-card">
+            <p>
+              {candidate.mode === "oidc"
+                ? candidate.issuer
+                : t("settingsCore.identityCandidateLocal")}
+            </p>
             <Show
               when={candidate.state === "saved"}
               fallback={
-                <p class="model-settings-note">Protected save pending. Retry the same save.</p>
+                <p class="model-settings-note">{t("settingsCore.identityCandidatePending")}</p>
               }
             >
               <Show
@@ -265,7 +275,7 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                     disabled={busy()}
                     onClick={() => void act(() => activate(candidate.commandID))}
                   >
-                    Activate sign-in
+                    {t("settingsCore.identityActivateButton")}
                   </button>
                 }
               >
@@ -275,7 +285,7 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
                   disabled={busy()}
                   onClick={() => void act(() => check(candidate.commandID))}
                 >
-                  Check company sign-in
+                  {t("settingsCore.identityCheckButton")}
                 </button>
               </Show>
             </Show>
@@ -291,8 +301,13 @@ export function IdentitySettings(props: { beforeCompanySignIn?: (() => void) | u
         <p role="alert" class="error">
           {error()}
         </p>
-        <button type="button" class="quiet-button" disabled={busy()} onClick={() => void act(load)}>
-          Reload sign-in settings
+        <button
+          type="button"
+          class="quiet-button mt-2"
+          disabled={busy()}
+          onClick={() => void act(load)}
+        >
+          {t("settingsCore.identityReloadButton")}
         </button>
       </Show>
     </section>

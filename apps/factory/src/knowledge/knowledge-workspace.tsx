@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup, onSettled, Show, untrack } from 
 import { withoutRepeatedTitle } from "#knowledge-domain/document-merge";
 import type { knowledgeIcons } from "#knowledge-domain/page-tree";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { createWorkspaceNavigation, WorkspaceNavigationToggle } from "../ui/workspace-navigation";
 import type {
   KnowledgeGeneration,
@@ -81,7 +82,11 @@ export function KnowledgeWorkspace(props: {
     breakpoint: 760,
   });
   const navigationTitle = () => (
-    <WorkspaceNavigationToggle navigation={navigation} label="Browse Wiki pages" title="Pages" />
+    <WorkspaceNavigationToggle
+      navigation={navigation}
+      label={t("knowledge.wikiBrowsePages")}
+      title={t("knowledge.wikiPages")}
+    />
   );
   const [draft, setDraft] = createSignal<KnowledgeDraft>();
   const dirty = () => {
@@ -132,7 +137,7 @@ export function KnowledgeWorkspace(props: {
         setRestoreError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "Revision could not be restored.",
+            : t("knowledge.wikiRestoreFailed"),
         );
     } finally {
       submissions.delete(key);
@@ -160,7 +165,7 @@ export function KnowledgeWorkspace(props: {
       setLinkNotice("");
       closeHistory();
       props.onSelectPage(page.id);
-    } else setLinkNotice("That Wiki page is not available. It may have been archived or renamed.");
+    } else setLinkNotice(t("knowledge.wikiPageUnavailable"));
     return true;
   }
 
@@ -182,8 +187,7 @@ export function KnowledgeWorkspace(props: {
         });
       }
     } catch {
-      if (historyRequest === request)
-        setHistoryError("History could not be loaded. Close and try again.");
+      if (historyRequest === request) setHistoryError(t("knowledge.wikiHistoryLoadFailed"));
     } finally {
       if (historyRequest === request) setHistoryLoading(false);
     }
@@ -201,8 +205,7 @@ export function KnowledgeWorkspace(props: {
       try {
         localStorage.setItem(`wiki-draft:${key}`, JSON.stringify(current));
       } catch {
-        if (draftKey === key)
-          setSaveError("Browser storage is unavailable. Keep this page open until it saves.");
+        if (draftKey === key) setSaveError(t("knowledge.wikiStorageUnavailable"));
       }
     } else {
       draftStore.delete(key);
@@ -392,9 +395,7 @@ export function KnowledgeWorkspace(props: {
       if (draftKey === key) {
         setSaveState("failed");
         setSaveError(
-          cause instanceof Error
-            ? plainErrorMessage(cause.message)
-            : "Your changes could not be saved.",
+          cause instanceof Error ? plainErrorMessage(cause.message) : t("knowledge.wikiSaveFailed"),
         );
         const page = props.selectedPage;
         const current = draft();
@@ -410,13 +411,23 @@ export function KnowledgeWorkspace(props: {
   }
 
   return (
-    <div ref={navigationRoot} class="wiki-workspace-container workspace-navigation-container">
-      <div ref={workspace} class={`knowledge-workspace${historyOpen() ? " has-history" : ""}`}>
+    <div
+      ref={navigationRoot}
+      class="wiki-workspace-container workspace-navigation-container col-span-full"
+    >
+      <div
+        ref={workspace}
+        class={`knowledge-workspace relative col-span-full grid h-full min-h-0 min-w-0 max-[761px]:[&_.workspace-action-leading]:flex max-[761px]:[&_.workspace-action-status]:order-2 max-[761px]:[&_.workspace-action-status]:basis-full max-[761px]:[&_.workspace-navigation-trigger]:inline-flex ${
+          historyOpen()
+            ? "has-history grid-cols-[var(--wiki-nav-width,14rem)_var(--space-1)_minmax(0,1fr)_var(--history-panel-width)] max-[761px]:grid-cols-[minmax(0,1fr)] max-[761px]:grid-rows-[minmax(0,1fr)_auto]"
+            : "grid-cols-[var(--wiki-nav-width,14rem)_var(--space-1)_minmax(0,1fr)] max-[761px]:grid-cols-[minmax(0,1fr)] max-[761px]:grid-rows-[minmax(0,1fr)]"
+        }`}
+      >
         <aside
           ref={sidebar}
           id={navigation.id}
-          class="knowledge-navigation"
-          aria-label="Wiki navigation"
+          class="knowledge-navigation flex min-h-0 flex-col border-r border-line-subtle bg-transparent max-[761px]:absolute max-[761px]:top-[var(--navigation-menu-top,var(--space-12))] max-[761px]:left-[var(--navigation-menu-left,var(--space-3))] max-[761px]:z-[var(--layer-menu)] max-[761px]:hidden max-[761px]:max-h-[var(--navigation-menu-height,calc(100%-var(--space-12)))] max-[761px]:w-[min(20rem,calc(100%-var(--space-4)))] max-[761px]:overflow-auto max-[761px]:overscroll-contain max-[761px]:rounded-md max-[761px]:glass-document-popover max-[761px]:[scrollbar-color:var(--line-strong)_transparent] max-[761px]:data-[navigation-open=true]:flex"
+          aria-label={t("knowledge.wikiNavigation")}
           data-navigation-open={navigation.open() ? "true" : "false"}
         >
           <KnowledgeTree
@@ -464,9 +475,11 @@ export function KnowledgeWorkspace(props: {
           />
         </Show>
 
-        <div class="knowledge-content">
+        <div class="knowledge-content relative flex min-h-0 min-w-0 flex-col overflow-auto bg-transparent [&_.markdown-body_a]:text-river-deep [&_.markdown-body_a]:underline-offset-[var(--space-1)]">
           <Show when={!props.selectedPage && !props.openDocument}>
-            <div class="wiki-empty-navigation">{navigationTitle()}</div>
+            <div class="wiki-empty-navigation hidden max-[761px]:flex max-[761px]:shrink-0 max-[761px]:px-4 max-[761px]:py-3">
+              {navigationTitle()}
+            </div>
           </Show>
           <WorkspaceGenerationBanner
             generation={props.generation}
@@ -476,7 +489,10 @@ export function KnowledgeWorkspace(props: {
             onGenerate={props.onGenerate}
           />
           <Show when={linkNotice()}>
-            <p class="knowledge-link-notice" role="status">
+            <p
+              class="knowledge-link-notice m-0 px-4 pt-2 pb-0 text-sm text-ink-muted"
+              role="status"
+            >
               {linkNotice()}
             </p>
           </Show>
@@ -555,7 +571,7 @@ export function KnowledgeWorkspace(props: {
             loading={historyLoading()}
             error={historyError()}
             opener={
-              pageMenu?.querySelector<HTMLButtonElement>('button[aria-label="Page options"]') ??
+              pageMenu?.querySelector<HTMLButtonElement>("button.workspace-menu-trigger") ??
               undefined
             }
             onSelect={setHistoryRevisionID}

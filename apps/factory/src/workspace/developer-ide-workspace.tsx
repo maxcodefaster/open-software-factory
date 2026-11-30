@@ -1,4 +1,5 @@
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { t } from "../i18n/client";
 import {
   type ActivityNavigationRequest,
   type DevelopmentPreviewMessage,
@@ -32,17 +33,49 @@ export function DeveloperIDEWorkspace(props: {
   onDevelopmentPreview: (message: DevelopmentPreviewMessage) => void;
   navigation?: ActivityNavigationRequest | undefined;
   onNavigationOutcome?: ((id: string, error?: string) => void) | undefined;
+  focusServiceLogs?: { id: string; process?: string | undefined } | undefined;
+  onFocusServiceLogsHandled?: ((id: string) => void) | undefined;
 }) {
   const [editorPhase, setEditorPhase] = createSignal<ide.EditorPhase>(ide.initialEditorPhase());
   const [sourcePhase, setSourcePhase] = createSignal<ide.SourcePhase>(ide.initialSourcePhase());
   const [editorRetry, setEditorRetry] = createSignal(0);
   const [sourceRetry, setSourceRetry] = createSignal(0);
+  const [surfaceVersion, setSurfaceVersion] = createSignal(0);
   const session = ide.createDeveloperIDESession();
   const timers = ide.createWaitTimers({
     setTimeout: (callback, milliseconds) => setTimeout(callback, milliseconds),
     clearTimeout: (id) => clearTimeout(id),
   });
   let frame: HTMLIFrameElement | undefined;
+  let container: HTMLDivElement | undefined;
+
+  const readSurfacePalette = (): ide.IDEThemePalette => {
+    if (typeof document === "undefined" || typeof getComputedStyle !== "function") return {};
+    const target = container?.closest<HTMLElement>("[data-background]") ?? document.documentElement;
+    const styles = getComputedStyle(target);
+    const accent = styles.getPropertyValue("--color-river-deep").trim();
+    const surfaceRGB = styles.getPropertyValue("--surface-rgb").trim();
+    return {
+      ...(accent ? { accent } : {}),
+      ...(surfaceRGB ? { surfaceRGB } : {}),
+    };
+  };
+
+  createEffect(
+    () => props.active,
+    () => {
+      if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+      const bgHost =
+        container?.closest<HTMLElement>("[data-background]") ?? document.documentElement;
+      const observer = new MutationObserver(() => setSurfaceVersion((value) => value + 1));
+      observer.observe(bgHost, { attributes: true, attributeFilter: ["data-background"] });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme", "data-background"],
+      });
+      return () => observer.disconnect();
+    },
+  );
 
   const attachment = () => editorPhase().attachment;
   const ready = () => editorPhase().kind === "ready";
@@ -79,8 +112,9 @@ export function DeveloperIDEWorkspace(props: {
   });
   createEffect(
     () => [props.projectID, props.allowed, props.preparingSelection] as const,
-    ([projectID, allowed, preparingSelection]) =>
-      preparation.select(allowed && !preparingSelection ? projectID : undefined),
+    ([projectID, allowed, preparingSelection]) => {
+      preparation.select(allowed && !preparingSelection ? projectID : undefined);
+    },
   );
 
   const { retrySource, startSelection } = ide.createDeveloperIDEActions({
@@ -155,7 +189,7 @@ export function DeveloperIDEWorkspace(props: {
         props.active,
         editorOrigin(),
       ] as const,
-    ([workspaceID, allowed, sourceID, selectedID, editorReady, active, origin]) =>
+    ([workspaceID, allowed, sourceID, selectedID, editorReady, active, origin]) => {
       ide.postWorkspaceSelection(
         frame,
         origin,
@@ -165,13 +199,38 @@ export function DeveloperIDEWorkspace(props: {
         workspaceID,
         sourceID,
         selectedID,
-      ),
+      );
+    },
   );
 
   createEffect(
-    () => [props.allowed, ready(), editorOrigin(), resolvedTheme(), props.active] as const,
-    ([allowed, editorReady, origin, theme]) =>
-      ide.postThemePreference(frame, origin, allowed, editorReady, theme),
+    () =>
+      [
+        props.allowed,
+        ready(),
+        editorOrigin(),
+        resolvedTheme(),
+        surfaceVersion(),
+        props.active,
+      ] as const,
+    ([allowed, editorReady, origin, theme]) => {
+      // Read on the next microtask so CSS variables for the new theme/artwork have settled.
+      queueMicrotask(() => {
+        ide.postThemePreference(frame, origin, allowed, editorReady, theme, readSurfacePalette());
+      });
+    },
+  );
+
+  let lastFocusedLogID: string | undefined;
+  createEffect(
+    () => [props.focusServiceLogs, props.allowed, props.active, ready(), editorOrigin()] as const,
+    ([request, allowed, active, editorReady, origin]) => {
+      if (!request || !allowed || !active || !editorReady || !origin) return;
+      if (lastFocusedLogID === request.id) return;
+      lastFocusedLogID = request.id;
+      ide.postServiceLogsFocus(frame, origin, allowed, editorReady, request.process);
+      props.onFocusServiceLogsHandled?.(request.id);
+    },
   );
 
   createEffect(
@@ -185,7 +244,7 @@ export function DeveloperIDEWorkspace(props: {
         ready(),
         editorOrigin(),
       ] as const,
-    ([target, workspaceID, allowed, active, selectedID, editorReady, origin]) =>
+    ([target, workspaceID, allowed, active, selectedID, editorReady, origin]) => {
       ide.postActivityNavigation(
         frame,
         origin,
@@ -196,7 +255,8 @@ export function DeveloperIDEWorkspace(props: {
         selectedID,
         target,
         session,
-      ),
+      );
+    },
   );
 
   const unbindMessages = ide.bindEditorWindowMessages({
@@ -255,7 +315,7 @@ export function DeveloperIDEWorkspace(props: {
           setEditorRetry((value) => value + 1);
         }
       }, delay);
-      onCleanup(() => clearTimeout(timer));
+      return () => clearTimeout(timer);
     },
   );
 
@@ -288,17 +348,18 @@ export function DeveloperIDEWorkspace(props: {
         else if (!workspaceID && props.onStartSelection) void startSelection();
         else void retrySource();
       }, delay);
-      onCleanup(() => clearTimeout(timer));
+      return () => clearTimeout(timer);
     },
   );
 
   return (
     <div
-      class="runtime-workspace-tab"
+      ref={container}
+      class="runtime-workspace-tab flex min-w-0 min-h-0 col-span-full [&[hidden]]:hidden [&>.runtime-workspace]:relative [&>.runtime-workspace]:flex-1"
       hidden={!props.active}
       inert={!props.active || !props.allowed}
     >
-      <div class="runtime-workspace">
+      <div class="runtime-workspace relative flex-1">
         <Show
           when={attachment()}
           fallback={
@@ -309,7 +370,7 @@ export function DeveloperIDEWorkspace(props: {
         >
           {(current) => (
             <div
-              class="runtime-frame"
+              class="runtime-frame relative flex flex-1 min-w-0 min-h-0"
               inert={
                 ready() &&
                 (selected() !== props.workspaceID || availableSource() !== props.workspaceID)
@@ -317,15 +378,22 @@ export function DeveloperIDEWorkspace(props: {
               aria-busy={!ready() || selected() !== props.workspaceID ? "true" : "false"}
             >
               <iframe
-                title="Factory IDE"
+                class="w-full min-w-0 h-full min-h-0 flex-1 border-0 bg-transparent [&[inert]]:invisible"
+                title={t("workspace.ideTitle")}
                 ref={frame}
-                src={`${current().url}&theme=${untrack(resolvedTheme)}`}
+                src={(() => {
+                  const params = new URLSearchParams({ theme: untrack(resolvedTheme) });
+                  const palette = readSurfacePalette();
+                  if (palette.accent) params.set("accent", palette.accent);
+                  if (palette.surfaceRGB) params.set("surface", palette.surfaceRGB);
+                  return `${current().url}&${params.toString()}`;
+                })()}
                 data-editor-epoch={current().epoch}
                 data-workspace-id={selected()}
                 onLoad={(event) => {
                   if (event.currentTarget.contentDocument?.contentType === "application/json")
                     setEditorPhase((prev) =>
-                      ide.markEditorRestartFailed(prev, "Refreshing editor access automatically…"),
+                      ide.markEditorRestartFailed(prev, t("workspace.ideRefreshingAccess")),
                     );
                 }}
                 onError={() =>
@@ -346,11 +414,14 @@ export function DeveloperIDEWorkspace(props: {
                   (ready() && Boolean(props.workspaceID) && selected() !== props.workspaceID)
                 }
               >
-                <div class="runtime-frame-state empty-workspace" role="status">
+                <div
+                  class="runtime-frame-state empty-workspace absolute inset-0 bg-document-popover text-ink-muted p-6"
+                  role="status"
+                >
                   <p>
                     {!ready() || editorError() || editorRecovering()
                       ? ide.editorFrameOverlayMessage(editorPhase())
-                      : "Opening your workspace…"}
+                      : t("workspace.ideOpeningYourWorkspace")}
                   </p>
                 </div>
               </Show>
@@ -358,21 +429,28 @@ export function DeveloperIDEWorkspace(props: {
           )}
         </Show>
         <Show when={preparingFiles()}>
-          <div class="editor-source-status" role="status">
-            Opening Workspace…
+          <div
+            class="editor-source-status absolute end-3 bottom-3 px-3 py-2 rounded-xs bg-document-popover text-ink-muted text-sm max-w-[calc(100%-var(--space-6))]"
+            role="status"
+          >
+            {t("workspace.ideOpeningWorkspace")}
             <Show when={filesWaited() >= 5_000}>
               <small aria-live="off">
                 {" "}
-                {ide.sourceWaitDetailMessage(sourceState())}, {waitLabel(filesWaited())} in this
-                step.
+                {t("workspace.ideWaitInStep", {
+                  detail: ide.sourceWaitDetailMessage(sourceState()),
+                  elapsed: waitLabel(filesWaited()),
+                })}
               </small>
             </Show>
           </div>
         </Show>
         <Show when={sourceState() === "paused" && availableSource() === props.workspaceID}>
-          <div class="editor-source-status editor-paused-status" role="status">
-            Your files and unsaved edits are safe. Opening a file wakes the workspace without
-            starting the coding agent.
+          <div
+            class="editor-source-status editor-paused-status static flex-none px-3 py-2 rounded-none bg-document-popover text-ink-muted text-sm max-w-none"
+            role="status"
+          >
+            {t("workspace.idePausedNotice")}
           </div>
         </Show>
         <Show
@@ -384,22 +462,25 @@ export function DeveloperIDEWorkspace(props: {
             editorRecovering()
           }
         >
-          <div class="editor-recovery" role="status">
+          <div
+            class="editor-recovery absolute start-3 bottom-3 max-w-[calc(100%-var(--space-6))] p-3 rounded-xs bg-document-popover text-ink-muted text-sm [&_p]:m-0 [&_p]:mb-2 [&_p]:[overflow-wrap:anywhere]"
+            role="status"
+          >
             <Show when={fileError()}>
               <p>{fileError()}</p>
             </Show>
             <Show when={sourcePhase().checkMessage}>
-              <p role="status" aria-label="File access check">
+              <p role="status" aria-label={t("workspace.ideFileAccessCheck")}>
                 {sourcePhase().checkMessage}
               </p>
             </Show>
             <Show when={startingSelection() || sourceRecovering() || editorRecovering()}>
               <p>
                 {startingSelection()
-                  ? "Starting workspace…"
+                  ? t("workspace.ideStartingWorkspace")
                   : editorRecovering()
-                    ? "Reconnecting editor…"
-                    : "Reconnecting workspace files…"}
+                    ? t("workspace.ideReconnectingEditor")
+                    : t("workspace.ideReconnectingFiles")}
               </p>
             </Show>
           </div>

@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { Ticket } from "../change/contracts";
+import { type LocalePreference, localePreference, setLocalePreference, t } from "../i18n/client";
 import { Icon, type IconName } from "../icon";
 import { ticketReference } from "../projects/ticket-content";
 import { setThemePreference, type ThemePreference, themePreference } from "../theme";
-import "./command-palette.css";
 
 export type CommandPaletteEntry = {
   id: string;
@@ -55,86 +55,132 @@ export function CommandPalette(props: CommandPaletteProps) {
   const [query, setQuery] = createSignal("");
   const [activeIndex, setActiveIndex] = createSignal(0);
 
-  const modKey = () => (isMac() ? "⌘" : "Ctrl+");
+  const modKey = () => (isMac() ? "⌘" : `${t("desktop.keyCtrl")}+`);
+
+  function groupLabel(group: CommandPaletteEntry["group"]): string {
+    switch (group) {
+      case "Tickets":
+        return t("common.tickets");
+      case "Actions":
+        return t("desktop.paletteGroupActions");
+      case "Spaces":
+        return t("desktop.paletteGroupSpaces");
+      case "Projects":
+        return t("common.projects");
+    }
+  }
 
   const allEntries = createMemo<CommandPaletteEntry[]>(() => {
     const entries: CommandPaletteEntry[] = [];
     const project = props.selectedProject();
+
+    const appearanceAndLanguageEntries: CommandPaletteEntry[] = [
+      ...(
+        [
+          {
+            id: "system" as const,
+            label: t("desktop.paletteAppearanceSystem"),
+            keywords: t("desktop.paletteKeywordsThemeSystem"),
+          },
+          {
+            id: "light" as const,
+            label: t("desktop.paletteAppearanceLight"),
+            keywords: t("desktop.paletteKeywordsThemeLight"),
+          },
+          {
+            id: "dark" as const,
+            label: t("desktop.paletteAppearanceDark"),
+            keywords: t("desktop.paletteKeywordsThemeDark"),
+          },
+        ] satisfies readonly { id: ThemePreference; label: string; keywords: string }[]
+      ).map((option) => ({
+        id: `action:theme:${option.id}`,
+        group: "Actions" as const,
+        label: option.label,
+        meta: themePreference() === option.id ? t("common.active") : t("common.appearance"),
+        icon: "preview" as const,
+        keywords: option.keywords,
+        run: () => setThemePreference(option.id),
+      })),
+      ...(
+        [
+          {
+            id: "system" as const,
+            label: t("desktop.paletteLanguageSystem"),
+            keywords: t("desktop.paletteKeywordsLanguageSystem"),
+          },
+          {
+            id: "en" as const,
+            label: t("desktop.paletteLanguageEn"),
+            keywords: t("desktop.paletteKeywordsLanguageEn"),
+          },
+          {
+            id: "de" as const,
+            label: t("desktop.paletteLanguageDe"),
+            keywords: t("desktop.paletteKeywordsLanguageDe"),
+          },
+        ] satisfies readonly { id: LocalePreference; label: string; keywords: string }[]
+      ).map((option) => ({
+        id: `action:locale:${option.id}`,
+        group: "Actions" as const,
+        label: option.label,
+        meta: localePreference() === option.id ? t("common.active") : t("common.languageLabel"),
+        icon: "settings" as const,
+        keywords: option.keywords,
+        run: () => void setLocalePreference(option.id),
+      })),
+    ];
 
     if (project) {
       entries.push(
         {
           id: "action:new-chat",
           group: "Actions",
-          label: "Factory Assistant",
+          label: t("desktop.factoryAssistant"),
           meta: project.name,
           shortcut: `${modKey()}J`,
           icon: "agent",
-          keywords: "assistant orchestrator chat conversation ask ai message",
+          keywords: t("desktop.paletteKeywordsAssistant"),
           run: props.onNewChat,
         },
         {
           id: "action:new-ticket",
           group: "Actions",
-          label: "New ticket",
+          label: t("desktop.newTicket"),
           meta: project.name,
           shortcut: "N",
           icon: "plus",
-          keywords: "new ticket idea brain dump create issue feature bug request",
+          keywords: t("desktop.paletteKeywordsNewTicket"),
           run: props.onNewTicket,
         },
         {
           id: "action:toggle-history",
           group: "Actions",
-          label: props.boardHistoryOpen() ? "Show active work" : "Show completed history",
+          label: props.boardHistoryOpen()
+            ? t("desktop.paletteShowActiveWork")
+            : t("desktop.paletteShowCompletedHistory"),
           meta: project.name,
           icon: "history",
-          keywords: "history archive completed done closed tickets board",
+          keywords: t("desktop.paletteKeywordsHistory"),
           run: props.onToggleHistory,
         },
         {
           id: "action:wallpaper",
           group: "Actions",
-          label: "Change wallpaper",
-          meta: "Appearance",
+          label: t("desktop.paletteChangeWallpaper"),
+          meta: t("common.appearance"),
           icon: "preview",
-          keywords: "wallpaper background theme appearance art",
+          keywords: t("desktop.paletteKeywordsWallpaper"),
           run: props.onOpenWallpaper,
         },
-        ...(
-          [
-            {
-              id: "system" as const,
-              label: "Appearance: System",
-              keywords: "appearance theme dark light system auto mode",
-            },
-            {
-              id: "light" as const,
-              label: "Appearance: Light",
-              keywords: "appearance theme light bright day mode",
-            },
-            {
-              id: "dark" as const,
-              label: "Appearance: Dark",
-              keywords: "appearance theme dark night mode glass",
-            },
-          ] satisfies readonly { id: ThemePreference; label: string; keywords: string }[]
-        ).map((option) => ({
-          id: `action:theme:${option.id}`,
-          group: "Actions" as const,
-          label: option.label,
-          meta: themePreference() === option.id ? "Active" : "Appearance",
-          icon: "preview" as const,
-          keywords: option.keywords,
-          run: () => setThemePreference(option.id),
-        })),
+        ...appearanceAndLanguageEntries,
         {
           id: "action:trash",
           group: "Actions",
-          label: "Open Trash",
+          label: t("desktop.paletteOpenTrash"),
           meta: project.name,
           icon: "trash",
-          keywords: "trash deleted restore tickets bin",
+          keywords: t("desktop.paletteKeywordsTrash"),
           run: props.onOpenTrash,
         },
         ...(props.onOpenShortcuts
@@ -142,16 +188,18 @@ export function CommandPalette(props: CommandPaletteProps) {
               {
                 id: "action:shortcuts",
                 group: "Actions" as const,
-                label: "Keyboard shortcuts",
-                meta: "Help",
+                label: t("desktop.keyboardShortcuts"),
+                meta: t("desktop.paletteMetaHelp"),
                 shortcut: "?",
                 icon: "search" as const,
-                keywords: "keyboard shortcuts hotkeys keys help reference",
+                keywords: t("desktop.paletteKeywordsShortcuts"),
                 run: props.onOpenShortcuts,
               },
             ]
           : []),
       );
+    } else {
+      entries.push(...appearanceAndLanguageEntries);
     }
 
     if (project) {
@@ -159,19 +207,19 @@ export function CommandPalette(props: CommandPaletteProps) {
         {
           id: "space:board",
           group: "Spaces",
-          label: "Home",
+          label: t("desktop.home"),
           meta: project.name,
           icon: "home",
-          keywords: "home board kanban tickets overview lanes",
+          keywords: t("desktop.paletteKeywordsHome"),
           run: props.onOpenBoard,
         },
         {
           id: "space:wiki",
           group: "Spaces",
-          label: "Wiki",
+          label: t("common.wiki"),
           meta: project.name,
           icon: "knowledge",
-          keywords: "wiki docs documentation knowledge pages",
+          keywords: t("desktop.paletteKeywordsWiki"),
           run: props.onOpenWiki,
         },
       );
@@ -179,10 +227,10 @@ export function CommandPalette(props: CommandPaletteProps) {
         entries.push({
           id: "space:live-app",
           group: "Spaces",
-          label: "Preview",
+          label: t("desktop.preview"),
           meta: project.name,
           icon: "preview",
-          keywords: "live app preview running main production",
+          keywords: t("desktop.paletteKeywordsPreview"),
           run: props.onOpenLiveApp,
         });
       }
@@ -190,10 +238,10 @@ export function CommandPalette(props: CommandPaletteProps) {
         entries.push({
           id: "space:my-ide",
           group: "Spaces",
-          label: "IDE",
+          label: t("desktop.ide"),
           meta: project.name,
           icon: "ide",
-          keywords: "my ide editor code workspace",
+          keywords: t("desktop.paletteKeywordsIde"),
           run: props.onOpenIDE,
         });
       }
@@ -202,14 +250,16 @@ export function CommandPalette(props: CommandPaletteProps) {
     entries.push({
       id: "space:settings",
       group: "Spaces",
-      label: "Settings",
-      meta: "Preferences & project setup",
+      label: t("common.settings"),
+      meta: t("desktop.paletteMetaSettings"),
       icon: "settings",
-      keywords: "settings preferences models environments members security account",
+      keywords: t("desktop.paletteKeywordsSettings"),
       run: props.onOpenSettings,
     });
 
-    const activeTickets = props.tickets().filter((t) => !t.trashedAt && !t.convertedToEpicId);
+    const activeTickets = props
+      .tickets()
+      .filter((ticket) => !ticket.trashedAt && !ticket.convertedToEpicId);
     for (const ticket of activeTickets) {
       const ref = ticketReference(ticket.id);
       const status = props.boardStatus(ticket);
@@ -229,10 +279,10 @@ export function CommandPalette(props: CommandPaletteProps) {
       entries.push({
         id: `project:${candidate.id}`,
         group: "Projects",
-        label: `Switch to ${candidate.name}`,
+        label: t("desktop.paletteSwitchToProject", { name: candidate.name }),
         meta: candidate.slug,
         icon: "folder",
-        keywords: `project switch ${candidate.name} ${candidate.slug}`,
+        keywords: `project projekt switch wechseln ${candidate.name} ${candidate.slug}`,
         run: () => props.onSelectProject(candidate.id),
       });
     }
@@ -307,8 +357,8 @@ export function CommandPalette(props: CommandPaletteProps) {
   return (
     <dialog
       ref={dialog}
-      class="command-palette"
-      aria-label="Quick jump"
+      class="command-palette glass-dialog mx-auto mt-[var(--palette-top-offset)] mb-auto max-h-[min(520px,calc(100dvh-120px))] w-[min(560px,calc(100vw-24px))] overflow-hidden p-0 animate-[dialog-in_var(--duration-fast)_var(--ease-enter)] backdrop:bg-[color-mix(in_srgb,var(--color-ink)_22%,transparent)] backdrop:[backdrop-filter:blur(2px)]"
+      aria-label={t("desktop.paletteAria")}
       onCancel={(event) => {
         event.preventDefault();
         props.onClose();
@@ -318,28 +368,38 @@ export function CommandPalette(props: CommandPaletteProps) {
         if (event.target === dialog) props.onClose();
       }}
     >
-      <div class="command-palette-surface">
-        <label class="command-palette-search">
+      <div class="command-palette-surface flex max-h-[inherit] flex-col">
+        <label class="command-palette-search flex items-center gap-2.5 border-b border-line-subtle px-3.5 py-3 [&_svg]:size-4 [&_svg]:flex-none [&_svg]:text-ink-muted">
           <Icon name="search" />
           <input
             ref={searchInput}
             type="search"
+            class="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-md leading-[1.4] font-normal text-ink shadow-none outline-none placeholder:text-ink-faint"
             value={query()}
-            placeholder="Jump to a ticket, space, or action…"
-            aria-label="Jump to a ticket, space, or action"
+            placeholder={t("desktop.paletteSearchPlaceholder")}
+            aria-label={t("desktop.paletteSearchAria")}
             autocomplete="off"
             spellcheck={false}
             onInput={(event) => setQuery(event.currentTarget.value)}
           />
-          <kbd class="command-palette-esc">Esc</kbd>
+          <kbd class="command-palette-esc flex-none rounded-xs border border-line-subtle bg-[color-mix(in_srgb,var(--color-ink)_4%,transparent)] px-1.5 py-0.5 font-mono text-[11px] font-medium leading-[1.2] text-ink-muted">
+            Esc
+          </kbd>
         </label>
 
-        <div class="command-palette-results" role="listbox" aria-label="Quick jump results">
+        <div
+          class="command-palette-results min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
+          role="listbox"
+          aria-label={t("desktop.paletteResultsAria")}
+        >
           <Show
             when={filtered().length > 0}
             fallback={
-              <p class="command-palette-empty" role="status">
-                No matches for "{query().trim()}".
+              <p
+                class="command-palette-empty m-0 px-4 py-6 text-center text-sm text-ink-muted"
+                role="status"
+              >
+                {t("desktop.paletteNoMatches", { query: query().trim() })}
               </p>
             }
           >
@@ -351,26 +411,41 @@ export function CommandPalette(props: CommandPaletteProps) {
                 return (
                   <>
                     <Show when={isFirstInGroup()}>
-                      <div class="command-palette-group">{entry().group}</div>
+                      <div class="command-palette-group px-2.5 pt-2 pb-1 first:pt-1 font-mono text-[10px] font-semibold leading-[1.2] tracking-[0.08em] text-ink-faint uppercase">
+                        {groupLabel(entry().group)}
+                      </div>
                     </Show>
                     <button
                       type="button"
                       role="option"
                       aria-selected={isActive() ? "true" : "false"}
-                      class="command-palette-option"
+                      class="command-palette-option group flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2.5 py-1.5 text-left font-sans text-sm font-medium leading-[1.3] text-ink shadow-none data-[selected=true]:bg-accent data-[selected=true]:text-river-deep"
                       data-selected={isActive() ? "true" : "false"}
                       onMouseEnter={() => setActiveIndex(index())}
                       onClick={() => activate(entry())}
                     >
-                      <span class="command-palette-option-icon" aria-hidden="true">
+                      <span
+                        class="command-palette-option-icon inline-grid size-4 flex-none place-items-center text-ink-muted group-data-[selected=true]:text-river-deep [&_svg]:size-[15px]"
+                        aria-hidden="true"
+                      >
                         <Icon name={entry().icon} />
                       </span>
-                      <span class="command-palette-option-label">{entry().label}</span>
+                      <span class="command-palette-option-label min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                        {entry().label}
+                      </span>
                       <Show when={entry().meta}>
-                        {(meta) => <span class="command-palette-option-meta">{meta()}</span>}
+                        {(meta) => (
+                          <span class="command-palette-option-meta max-w-[40%] flex-none overflow-hidden text-ellipsis whitespace-nowrap text-xs font-normal text-ink-faint group-data-[selected=true]:text-river-deep group-data-[selected=true]:opacity-85">
+                            {meta()}
+                          </span>
+                        )}
                       </Show>
                       <Show when={entry().shortcut}>
-                        {(shortcut) => <kbd class="command-palette-kbd">{shortcut()}</kbd>}
+                        {(shortcut) => (
+                          <kbd class="command-palette-kbd flex-none rounded-xs border border-line-subtle bg-[color-mix(in_srgb,var(--color-ink)_4%,transparent)] px-1.5 py-0.5 font-mono text-[11px] font-medium leading-[1.2] text-ink-muted">
+                            {shortcut()}
+                          </kbd>
+                        )}
                       </Show>
                     </button>
                   </>
@@ -380,11 +455,14 @@ export function CommandPalette(props: CommandPaletteProps) {
           </Show>
         </div>
 
-        <footer class="command-palette-footer" aria-hidden="true">
-          <span>↑↓ Navigate</span>
-          <span>↵ Open</span>
-          <span>{modKey()}K Quick jump</span>
-          <span>{modKey()}J Assistant</span>
+        <footer
+          class="command-palette-footer flex flex-wrap items-center gap-3 border-t border-line-subtle bg-[color-mix(in_srgb,var(--material-chrome)_45%,transparent)] px-3.5 py-2 text-[11px] text-ink-faint"
+          aria-hidden="true"
+        >
+          <span>{t("desktop.paletteFooterNavigate")}</span>
+          <span>{t("desktop.paletteFooterOpen")}</span>
+          <span>{t("desktop.paletteFooterQuickJump", { modKey: modKey() })}</span>
+          <span>{t("desktop.paletteFooterAssistant", { modKey: modKey() })}</span>
         </footer>
       </div>
     </dialog>

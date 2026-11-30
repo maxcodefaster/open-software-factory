@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import type { KnowledgeGeneration } from "./contracts";
 import { wikiGenerationProgress } from "./wiki-progress";
@@ -20,7 +21,10 @@ export function WorkspaceGenerationBanner(props: {
         ? props.generation?.id
         : undefined,
     (id) => {
-      if (!id) return setGenerationStartedAt(undefined);
+      if (!id) {
+        setGenerationStartedAt(undefined);
+        return;
+      }
       let started = generationStartTimes.get(id);
       if (started === undefined) {
         started = Date.now();
@@ -33,17 +37,31 @@ export function WorkspaceGenerationBanner(props: {
     },
   );
 
+  const dotClass = () => {
+    const state = props.generation?.state;
+    if (state === "pending" || state === "running") {
+      return `generation-dot ${state} size-[0.4rem] rounded-full bg-river-deep animate-[activity-pulse_var(--duration-activity)_var(--ease-standard)_infinite]`;
+    }
+    if (state === "succeeded")
+      return "generation-dot succeeded size-[0.4rem] rounded-full bg-success";
+    if (state === "failed") return "generation-dot failed size-[0.4rem] rounded-full bg-danger";
+    return `generation-dot${state ? ` ${state}` : ""} size-[0.4rem] rounded-full bg-ink-faint`;
+  };
+
   return (
     <Show when={["pending", "running", "failed"].includes(props.generation?.state ?? "")}>
-      <div class="knowledge-generation">
+      <div class="knowledge-generation flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle px-3 py-2">
         <Show when={["pending", "running"].includes(props.generation?.state ?? "")}>
-          <div>
-            <span class={`generation-dot ${props.generation?.state}`} />
-            <small role="status">Updating Wiki…</small>
+          <div class="flex items-center gap-1.5">
+            <span class={dotClass()} />
+            <small role="status">{t("knowledge.wikiUpdating")}</small>
           </div>
           <Show when={props.generation}>
             {(generation) => (
-              <p class="generation-detail" aria-live="polite">
+              <p
+                class="generation-detail m-0 max-w-[72ch] basis-full text-sm text-ink-muted"
+                aria-live="polite"
+              >
                 {wikiGenerationProgress(
                   generation(),
                   generationStartedAt() === undefined
@@ -56,17 +74,19 @@ export function WorkspaceGenerationBanner(props: {
         </Show>
         <Show when={props.generation?.failure}>
           {(failure) => (
-            <div class="knowledge-update-error">
-              <p role="alert">
+            <div class="knowledge-update-error block min-w-0 basis-full">
+              <p class="m-0 basis-full text-sm text-danger" role="alert">
                 {props.loading
-                  ? "Wiki update failed."
+                  ? t("knowledge.wikiUpdateFailed")
                   : props.hasPublishedPages
-                    ? "Update failed. Your saved pages are still available."
-                    : "Wiki creation failed."}
+                    ? t("knowledge.wikiUpdateFailedRetained")
+                    : t("knowledge.wikiCreationFailed")}
               </p>
-              <details>
-                <summary>Update details</summary>
-                <pre>{failure()}</pre>
+              <details class="mt-2 text-xs text-ink-muted">
+                <summary>{t("knowledge.wikiUpdateDetails")}</summary>
+                <pre class="m-0 mt-2 font-mono text-xs leading-[var(--leading-body)] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {failure()}
+                </pre>
               </details>
             </div>
           )}
@@ -80,7 +100,9 @@ export function WorkspaceGenerationBanner(props: {
             }
             onClick={props.onGenerate}
           >
-            {props.hasPublishedPages ? "Retry update" : "Retry creation"}
+            {props.hasPublishedPages
+              ? t("knowledge.wikiRetryUpdate")
+              : t("knowledge.wikiRetryCreation")}
           </button>
         </Show>
       </div>
@@ -98,14 +120,14 @@ export function WorkspaceEmptyState(props: {
   return (
     <div class="empty-workspace">
       <Icon name="knowledge" />
-      <Show when={!props.loading} fallback={<p role="status">Loading Wiki…</p>}>
-        <Show when={!props.hasPublishedPages} fallback={<p>Choose a Wiki page to read.</p>}>
+      <Show when={!props.loading} fallback={<p role="status">{t("knowledge.wikiLoading")}</p>}>
+        <Show when={!props.hasPublishedPages} fallback={<p>{t("knowledge.wikiChoosePage")}</p>}>
           <p>
             {["pending", "running"].includes(props.generation?.state ?? "")
-              ? "Project Wiki is being generated."
+              ? t("knowledge.wikiGenerating")
               : props.generation?.state === "failed"
-                ? "No Wiki pages have been published yet."
-                : "Generate Project Wiki from the current commit."}
+                ? t("knowledge.wikiNoPublishedPages")
+                : t("knowledge.wikiGeneratePrompt")}
           </p>
           <Show when={!["pending", "running", "failed"].includes(props.generation?.state ?? "")}>
             <button
@@ -115,7 +137,7 @@ export function WorkspaceEmptyState(props: {
               disabled={props.pending}
               onClick={props.onGenerate}
             >
-              Create Project Wiki
+              {t("knowledge.wikiCreateProject")}
             </button>
           </Show>
         </Show>

@@ -1,4 +1,5 @@
 import type { ReleaseSettingsView } from "#project-domain/release";
+import { formatDate, type TranslationKey, t } from "../i18n/client";
 
 export type Release = ReleaseSettingsView["releases"][number];
 export type ReleaseGrant = ReleaseSettingsView["access"][number];
@@ -26,22 +27,24 @@ export type ReleaseCommandState =
 
 export type AccessCommand = { commandID: string; name: string; scope: "git" | "packages" };
 
-const stateLabels: Record<Release["state"], string> = {
-  pending: "Queued",
-  dispatching: "Starting",
-  running: "Building artifacts",
-  checking: "Checking artifacts",
-  publishing: "Publishing",
-  published: "Published",
-  failed: "Failed",
-  uncertain: "Outcome unconfirmed",
+const stateLabelKeys: Record<Release["state"], TranslationKey> = {
+  pending: "settingsOps.releaseStatePending",
+  dispatching: "settingsOps.releaseStateDispatching",
+  running: "settingsOps.releaseStateRunning",
+  checking: "settingsOps.releaseStateChecking",
+  publishing: "settingsOps.releaseStatePublishing",
+  published: "settingsOps.releaseStatePublished",
+  failed: "settingsOps.releaseStateFailed",
+  uncertain: "settingsOps.releaseStateUncertain",
 };
 
-export const releaseStatus = (release: Release) =>
-  `${release.endedAt ? "Ended · " : ""}${stateLabels[release.state]}`;
+export const releaseStatus = (release: Release) => {
+  const status = t(stateLabelKeys[release.state]);
+  return release.endedAt ? t("settingsOps.releaseStatusEnded", { status }) : status;
+};
 
 export const releaseDateLabel = (value: string) =>
-  new Date(value).toLocaleDateString(undefined, {
+  formatDate(value, {
     day: "numeric",
     month: "short",
     year: "numeric",

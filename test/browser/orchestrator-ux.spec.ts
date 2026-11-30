@@ -74,7 +74,7 @@ test("end-to-end Orchestrator UX: single composer, decoupled threads, DB state p
         id, slug, name, repository_url, default_branch, actor_template_path, created_by, desktop_background_key
       ) VALUES (
         ${projectID}, ${slug}, 'Orchestrator UX Proof',
-        'https://example.invalid/ux.git', 'main', '.factory/actor-template.json', ${userID}, 'river-landscape'
+        'https://example.invalid/ux.git', 'main', '.factory/actor-template.json', ${userID}, 'seaport-at-sunrise'
       )
     `;
     await sql`
@@ -341,7 +341,7 @@ test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimi
         id, slug, name, repository_url, default_branch, actor_template_path, created_by, desktop_background_key
       ) VALUES (
         ${projectID}, ${slug}, 'Linear Craft Studio',
-        'https://example.invalid/craft.git', 'main', '.factory/actor-template.json', ${userID}, 'river-landscape'
+        'https://example.invalid/craft.git', 'main', '.factory/actor-template.json', ${userID}, 'seaport-at-sunrise'
       )
     `;
     await sql`
@@ -477,7 +477,7 @@ test("Linear craft interactions: smart warm-up tooltips, keyboard chords, optimi
   expect(Math.round(orchBox?.height ?? 0)).toBe(36);
 
   const cachedBg = await page.evaluate(() => localStorage.getItem("factory:bg:last"));
-  expect(cachedBg).toBe("river-landscape");
+  expect(cachedBg).toBe("seaport-at-sunrise");
 
   // Dispatch a real Dock Drag-and-Drop of Wiki onto the right half of .desktop-stage -> split Home | Wiki
   await page.evaluate(() => {

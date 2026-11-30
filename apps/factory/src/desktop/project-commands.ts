@@ -3,6 +3,7 @@ import { type FactoryZeroContext, type FactoryZeroSchema, zeroMutators } from "#
 import type { useZero } from "#zero-solid";
 import type { PersonalTicketDraft, Ticket, TicketDraft } from "../change/contracts";
 import { readPersonalTicketDraft } from "../change/drafts";
+import { t } from "../i18n/client";
 import type { Epic } from "../projects/contracts";
 import type { EpicEdit } from "../tickets/epic-controls";
 import type { createWorkspaceState } from "../workspace/state";
@@ -60,11 +61,7 @@ export function createProjectCommands(dependencies: ProjectCommandsDependencies)
       );
       if (dependencies.selectedProjectID() === projectId) dependencies.setSelectedEpicID(id);
     });
-    if (!result.ok)
-      throw new Error(
-        dependencies.error() ||
-          "Epic could not be saved. Check Project access and refresh before retrying.",
-      );
+    if (!result.ok) throw new Error(dependencies.error() || t("desktop.errEpicSaveFailed"));
     return true;
   }
 
@@ -128,7 +125,7 @@ export function createProjectCommands(dependencies: ProjectCommandsDependencies)
     dependencies.openWorkspaceTab({
       id: `ticket-draft:${projectID}`,
       view: "ticket-draft",
-      label: draft.title || "New ticket",
+      label: draft.title || t("desktop.newTicket"),
     });
   }
 

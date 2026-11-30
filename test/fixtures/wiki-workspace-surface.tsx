@@ -10,7 +10,6 @@ import type { KnowledgeDraft } from "../../apps/factory/src/knowledge/draft";
 import { KnowledgeWorkspace } from "../../apps/factory/src/knowledge/knowledge-workspace";
 import { WorkspaceTabbar } from "../../apps/factory/src/workspace-tabbar";
 import "../../apps/factory/src/tokens.css";
-import "../../apps/factory/src/knowledge/knowledge-workspace.css";
 import "../../apps/factory/src/style.css";
 import "@fontsource-variable/inter";
 import "@fontsource/sansita/400-italic.css";
@@ -216,7 +215,7 @@ function Surface() {
     return current ? fullPage(current) : undefined;
   };
   return (
-    <main class="factory-desktop" data-background="river-landscape">
+    <main class="factory-desktop" data-background="seaport-at-sunrise">
       <h1 class="sr-only">Delivery floor</h1>
       <section class="workspace-window workspace-window-knowledge" aria-label="knowledge workspace">
         <WorkspaceTabbar

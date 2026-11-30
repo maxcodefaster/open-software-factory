@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { DocumentEditor } from "../editor/client";
+import { t } from "../i18n/client";
 import type { ReviewActions } from "../review/panel";
 import { documentChangedSinceImplementation } from "./ticket-document-notice";
 import { TicketChapterNavigation } from "./ticket-planning";
@@ -198,21 +199,27 @@ function TicketDocument(props: TicketWorkspaceProps) {
   }
 
   return (
-    <div class={`ticket-layout${historyOpen() || technicalOpen() ? " has-inspector" : ""}`}>
+    <div
+      class={`ticket-layout col-span-full grid min-h-0 min-w-0 ${historyOpen() || technicalOpen() ? "has-inspector grid-cols-[minmax(0,1fr)_var(--history-panel-width)] max-[760px]:grid-cols-[minmax(0,1fr)] max-[760px]:grid-rows-[minmax(0,1fr)_minmax(0,var(--history-narrow-height))] max-[760px]:[&>.version-history]:max-h-none" : "grid-cols-[minmax(0,1fr)]"}`}
+    >
       <div
-        class="ticket-editor-frame"
+        class="ticket-editor-frame relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-transparent"
         onFocusIn={(event) => popovers.trackFocusedElement(event.target)}
       >
-        <div class="ticket-workspace">
+        <div class="ticket-workspace flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
           <TicketHistoricalDocument
             revision={historicalRevision()}
             fallbackTitle={props.current.ticket.title}
             versions={versions()}
           />
           <article
-            class={`ticket-document ticket-planning-document${props.change ? " has-review" : ""}`}
+            class={`ticket-document ticket-planning-document relative mx-auto w-[min(calc(var(--document-width)+3.75rem),100%)] px-[var(--document-padding-inline)] pt-4 pb-[var(--document-tail-space)] outline-none [&[hidden]]:hidden max-[760px]:px-4 max-[760px]:pt-4 max-[760px]:pb-8 [&_.markdown-body_a]:text-river-deep [&_.markdown-body_a]:underline-offset-4${props.change ? " has-review" : ""}`}
             hidden={Boolean(historicalRevision())}
-            aria-label={draft.proposal() ? "Elaborated requirements" : "Ticket document"}
+            aria-label={
+              draft.proposal()
+                ? t("tickets.elaboratedRequirementsAria")
+                : t("tickets.ticketDocumentAria")
+            }
             ref={(element) => {
               documentElement = element;
               setChapterRoot(element);
@@ -256,7 +263,7 @@ function TicketDocument(props: TicketWorkspaceProps) {
 
             <TicketSaveErrorBanner draft={draft} />
 
-            <div class="ticket-reading-layout">
+            <div class="ticket-reading-layout mt-3 grid grid-cols-[minmax(0,1fr)] items-start gap-3 has-[>.ticket-chapter-navigation]:grid-cols-[1.75rem_minmax(0,1fr)] max-[760px]:mt-3 max-[760px]:block">
               <Show when={!hasReviewView()}>
                 <TicketChapterNavigation
                   root={chapterRoot()}
@@ -266,7 +273,7 @@ function TicketDocument(props: TicketWorkspaceProps) {
                   review={hasReviewView()}
                 />
               </Show>
-              <div class="ticket-chapter-body">
+              <div class="ticket-chapter-body min-w-0">
                 <TicketSpecificationSection
                   workspace={props}
                   draft={draft}

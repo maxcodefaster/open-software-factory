@@ -1,12 +1,11 @@
 import { Portal } from "@solidjs/web";
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import {
   computeTooltipPlacement,
   resolveTooltipDelay,
   type TooltipSpeed,
   type TooltipWarmupState,
 } from "./tooltip-timing";
-import "./tooltip.css";
 
 interface ActiveTooltip {
   readonly element: HTMLElement;
@@ -187,7 +186,7 @@ export function SmartTooltipHost() {
     window.addEventListener("resize", onImmediateDismiss);
     window.addEventListener("blur", onImmediateDismiss);
 
-    onCleanup(() => {
+    return () => {
       clearTimer();
       document.removeEventListener("pointerover", onPointerOver, true);
       document.removeEventListener("pointerout", onPointerOut, true);
@@ -198,7 +197,7 @@ export function SmartTooltipHost() {
       window.removeEventListener("scroll", onImmediateDismiss, true);
       window.removeEventListener("resize", onImmediateDismiss);
       window.removeEventListener("blur", onImmediateDismiss);
-    });
+    };
   });
 
   return (
@@ -207,7 +206,7 @@ export function SmartTooltipHost() {
         <Portal>
           <div
             ref={tooltipEl}
-            class="factory-smart-tooltip"
+            class="factory-smart-tooltip pointer-events-none fixed z-[calc(var(--layer-modal)+40)] inline-flex max-w-[min(280px,calc(100vw-var(--space-4)))] select-none items-center gap-1.5 whitespace-nowrap rounded-sm border border-glass-border-strong bg-[var(--material-tooltip)] [background-image:var(--glass-sheen)] px-2 py-1 font-sans text-xs font-medium leading-[1.3] text-ink shadow-float [backdrop-filter:var(--backdrop-popover)] data-[instant=false]:animate-[glass-materialize_130ms_var(--ease-enter)] data-[side=bottom]:origin-top data-[side=top]:origin-bottom motion-reduce:animate-none"
             role="tooltip"
             data-side={tip().side}
             data-instant={tip().instant ? "true" : "false"}
@@ -216,10 +215,21 @@ export function SmartTooltipHost() {
               top: `${tip().top}px`,
             }}
           >
-            <span class="factory-smart-tooltip-label">{tip().text}</span>
+            <span class="factory-smart-tooltip-label overflow-hidden text-ellipsis">
+              {tip().text}
+            </span>
             <Show when={tip().shortcuts.length > 0}>
-              <span class="factory-smart-tooltip-keys" aria-hidden="true">
-                <For each={tip().shortcuts}>{(key) => <kbd>{key}</kbd>}</For>
+              <span
+                class="factory-smart-tooltip-keys inline-flex items-center gap-0.5"
+                aria-hidden="true"
+              >
+                <For each={tip().shortcuts}>
+                  {(key) => (
+                    <kbd class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs border border-line-subtle bg-chrome px-1 font-mono text-[10px] font-semibold leading-none text-ink-muted">
+                      {key}
+                    </kbd>
+                  )}
+                </For>
               </span>
             </Show>
           </div>

@@ -140,7 +140,7 @@ function Surface() {
     });
   }
   return (
-    <main class="factory-desktop" data-background="river-landscape">
+    <main class="factory-desktop" data-background="seaport-at-sunrise">
       <header class="factory-topbar">
         <div class="topbar-start">
           <span class="context-button">Saved Ticket title · Isolated fixture</span>

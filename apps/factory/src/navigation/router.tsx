@@ -7,6 +7,7 @@ import {
   type ParentProps,
   useContext,
 } from "solid-js";
+import { t } from "../i18n/client";
 import { type FactoryLocation, factoryLocation, factoryPath } from "./location";
 
 type Destination = Exclude<FactoryLocation, { view: "unavailable" }>;
@@ -23,13 +24,14 @@ export function FactoryNavigationProvider(props: ParentProps) {
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const location = createMemo(() => factoryLocation(pathname()));
-  const [failure, setFailure] = createSignal("");
+  const [hasFailure, setHasFailure] = createSignal(false);
+  const failure = () => (hasFailure() ? t("common.navigationOpenLinkError") : "");
   let version = 0;
   let attempted: { destination: Destination; replace: boolean } | undefined;
   createEffect(pathname, () => {
     version++;
     attempted = undefined;
-    setFailure("");
+    setHasFailure(false);
   });
   function navigate(destination: Destination, replace: boolean) {
     switch (destination.view) {
@@ -74,7 +76,7 @@ export function FactoryNavigationProvider(props: ParentProps) {
   function open(destination: Destination, replace = false) {
     const request = ++version;
     const path = factoryPath(destination);
-    setFailure("");
+    setHasFailure(false);
     if (path === pathname()) {
       attempted = undefined;
       return;
@@ -83,7 +85,7 @@ export function FactoryNavigationProvider(props: ParentProps) {
     // The parser admits only these resource routes. The route tree supplies
     // typed destinations; IDs are data, never URLs or access capabilities.
     void navigate(destination, replace).catch(() => {
-      if (request === version) setFailure("Could not open this link. Try again.");
+      if (request === version) setHasFailure(true);
     });
   }
   return Navigation({

@@ -1,42 +1,50 @@
 import { Show } from "solid-js";
+import { t } from "../i18n/client";
 import { Feedback } from "../ui/feedback";
+import { SettingsCardSkeleton } from "../ui/settings-controls";
 import { ReleaseAccessPanel } from "./settings-access";
 import { ReleasePublishPanel } from "./settings-publish";
 import { createReleaseSettingsState } from "./settings-state";
-import "./settings.css";
 
 export function ReleaseSettings(props: { projectID: string; active: boolean }) {
   const state = createReleaseSettingsState(props);
 
   return (
     <section
-      class="release-settings"
-      aria-label="Project releases"
+      class="release-settings grid gap-5 min-w-0 text-sm leading-[var(--leading-body)] max-[760px]:px-4"
+      aria-label={t("settingsOps.releaseSectionAria")}
       aria-busy={state.busy() ? "true" : "false"}
     >
       <div class="settings-scope-bar">
-        <p class="release-note">
-          Publish versioned source and artifacts. Deployment and operation stay with your external
-          systems.
+        <p class="release-note m-0 max-w-[72ch] text-ink-muted font-normal">
+          {t("settingsOps.releaseIntro")}
         </p>
         <div class="settings-section-actions">
           <button
             type="button"
-            class="quiet-button"
+            class="quiet-button justify-self-start min-h-10 cursor-pointer max-[760px]:min-h-11"
             disabled={state.busy()}
             onClick={() => state.refresh()}
           >
-            Refresh releases
+            {t("settingsOps.releaseRefreshBtn")}
           </button>
         </div>
       </div>
       <Show when={state.loadError()}>
-        <p role="alert" class="release-error">
-          {state.loadError()} {state.view() ? "Showing the last confirmed data." : ""}
+        <p
+          role="alert"
+          class="release-error m-0 max-w-[72ch] text-[color-mix(in_srgb,var(--color-danger)_70%,var(--color-ink))]"
+        >
+          {state.view()
+            ? t("settingsOps.releaseLoadErrorWithCached", { error: state.loadError() })
+            : state.loadError()}
         </p>
       </Show>
       <Show when={state.error()}>
-        <p role="alert" class="release-error">
+        <p
+          role="alert"
+          class="release-error m-0 max-w-[72ch] text-[color-mix(in_srgb,var(--color-danger)_70%,var(--color-ink))]"
+        >
           {state.error()}
         </p>
       </Show>
@@ -46,9 +54,16 @@ export function ReleaseSettings(props: { projectID: string; active: boolean }) {
       <Show
         when={state.view()}
         fallback={
-          <p role="status">
-            {state.loadError() ? "Release details are unavailable." : "Loading releases…"}
-          </p>
+          <Show
+            when={!state.loadError()}
+            fallback={
+              <p role="status" class="m-0 max-w-[72ch] text-sm text-ink-muted">
+                {t("settingsOps.releaseDetailsUnavailable")}
+              </p>
+            }
+          >
+            <SettingsCardSkeleton rows={3} hasFooter label={t("settingsOps.releaseLoading")} />
+          </Show>
         }
       >
         {(data) => (

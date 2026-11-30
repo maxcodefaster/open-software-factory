@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { type Accessor, children, createEffect, createSignal, For, Show } from "solid-js";
+import { formatPlural, t } from "../i18n/client";
 import { Icon } from "../icon";
 import { bindPopoverKeyboard } from "../popover-keyboard";
 import { SettingsDialog } from "../ui/settings-dialog";
@@ -58,12 +59,12 @@ function InputActions(props: { name: string; children: JSX.Element }) {
   });
 
   return (
-    <div class="input-row-menu" ref={root}>
+    <div class="input-row-menu relative flex-none" ref={root}>
       <button
         type="button"
         class="workspace-action workspace-menu-trigger"
         ref={opener}
-        aria-label={`Actions for ${props.name}`}
+        aria-label={t("settingsOps.monitoringRowActionsAria", { name: props.name })}
         aria-haspopup="menu"
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen((value) => !value)}
@@ -80,7 +81,12 @@ function InputActions(props: { name: string; children: JSX.Element }) {
         <Icon name="more" />
       </button>
       <Show when={open()}>
-        <div ref={panel}>{content()}</div>
+        <div
+          ref={panel}
+          class="glass-menu absolute z-[var(--layer-menu)] right-0 grid w-[200px] max-w-[calc(100vw-var(--space-8))] overflow-auto"
+        >
+          {content()}
+        </div>
       </Show>
     </div>
   );
@@ -100,8 +106,8 @@ export function MonitoringHookList(props: {
   const receivedLabel = (id: string) => {
     const event = props.view().incidents.find((item) => item.hookId === id);
     return event
-      ? `Last received ${formatMonitoringTime(event.lastSeenAt)}`
-      : "Waiting for the first request";
+      ? t("settingsOps.monitoringLastReceived", { time: formatMonitoringTime(event.lastSeenAt) })
+      : t("settingsOps.monitoringWaitingFirstRequest");
   };
   const rotatingId = () => {
     const current = props.state.screen();
@@ -111,30 +117,38 @@ export function MonitoringHookList(props: {
   return (
     <>
       <Show when={!props.view().canManage}>
-        <p class="input-help">
-          Project managers configure Inputs. You can inspect received requests and prepared Tickets.
+        <p class="input-help m-0 wrap-anywhere max-w-[70ch] text-ink-muted text-xs">
+          {t("settingsOps.monitoringViewerHint")}
         </p>
       </Show>
-      <section class="input-list" aria-label="Configured inputs">
+      <section
+        class="input-list border border-line-subtle rounded-md bg-card shadow-card [&>.input-row+.input-row]:border-t [&>.input-row+.input-row]:border-line-subtle"
+        aria-label={t("settingsOps.monitoringConfiguredListAria")}
+      >
         <Show when={!props.view().hooks.length}>
-          <div class="input-empty">
-            <h3>Give external requests a place to land</h3>
-            <p>
-              Create a named webhook for feedback, monitoring alerts or your own agent. Factory
-              clarifies requests; implementation still requires approval unless explicitly
-              delegated.
+          <div class="input-empty px-5 py-5">
+            <h3 class="mt-0 mx-0 mb-2 wrap-anywhere text-md font-semibold tracking-[-0.01em]">
+              {t("settingsOps.monitoringEmptyTitle")}
+            </h3>
+            <p class="m-0 wrap-anywhere max-w-[70ch] text-ink-muted">
+              {t("settingsOps.monitoringEmptyBody")}
             </p>
           </div>
         </Show>
         <For each={props.view().hooks} keyed={(hook) => hook.id}>
           {(hook) => (
-            <article class="input-row" aria-label={`${hook().name} input`}>
-              <div class="input-row-main">
-                <div>
-                  <div class="input-row-title">
-                    <h3>{hook().name}</h3>
+            <article
+              class="input-row py-3 px-4"
+              aria-label={t("settingsOps.monitoringRowAria", { name: hook().name })}
+            >
+              <div class="input-row-main flex gap-3 items-start">
+                <div class="flex-1 min-w-0">
+                  <div class="input-row-title flex flex-wrap items-center gap-y-2 gap-x-3 mb-1">
+                    <h3 class="m-0 wrap-anywhere text-md font-semibold tracking-[-0.01em]">
+                      {hook().name}
+                    </h3>
                     <span
-                      class="input-state"
+                      class="input-state text-xs text-ink-muted wrap-anywhere tabular-nums data-[state=enabled]:text-success data-[state=prepared]:text-success data-[state=delivered]:text-success data-[state=attention]:text-danger data-[state=blocked]:text-danger data-[state=uncertain]:text-danger"
                       data-state={
                         !hook().enabled
                           ? "disabled"
@@ -144,85 +158,87 @@ export function MonitoringHookList(props: {
                       }
                     >
                       {!hook().enabled
-                        ? "Disabled"
+                        ? t("common.disabled")
                         : hook().delegationCurrent
-                          ? "Enabled"
-                          : "Needs attention"}
+                          ? t("common.enabled")
+                          : t("settingsOps.monitoringIncidentBlocked")}
                     </span>
                   </div>
-                  <p class="input-help">
+                  <p class="input-help m-0 wrap-anywhere max-w-[70ch] text-ink-muted text-xs">
                     {hook().sourceIds.length
                       ? hook().sourceIds.map(props.state.sourceName).join(" · ")
-                      : "Project context"}
+                      : t("settingsOps.monitoringProjectContext")}
                     {" · "}
                     {hook().delegation === "prepare-ticket"
-                      ? "Human approval to implement"
-                      : "Autofix & Delivery delegated"}
+                      ? t("settingsOps.monitoringDelegationHuman")
+                      : t("settingsOps.monitoringDelegationAutofix")}
                   </p>
-                  <p class="input-help">{receivedLabel(hook().id)}</p>
+                  <p class="input-help m-0 wrap-anywhere max-w-[70ch] text-ink-muted text-xs">
+                    {receivedLabel(hook().id)}
+                  </p>
                 </div>
-                <div class="input-row-controls">
+                <div class="input-row-controls flex items-center gap-1 flex-none">
                   <button
                     type="button"
                     class="workspace-action"
                     onClick={() => setDetailHookID(hook().id)}
                   >
-                    Details
+                    {t("settingsOps.details")}
                   </button>
                   <Show when={props.view().canDisable}>
                     <InputActions name={hook().name}>
                       <Show when={props.view().canManage}>
                         <button
                           type="button"
-                          class="quiet-button"
+                          class="quiet-button justify-start py-2 px-3 border-0 rounded-menu-item bg-transparent bg-none shadow-none backdrop-blur-none [translate:none] [scale:none] hover:not-disabled:bg-accent hover:not-disabled:bg-none"
                           disabled={props.state.blocked()}
                           onClick={() => props.state.edit(hook())}
                         >
-                          Edit input
+                          {t("settingsOps.monitoringEditInput")}
                         </button>
                       </Show>
                       <Show when={hook().enabled}>
                         <button
                           type="button"
-                          class="quiet-button"
+                          class="quiet-button justify-start py-2 px-3 border-0 rounded-menu-item bg-transparent bg-none shadow-none backdrop-blur-none [translate:none] [scale:none] hover:not-disabled:bg-accent hover:not-disabled:bg-none"
                           disabled={props.state.blocked()}
                           onClick={() => props.state.act(hook(), "disable")}
                         >
-                          Disable input
+                          {t("settingsOps.monitoringDisableInput")}
                         </button>
                       </Show>
                       <button
                         type="button"
-                        class="quiet-button"
+                        class="quiet-button justify-start py-2 px-3 border-0 rounded-menu-item bg-transparent bg-none shadow-none backdrop-blur-none [translate:none] [scale:none] hover:not-disabled:bg-accent hover:not-disabled:bg-none"
                         disabled={props.state.blocked()}
                         onClick={() => props.state.openRotation(hook())}
                       >
-                        Rotate key…
+                        {t("settingsOps.monitoringRotateKeyMenu")}
                       </button>
                     </InputActions>
                   </Show>
                 </div>
               </div>
               <Show when={hook().enabled && !hook().delegationCurrent}>
-                <p class="input-error">
-                  Source access or authority changed. Review this Input before enabling new work.
+                <p class="input-error m-0 wrap-anywhere max-w-[70ch] text-danger">
+                  {t("settingsOps.monitoringNeedsAttentionError")}
                 </p>
               </Show>
               <Show when={rotatingId() === hook().id}>
-                <div class="input-confirmation">
+                <div class="input-confirmation my-3 py-3 border-y border-line-subtle [&>:not(:first-child)]:mt-2">
                   <h4
                     tabindex="-1"
+                    class="m-0 wrap-anywhere text-sm font-medium"
                     ref={(element) => {
                       props.state.refs.rotationHeading = element;
                     }}
                   >
-                    Rotate key for {hook().name}?
+                    {t("settingsOps.monitoringRotateTitle", { name: hook().name })}
                   </h4>
-                  <p>
-                    The old URL will stop working. Rotation disables this Input and stops pending
-                    automatic work. Retained Tickets and accepted merges are not undone.
+                  <p class="m-0 wrap-anywhere max-w-[70ch]">
+                    {t("settingsOps.monitoringRotateDesc")}
                   </p>
-                  <div class="input-actions">
+                  <div class="input-actions flex flex-wrap items-center justify-end gap-3">
                     <button
                       type="button"
                       class="workspace-action"
@@ -235,7 +251,7 @@ export function MonitoringHookList(props: {
                         opener?.focus({ preventScroll: true });
                       }}
                     >
-                      Cancel rotation
+                      {t("settingsOps.monitoringCancelRotation")}
                     </button>
                     <button
                       type="button"
@@ -243,7 +259,7 @@ export function MonitoringHookList(props: {
                       disabled={props.state.blocked()}
                       onClick={() => props.state.act(hook(), "rotate")}
                     >
-                      Rotate key and disable
+                      {t("settingsOps.monitoringConfirmRotation")}
                     </button>
                   </div>
                 </div>
@@ -255,40 +271,44 @@ export function MonitoringHookList(props: {
 
       <SettingsDialog
         open={props.active !== false && Boolean(detailHook())}
-        title={detailHook()?.name ?? "Input details"}
-        subtitle="Task & webhook details"
+        title={detailHook()?.name ?? t("settingsOps.monitoringDetailsFallbackTitle")}
+        subtitle={t("settingsOps.monitoringDetailsSubtitle")}
         wide
         onClose={() => setDetailHookID(undefined)}
         footer={
           <button type="button" class="primary-button" onClick={() => setDetailHookID(undefined)}>
-            Done
+            {t("common.done")}
           </button>
         }
       >
         <Show when={detailHook()}>
           {(hook) => (
-            <div class="input-detail-content">
-              <section>
-                <h4>Task</h4>
-                <p class="input-task">{hook().instructions}</p>
-                <p class="input-help">
+            <div class="input-detail-content grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 @max-[1000px]/workspace:grid-cols-[minmax(0,1fr)] @max-[1000px]/workspace:max-w-[70ch]">
+              <section class="grid content-start gap-2 min-w-0">
+                <h4 class="m-0 wrap-anywhere text-sm font-medium">
+                  {t("settingsOps.monitoringFieldTask")}
+                </h4>
+                <p class="input-task m-0 wrap-anywhere max-w-[70ch] whitespace-pre-wrap">
+                  {hook().instructions}
+                </p>
+                <p class="input-help m-0 wrap-anywhere max-w-[70ch] text-ink-muted text-xs">
                   {hook().delegation === "prepare-ticket"
-                    ? "Prepared Tickets require human implementation approval."
-                    : "Bounded Autofix and Delivery are explicitly delegated."}
+                    ? t("settingsOps.monitoringDetailDelegationHuman")
+                    : t("settingsOps.monitoringDetailDelegationAutofix")}
                 </p>
               </section>
-              <section class="input-payload">
-                <h4>What to send</h4>
-                <p>
-                  POST a JSON object to the private URL. Use a stable id or fingerprint for repeated
-                  deliveries. Remove secrets and personal data before sending.
+              <section class="input-payload grid content-start gap-2 min-w-0">
+                <h4 class="m-0 wrap-anywhere text-sm font-medium">
+                  {t("settingsOps.monitoringWhatToSend")}
+                </h4>
+                <p class="m-0 wrap-anywhere max-w-[70ch]">
+                  {t("settingsOps.monitoringPayloadHelp1")}
                 </p>
-                <pre>
+                <pre class="max-w-full my-1 mx-0 overflow-auto p-3 rounded-sm bg-input font-mono text-xs leading-[var(--leading-body)]">
                   <code>{payloadExample}</code>
                 </pre>
-                <p>
-                  Native alert JSON is also accepted. This receives requests, not an OpenTelemetry
-                  stream. URL keys authorize work and must stay out of logs and repositories.
+                <p class="m-0 wrap-anywhere max-w-[70ch]">
+                  {t("settingsOps.monitoringPayloadHelp2")}
                 </p>
               </section>
             </div>
@@ -296,28 +316,47 @@ export function MonitoringHookList(props: {
         </Show>
       </SettingsDialog>
 
-      <section class="input-events" aria-label="Recent input activity">
-        <header class="input-section-heading">
-          <h3>Recent requests</h3>
+      <section class="input-events mt-6" aria-label={t("settingsOps.monitoringRecentActivityAria")}>
+        <header class="input-section-heading pb-2 border-b border-line-subtle">
+          <h3 class="m-0 wrap-anywhere text-md font-semibold tracking-[-0.01em]">
+            {t("settingsOps.monitoringRecentRequestsTitle")}
+          </h3>
         </header>
         <Show when={!props.view().incidents.length}>
-          <p class="input-help">Received requests and their outcomes will appear here.</p>
+          <p class="input-help m-0 wrap-anywhere max-w-[70ch] text-ink-muted text-xs">
+            {t("settingsOps.monitoringRecentRequestsEmpty")}
+          </p>
         </Show>
         <For each={props.view().incidents} keyed={(event) => event.id}>
           {(event) => (
-            <article class="input-event" id={`input-event-${event().id}`} tabindex="-1">
-              <div class="input-event-header">
+            <article
+              class="input-event py-3 border-b border-line-subtle"
+              id={`input-event-${event().id}`}
+              tabindex="-1"
+            >
+              <div class="input-event-header grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 items-baseline @max-[600px]/workspace:grid-cols-[minmax(0,1fr)_auto] @max-[600px]/workspace:gap-2">
                 <div>
-                  <strong>{event().title}</strong>
-                  <small>
-                    {props.view().hooks.find((hook) => hook.id === event().hookId)?.name ?? "Input"}{" "}
-                    · {event().occurrences} {event().occurrences === 1 ? "delivery" : "deliveries"}
+                  <strong class="block font-medium">{event().title}</strong>
+                  <small class="text-xs text-ink-muted">
+                    {props.view().hooks.find((hook) => hook.id === event().hookId)?.name ??
+                      t("settingsOps.monitoringInputFallbackName")}{" "}
+                    ·{" "}
+                    {formatPlural(event().occurrences, {
+                      one: "settingsOps.monitoringDeliveriesOne",
+                      other: "settingsOps.monitoringDeliveriesOther",
+                    })}
                   </small>
                 </div>
-                <span class="input-state" data-state={event().state}>
-                  {incidentStateLabel[event().state]}
+                <span
+                  class="input-state text-xs text-ink-muted wrap-anywhere tabular-nums data-[state=enabled]:text-success data-[state=prepared]:text-success data-[state=delivered]:text-success data-[state=attention]:text-danger data-[state=blocked]:text-danger data-[state=uncertain]:text-danger @max-[600px]/workspace:max-w-[10rem] @max-[600px]/workspace:text-right"
+                  data-state={event().state}
+                >
+                  {incidentStateLabel(event().state)}
                 </span>
-                <time datetime={event().lastSeenAt}>
+                <time
+                  class="text-xs text-ink-muted whitespace-nowrap tabular-nums @max-[600px]/workspace:col-span-full"
+                  datetime={event().lastSeenAt}
+                >
                   {formatMonitoringTime(event().lastSeenAt)}
                 </time>
               </div>
@@ -328,9 +367,9 @@ export function MonitoringHookList(props: {
                   event().state === "uncertain"
                 }
               >
-                <div class="input-event-content">
+                <div class="input-event-content grid justify-items-start gap-2 mt-2">
                   <Show when={event().reason}>
-                    <p>{event().reason}</p>
+                    <p class="m-0 wrap-anywhere max-w-[70ch]">{event().reason}</p>
                   </Show>
                   <Show when={event().ticketId && props.onOpenTicket}>
                     <button
@@ -342,11 +381,13 @@ export function MonitoringHookList(props: {
                           props.onOpenTicket?.(ticketId, props.projectId);
                       }}
                     >
-                      Open Ticket
+                      {t("settingsOps.monitoringOpenTicketBtn")}
                     </button>
                   </Show>
                   <Show when={event().state === "uncertain"}>
-                    <p class="input-help">No automatic model retry was started.</p>
+                    <p class="input-help m-0 wrap-anywhere max-w-[70ch] text-ink-muted text-xs">
+                      {t("settingsOps.monitoringNoAutoRetry")}
+                    </p>
                   </Show>
                 </div>
               </Show>

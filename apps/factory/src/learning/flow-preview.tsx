@@ -1,5 +1,6 @@
 import { createEffect, Show } from "solid-js";
 import { editorPopoverPosition } from "../editor/client";
+import { formatDateTime } from "../i18n/client";
 import type { LearningFlowRecord } from "./flow";
 
 export function LearningFlowPreview(props: {
@@ -89,7 +90,7 @@ export function LearningFlowPreview(props: {
       id={props.id}
       popover="manual"
       role="tooltip"
-      class="learning-flow-preview"
+      class="learning-flow-preview fixed inset-auto m-0 max-h-[calc(100dvh-24px)] w-[min(320px,calc(100vw-24px))] overflow-auto rounded-md border border-glass-border bg-popover [background-image:var(--glass-sheen)] p-3 font-sans text-sm leading-[var(--leading-body)] text-ink shadow-float [backdrop-filter:var(--backdrop-popover)] [--flow-active:var(--color-river-deep)] data-[tone=applied]:[--flow-active:color-mix(in_srgb,var(--color-success)_85%,var(--color-ink))] data-[tone=pending]:[--flow-active:color-mix(in_srgb,var(--color-warning)_82%,var(--color-ink))] data-[tone=quiet]:[--flow-active:var(--color-river-deep)] data-[tone=attention]:[--flow-active:var(--color-danger)]"
       data-tone={props.record?.tone}
       onPointerEnter={props.onHold}
       onPointerLeave={props.onLeave}
@@ -97,19 +98,23 @@ export function LearningFlowPreview(props: {
       <Show when={props.record}>
         {(record) => (
           <>
-            <p class="learning-flow-meta">
+            <p class="learning-flow-meta m-0 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-ink-muted">
               <span>{record().target}</span>
-              <span class="learning-flow-outcome">{record().status}</span>
+              <span class="learning-flow-outcome rounded-pill bg-[color-mix(in_srgb,var(--flow-active)_10%,transparent)] px-2 py-0.5 font-medium text-[var(--flow-active)]">
+                {record().status}
+              </span>
             </p>
-            <strong>{record().title}</strong>
-            <p class="learning-flow-preview-description">
+            <strong class="mt-2 mb-1.5 block font-semibold [overflow-wrap:anywhere]">
+              {record().title}
+            </strong>
+            <p class="learning-flow-preview-description m-0 text-xs text-ink-muted [overflow-wrap:anywhere]">
               {record().description.length > 240
                 ? `${record().description.slice(0, 236).trimEnd()}…`
                 : record().description}
             </p>
-            <p class="learning-flow-preview-date">
+            <p class="learning-flow-preview-date mt-2 mb-0 text-xs text-ink-faint">
               {record().dateLabel} ·{" "}
-              {new Date(record().at).toLocaleString("en-US", {
+              {formatDateTime(record().at, {
                 month: "short",
                 day: "numeric",
                 year: "numeric",

@@ -1,3 +1,4 @@
+import { t } from "../i18n/client";
 import type { WorkspaceTab } from "../workspace-tabs";
 
 export type DesktopSpaceKind =
@@ -29,22 +30,22 @@ export interface SplitLayout {
 function paneLabel(slot: SplitPaneSlot, space: DesktopSpaceKind, ticketLabel?: string): string {
   switch (slot) {
     case "board":
-      return "Home";
+      return t("desktop.home");
     case "chat":
-      return space === "ticket" ? "Ticket chat" : "Assistant";
+      return space === "ticket" ? t("desktop.ticketChat") : t("desktop.assistant");
     case "ide":
-      return space === "ticket" ? "Branch IDE" : "IDE";
+      return space === "ticket" ? t("desktop.branchIde") : t("desktop.ide");
     case "preview":
-      return space === "ticket" ? "Branch Preview" : "Preview";
+      return space === "ticket" ? t("desktop.branchPreview") : t("desktop.preview");
     case "document":
-      if (space === "ticket") return ticketLabel ?? "Ticket";
-      if (space === "wiki") return "Wiki";
-      if (space === "settings") return "Settings";
-      if (space === "trash") return "Trash";
-      if (space === "ticket-draft") return "New ticket";
-      if (space === "epic-proposal") return "Epic proposal";
-      if (space === "inbox") return "Inbox";
-      return "Workspace";
+      if (space === "ticket") return ticketLabel ?? t("desktop.ticket");
+      if (space === "wiki") return t("common.wiki");
+      if (space === "settings") return t("common.settings");
+      if (space === "trash") return t("common.trash");
+      if (space === "ticket-draft") return t("desktop.newTicket");
+      if (space === "epic-proposal") return t("desktop.epicProposal");
+      if (space === "inbox") return t("common.inbox");
+      return t("desktop.workspace");
   }
 }
 
@@ -129,7 +130,7 @@ export function resolveSplitLayout(input: {
         primary: "chat",
         secondary: "board",
         primaryLabel: paneLabel("chat", input.space, input.ticketLabel),
-        secondaryLabel: "Home",
+        secondaryLabel: paneLabel("board", input.space, input.ticketLabel),
         defaultRatio: 32,
       };
     } else if (companion) {
@@ -137,7 +138,7 @@ export function resolveSplitLayout(input: {
         split: true,
         primary: "board",
         secondary: companion,
-        primaryLabel: "Home",
+        primaryLabel: paneLabel("board", input.space, input.ticketLabel),
         secondaryLabel: paneLabel(companion, input.space, input.ticketLabel),
         defaultRatio: 56,
       };
@@ -146,7 +147,7 @@ export function resolveSplitLayout(input: {
         split: false,
         primary: "board",
         secondary: null,
-        primaryLabel: "Home",
+        primaryLabel: paneLabel("board", input.space, input.ticketLabel),
         secondaryLabel: "",
         defaultRatio: 50,
       };
@@ -160,7 +161,7 @@ export function resolveSplitLayout(input: {
         split: true,
         primary: "chat",
         secondary: companion,
-        primaryLabel: "Assistant",
+        primaryLabel: paneLabel("chat", input.space, input.ticketLabel),
         secondaryLabel: paneLabel(companion, input.space, input.ticketLabel),
         defaultRatio: 44,
       };
@@ -169,7 +170,7 @@ export function resolveSplitLayout(input: {
         split: false,
         primary: "chat",
         secondary: null,
-        primaryLabel: "Assistant",
+        primaryLabel: paneLabel("chat", input.space, input.ticketLabel),
         secondaryLabel: "",
         defaultRatio: 50,
       };
@@ -187,7 +188,7 @@ export function resolveSplitLayout(input: {
         primary: "chat",
         secondary: "ide",
         primaryLabel: paneLabel("chat", input.space, input.ticketLabel),
-        secondaryLabel: "IDE",
+        secondaryLabel: paneLabel("ide", input.space, input.ticketLabel),
         defaultRatio: 34,
       };
       return maybeSwap(base, input.panesSwapped);
@@ -197,7 +198,7 @@ export function resolveSplitLayout(input: {
           split: true,
           primary: "ide",
           secondary: companion,
-          primaryLabel: "IDE",
+          primaryLabel: paneLabel("ide", input.space, input.ticketLabel),
           secondaryLabel: paneLabel(companion, input.space, input.ticketLabel),
           defaultRatio: 54,
         }
@@ -205,7 +206,7 @@ export function resolveSplitLayout(input: {
           split: false,
           primary: "ide",
           secondary: null,
-          primaryLabel: "IDE",
+          primaryLabel: paneLabel("ide", input.space, input.ticketLabel),
           secondaryLabel: "",
           defaultRatio: 54,
         };
@@ -222,7 +223,7 @@ export function resolveSplitLayout(input: {
         primary: "chat",
         secondary: "preview",
         primaryLabel: paneLabel("chat", input.space, input.ticketLabel),
-        secondaryLabel: "Preview",
+        secondaryLabel: paneLabel("preview", input.space, input.ticketLabel),
         defaultRatio: 34,
       };
       return maybeSwap(base, input.panesSwapped);
@@ -233,8 +234,8 @@ export function resolveSplitLayout(input: {
             split: true,
             primary: "ide",
             secondary: "preview",
-            primaryLabel: "IDE",
-            secondaryLabel: "Preview",
+            primaryLabel: paneLabel("ide", input.space, input.ticketLabel),
+            secondaryLabel: paneLabel("preview", input.space, input.ticketLabel),
             defaultRatio: 54,
           }
         : companion
@@ -242,7 +243,7 @@ export function resolveSplitLayout(input: {
               split: true,
               primary: "preview",
               secondary: companion,
-              primaryLabel: "Preview",
+              primaryLabel: paneLabel("preview", input.space, input.ticketLabel),
               secondaryLabel: paneLabel(companion, input.space, input.ticketLabel),
               defaultRatio: 54,
             }
@@ -250,7 +251,7 @@ export function resolveSplitLayout(input: {
               split: false,
               primary: "preview",
               secondary: null,
-              primaryLabel: "Preview",
+              primaryLabel: paneLabel("preview", input.space, input.ticketLabel),
               secondaryLabel: "",
               defaultRatio: 54,
             };
@@ -264,7 +265,7 @@ export function resolveSplitLayout(input: {
             split: true,
             primary: "chat",
             secondary: companion,
-            primaryLabel: "Ticket chat",
+            primaryLabel: paneLabel("chat", input.space, input.ticketLabel),
             secondaryLabel: paneLabel(companion, input.space, input.ticketLabel),
             defaultRatio: 44,
           }
@@ -272,7 +273,7 @@ export function resolveSplitLayout(input: {
             split: false,
             primary: "chat",
             secondary: null,
-            primaryLabel: "Ticket chat",
+            primaryLabel: paneLabel("chat", input.space, input.ticketLabel),
             secondaryLabel: "",
             defaultRatio: 50,
           };
@@ -283,8 +284,8 @@ export function resolveSplitLayout(input: {
         split: true,
         primary: "ide",
         secondary: "preview",
-        primaryLabel: "Branch IDE",
-        secondaryLabel: "Branch Preview",
+        primaryLabel: paneLabel("ide", input.space, input.ticketLabel),
+        secondaryLabel: paneLabel("preview", input.space, input.ticketLabel),
         defaultRatio: 52,
       };
       return maybeSwap(base, input.panesSwapped);

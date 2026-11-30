@@ -53,7 +53,7 @@ export function ZeroProvider<
 ) {
   const lifecycle = new ZeroClientLifecycle<Zero<S, MD, C>>();
   const [rotation, setRotation] = createSignal(0);
-  const rotateInPlace = () => setRotation((generation) => generation + 1);
+  const MAX_ROTATIONS = 3;
   const client = createMemo(() => {
     const currentRotation = rotation();
     const contextKey = props.context === undefined ? "" : JSON.stringify(props.context);
@@ -67,6 +67,30 @@ export function ZeroProvider<
           }
         : null,
       (identity) => {
+        let rotated = false;
+        const rotateOnce = () => {
+          if (rotated) return;
+          rotated = true;
+          setRotation((generation) => (generation < MAX_ROTATIONS ? generation + 1 : generation));
+        };
+        const handleUpdateNeeded = (reason: { type: string }) => {
+          if (
+            typeof window !== "undefined" &&
+            (reason.type === "VersionNotSupported" || reason.type === "SchemaVersionNotSupported")
+          ) {
+            const key = `factory:zero-reload:${identity.schemaVersion}`;
+            try {
+              if (!window.sessionStorage.getItem(key)) {
+                window.sessionStorage.setItem(key, "1");
+                window.location.reload();
+                return;
+              }
+            } catch {
+              // Fall through to bounded in-place rotation when sessionStorage is unavailable.
+            }
+          }
+          rotateOnce();
+        };
         return new Zero<S, MD, C>({
           ...Object.fromEntries(
             Object.keys(props)
@@ -81,9 +105,9 @@ export function ZeroProvider<
           auth: identity.auth,
           storageKey: zeroStorageKey(identity),
           batchViewUpdates: (update) => update(),
-          // Rotate cleanly in place on stale CVR/replica state instead of triggering location.reload() loops.
-          onClientStateNotFound: props.onClientStateNotFound ?? rotateInPlace,
-          onUpdateNeeded: props.onUpdateNeeded ?? rotateInPlace,
+          // Rotate cleanly in place on stale CVR/replica state (bounded once per client) instead of looping.
+          onClientStateNotFound: props.onClientStateNotFound ?? rotateOnce,
+          onUpdateNeeded: props.onUpdateNeeded ?? handleUpdateNeeded,
           onStorageFailure:
             props.onStorageFailure ??
             ((failure) => {
@@ -93,7 +117,16 @@ export function ZeroProvider<
       },
     );
   });
-  onCleanup(() => lifecycle.dispose());
+  if (typeof window !== "undefined") {
+    const releaseOnUnload = () => lifecycle.dispose();
+    window.addEventListener("pagehide", releaseOnUnload);
+    onCleanup(() => {
+      window.removeEventListener("pagehide", releaseOnUnload);
+      lifecycle.dispose();
+    });
+  } else {
+    onCleanup(() => lifecycle.dispose());
+  }
   return ZeroContext({
     value: client as Accessor<AnyZero | undefined>,
     get children() {

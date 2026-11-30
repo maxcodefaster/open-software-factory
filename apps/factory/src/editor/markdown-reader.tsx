@@ -1,8 +1,8 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { documentationLanguage } from "../knowledge/client";
 import { createClipboardFeedback, setCopyButtonState } from "../ui/client";
 import { markdownHTML } from "./markdown";
-import "../ui/feedback.css";
 
 export function MarkdownReader(props: {
   value: string;
@@ -69,11 +69,11 @@ export function MarkdownReader(props: {
         }}
       />
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {clipboard.state() === "success" ? "Code copied" : ""}
+        {clipboard.state() === "success" ? t("tickets.editorCodeCopied") : ""}
       </span>
       <Show when={clipboard.state() === "error"}>
         <small class="copy-feedback-error" role="alert">
-          Could not copy. Select the code to copy manually.
+          {t("tickets.editorCopyCodeError")}
         </small>
       </Show>
     </>

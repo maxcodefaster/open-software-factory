@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { pageSiblings } from "#knowledge-domain/page-tree";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import type { KnowledgePageOutline, RepositoryDocument } from "./contracts";
 import { defaultExpandedKeys } from "./page-tree-state";
@@ -8,7 +9,12 @@ import { defaultExpandedKeys } from "./page-tree-state";
 export type PageMove = { pageId: string; parentId: string | null; beforeId: string | null };
 type Folder = { path: string; name: string; folders: Folder[]; documents: RepositoryDocument[] };
 export function repositoryFolders(documents: readonly RepositoryDocument[]): Folder {
-  const root: Folder = { path: "", name: "Repository documents", folders: [], documents: [] };
+  const root: Folder = {
+    path: "",
+    name: t("knowledge.wikiRepositoryDocuments"),
+    folders: [],
+    documents: [],
+  };
   for (const document of documents) {
     const parts = document.path.split("/");
     parts.pop();
@@ -29,6 +35,37 @@ export function repositoryFolders(documents: readonly RepositoryDocument[]): Fol
 
 const transferType = "application/x-factory-wiki-page";
 type DropPosition = "before" | "inside" | "after";
+
+const WIKI_TREE_KEYFRAMES = `
+@keyframes wiki-movement-rejected {
+  25% { transform: translateX(calc(-1 * var(--space-1))); }
+  75% { transform: translateX(var(--space-1)); }
+}
+@keyframes wiki-notice-enter {
+  from { opacity: 0; transform: translateY(var(--space-2)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+`;
+
+const TREE_BUTTON_COMMON =
+  "flex min-w-0 items-center gap-2 rounded-xs bg-transparent text-left hover:bg-code in-[.selected]:hover:bg-transparent pointer-coarse:min-h-11 [&_svg]:size-4! [&_svg]:flex-none [&_span]:overflow-hidden [&_span]:text-sm [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span_small]:mt-1 [&_span_small]:block [&_span_small]:overflow-hidden [&_span_small]:text-xs [&_span_small]:leading-[var(--leading-body)] [&_span_small]:text-ellipsis [&_span_small]:text-ink-muted";
+
+const TREE_EXPAND_SVG =
+  "[&>svg]:transition-transform [&>svg]:duration-[var(--duration-fast)] [&>svg]:ease-standard motion-reduce:[&>svg]:transition-none aria-[expanded=false]:[&>svg]:-rotate-90";
+
+const MOVEMENT_REJECTED_CLASS =
+  "movement-rejected animate-[wiki-movement-rejected_var(--duration-fast)_var(--ease-standard)_2] motion-reduce:animate-none";
+
+const DROP_TARGET_CLASS = "drop-target bg-accent shadow-[inset_0_0_0_1px_var(--color-river-deep)]";
+
+const DROP_POSITION_CLASSES: Record<DropPosition, string> = {
+  inside: "drop-inside bg-accent shadow-[inset_0_0_0_1px_var(--color-river-deep)]",
+  before:
+    "drop-before before:pointer-events-none before:absolute before:top-0 before:right-0 before:left-[calc(var(--tree-depth,0)*var(--space-3))] before:h-0.5 before:bg-river-deep before:content-['']",
+  after:
+    "drop-after after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[calc(var(--tree-depth,0)*var(--space-3))] after:h-0.5 after:bg-river-deep after:content-['']",
+};
+
 export function pageDropPosition(y: number, top: number, height: number): DropPosition {
   const fraction = (y - top) / height;
   return fraction < 0.25 ? "before" : fraction > 0.75 ? "after" : "inside";
@@ -67,7 +104,7 @@ export function KnowledgeTree(props: {
             setDocumentsError(
               cause instanceof Error
                 ? plainErrorMessage(cause.message)
-                : "Code documents could not be loaded.",
+                : t("knowledge.wikiCodeDocsLoadFailed"),
             );
         })
         .finally(() => {
@@ -129,10 +166,7 @@ export function KnowledgeTree(props: {
       /* Navigation works without storage. */
     }
   }
-  function reject(
-    key: string,
-    message = "Repository documents are read-only. Move source files in the IDE.",
-  ) {
+  function reject(key: string, message = t("knowledge.wikiReadOnlyDocs")) {
     clearTimeout(noticeTimer);
     clearTimeout(shakeTimer);
     setNotice(message);
@@ -149,7 +183,7 @@ export function KnowledgeTree(props: {
         input.pageId,
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Page could not be moved. Try again.",
+          : t("knowledge.wikiPageMoveFailed"),
       );
     }
   }
@@ -177,8 +211,8 @@ export function KnowledgeTree(props: {
           return (
             <div class="wiki-branch">
               <section
-                aria-label={`Move ${page.title}`}
-                class={`wiki-tree-row${props.selectedPageID === page.id ? " selected" : ""}${rejected() === page.id ? " movement-rejected" : ""}${dropTarget() === page.id ? ` drop-${dropPosition()}` : ""}`}
+                aria-label={t("knowledge.wikiMovePageNamed", { title: page.title })}
+                class={`wiki-tree-row relative flex min-w-0 items-center rounded-xs ps-[calc(var(--tree-depth,0)*var(--space-3))]${props.selectedPageID === page.id ? " selected bg-accent text-ink" : ""}${rejected() === page.id ? ` ${MOVEMENT_REJECTED_CLASS}` : ""}${dropTarget() === page.id ? ` ${DROP_POSITION_CLASSES[dropPosition()]}` : ""}`}
                 data-drop-position={dropTarget() === page.id ? dropPosition() : undefined}
                 style={{ "--tree-depth": branch.depth }}
                 draggable={props.search ? "false" : "true"}
@@ -212,7 +246,7 @@ export function KnowledgeTree(props: {
                   event.stopPropagation();
                   const pageId = draggedPage(event);
                   if (!pageId) {
-                    reject(page.id, "Only Wiki pages from this Project can be moved here.");
+                    reject(page.id, t("knowledge.wikiOnlyProjectPages"));
                     return;
                   }
                   const rect = event.currentTarget.getBoundingClientRect();
@@ -237,11 +271,16 @@ export function KnowledgeTree(props: {
                   });
                 }}
               >
-                <Show when={hasChildren()} fallback={<span class="tree-toggle-placeholder" />}>
+                <Show
+                  when={hasChildren()}
+                  fallback={
+                    <span class="tree-toggle-placeholder h-[var(--window-control-size)] w-6 flex-none p-0" />
+                  }
+                >
                   <button
                     type="button"
-                    class="tree-toggle"
-                    aria-label={`Toggle ${page.title} children`}
+                    class={`tree-toggle ${TREE_BUTTON_COMMON} ${TREE_EXPAND_SVG} h-[var(--window-control-size)] min-h-0 w-6 flex-none justify-center p-0 text-ink-muted pointer-coarse:min-w-11`}
+                    aria-label={t("knowledge.wikiToggleChildren", { title: page.title })}
                     aria-expanded={isExpanded(page.id) ? "true" : "false"}
                     onClick={() => toggle(page.id)}
                   >
@@ -250,7 +289,7 @@ export function KnowledgeTree(props: {
                 </Show>
                 <button
                   type="button"
-                  class="tree-page"
+                  class={`tree-page ${TREE_BUTTON_COMMON} w-full flex-1 py-1.5 ps-1 pe-2 text-ink-muted`}
                   aria-current={props.selectedPageID === page.id ? "page" : undefined}
                   aria-label={page.title}
                   onClick={() => props.onSelectPage(page.id)}
@@ -281,7 +320,7 @@ export function KnowledgeTree(props: {
             <div>
               <button
                 type="button"
-                class="tree-folder"
+                class={`tree-folder ${TREE_BUTTON_COMMON} ${TREE_EXPAND_SVG} w-full py-1.5 ps-[calc(var(--space-2)+var(--tree-depth,0)*var(--space-3))] pe-2 text-ink-muted`}
                 style={{ "--tree-depth": branch.depth }}
                 aria-expanded={isExpanded(`source:${folder.path}`) ? "true" : "false"}
                 onClick={() => toggle(`source:${folder.path}`)}
@@ -298,8 +337,8 @@ export function KnowledgeTree(props: {
         <For each={branch.folder.documents}>
           {(document) => (
             <section
-              aria-label={`Source ${document.path}`}
-              class={`wiki-tree-row${props.selectedDocumentPath === document.path ? " selected" : ""}${rejected() === document.path ? " movement-rejected" : ""}`}
+              aria-label={t("knowledge.wikiSourcePath", { path: document.path })}
+              class={`wiki-tree-row relative flex min-w-0 items-center rounded-xs ps-[calc(var(--tree-depth,0)*var(--space-3))]${props.selectedDocumentPath === document.path ? " selected bg-accent text-ink" : ""}${rejected() === document.path ? ` ${MOVEMENT_REJECTED_CLASS}` : ""}`}
               style={{ "--tree-depth": branch.depth }}
               draggable="true"
               onDragStart={(event) => {
@@ -312,10 +351,10 @@ export function KnowledgeTree(props: {
                 reject(document.path);
               }}
             >
-              <span class="tree-toggle-placeholder" />
+              <span class="tree-toggle-placeholder h-[var(--window-control-size)] w-6 flex-none p-0" />
               <button
                 type="button"
-                class="tree-page"
+                class={`tree-page ${TREE_BUTTON_COMMON} w-full flex-1 py-1.5 ps-1 pe-2 text-ink-muted`}
                 aria-current={props.selectedDocumentPath === document.path ? "page" : undefined}
                 aria-label={document.path}
                 onClick={() => props.onOpenDocument(document.path)}
@@ -339,11 +378,12 @@ export function KnowledgeTree(props: {
     );
   }
   return (
-    <div class="knowledge-tree">
-      <div class="wiki-root-row">
+    <div class="knowledge-tree flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto px-1.5 pt-2 pb-3 [&>small]:mx-2 [&>small]:mt-2 [&>small]:mb-0.5 [&>small]:font-sans [&>small]:text-xs [&>small]:leading-[var(--leading-label)] [&>small]:font-medium [&>small]:text-ink-muted [&_button.selected]:bg-accent [&_button.selected]:text-ink">
+      <style>{WIKI_TREE_KEYFRAMES}</style>
+      <div class="wiki-root-row flex items-center gap-1">
         <button
           type="button"
-          class={`tree-root${dropTarget() === "wiki" ? " drop-target" : ""}`}
+          class={`tree-root ${TREE_BUTTON_COMMON} ${TREE_EXPAND_SVG} mt-1 flex-1 px-2 py-1.5 font-medium text-ink${dropTarget() === "wiki" ? ` ${DROP_TARGET_CLASS}` : ""}`}
           aria-expanded={isExpanded("wiki") ? "true" : "false"}
           onClick={() => toggle("wiki")}
           onDragOver={(event) => {
@@ -357,17 +397,17 @@ export function KnowledgeTree(props: {
             event.preventDefault();
             const pageId = draggedPage(event);
             if (pageId) void move({ pageId, parentId: null, beforeId: null });
-            else reject("wiki", "Only Wiki pages from this Project can be moved here.");
+            else reject("wiki", t("knowledge.wikiOnlyProjectPages"));
           }}
         >
           <Icon name="chevron" />
-          <span>Wiki</span>
+          <span>{t("common.wiki")}</span>
         </button>
         <button
           type="button"
-          class="tree-search-button"
-          aria-label="Search Wiki"
-          title="Search Wiki"
+          class={`tree-search-button ${TREE_BUTTON_COMMON} h-[var(--window-control-size)] min-h-0 w-[var(--window-control-size)] flex-none justify-center px-2 py-1.5 text-ink-muted pointer-coarse:min-w-11`}
+          aria-label={t("knowledge.wikiSearch")}
+          title={t("knowledge.wikiSearch")}
           onClick={props.onSearch}
         >
           <Icon name="search" />
@@ -379,7 +419,7 @@ export function KnowledgeTree(props: {
       <Show when={props.canDevelop}>
         <button
           type="button"
-          class={`tree-root${rejected() === "source" ? " movement-rejected" : ""}`}
+          class={`tree-root ${TREE_BUTTON_COMMON} ${TREE_EXPAND_SVG} mt-1 w-full px-2 py-1.5 font-medium text-ink${rejected() === "source" ? ` ${MOVEMENT_REJECTED_CLASS}` : ""}`}
           aria-expanded={isExpanded("source") ? "true" : "false"}
           onClick={() => toggle("source")}
           onDragOver={(event) => event.preventDefault()}
@@ -389,27 +429,30 @@ export function KnowledgeTree(props: {
           }}
         >
           <Icon name="chevron" />
-          <span>Code docs</span>
+          <span>{t("knowledge.wikiCodeDocs")}</span>
         </button>
         <Show when={isExpanded("source")}>
           <SourceBranch folder={repositoryFolders(props.documents)} depth={0} />
           <Show when={documentsLoading()}>
-            <p class="tree-empty" role="status">
-              Loading code documents…
+            <p class="tree-empty m-2 text-xs text-ink-muted" role="status">
+              {t("knowledge.wikiLoadingCodeDocs")}
             </p>
           </Show>
           <Show when={documentsError()}>
-            <p class="tree-empty" role="status">
+            <p class="tree-empty m-2 text-xs text-ink-muted" role="status">
               {documentsError()}
             </p>
           </Show>
           <Show when={props.documents.length === 0 && !documentsLoading() && !documentsError()}>
-            <p class="tree-empty">This repository has no code documents.</p>
+            <p class="tree-empty m-2 text-xs text-ink-muted">{t("knowledge.wikiNoCodeDocs")}</p>
           </Show>
         </Show>
       </Show>
       <Show when={notice()}>
-        <p class="wiki-tree-notice" role="status">
+        <p
+          class="wiki-tree-notice sticky bottom-0 m-0 mt-2 rounded-xs border border-line-subtle bg-panel px-3 py-2 text-xs text-ink animate-[wiki-notice-enter_var(--duration-fast)_var(--ease-standard)] motion-reduce:animate-none"
+          role="status"
+        >
           {notice()}
         </p>
       </Show>

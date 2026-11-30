@@ -185,8 +185,8 @@ test("standalone glass panels become opaque when reduced transparency is request
     features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
   });
   for (const background of [
-    { key: "river-landscape", color: "rgb(250, 250, 247)" },
-    { key: "moonlit-landscape", color: "rgb(251, 247, 252)" },
+    { key: "seaport-at-sunrise", color: "rgb(250, 250, 247)" },
+    { key: "keelmen-by-moonlight", color: "rgb(251, 247, 252)" },
   ]) {
     for (const [surface, selector] of [
       ["signin", ".signin-form"],
@@ -210,7 +210,7 @@ test("standalone glass follows a different Project background", async ({ page })
     ["archive", ".ticket-archive"],
   ] as const) {
     await page.goto(
-      `${origin}/glass-surfaces.html?surface=${surface}&background=moonlit-landscape`,
+      `${origin}/glass-surfaces.html?surface=${surface}&background=keelmen-by-moonlight`,
     );
     await expectGlass(page.locator(selector));
     await capture(page, `${surface}-moonlit`);
@@ -228,7 +228,7 @@ test("dark mode applies deep obsidian Liquid Glass and respects reduced transpar
     ["signin", ".signin-form"],
   ] as const) {
     await page.goto(
-      `${origin}/glass-surfaces.html?surface=${surface}&background=river-landscape&theme=dark`,
+      `${origin}/glass-surfaces.html?surface=${surface}&background=seaport-at-sunrise&theme=dark`,
     );
     await expectGlass(page.locator(selector));
     await expect(page.locator(selector)).toHaveCSS("background-color", "rgba(20, 27, 25, 0.68)");
@@ -240,7 +240,7 @@ test("dark mode applies deep obsidian Liquid Glass and respects reduced transpar
     features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
   });
   await page.goto(
-    `${origin}/glass-surfaces.html?surface=signin&background=river-landscape&theme=dark`,
+    `${origin}/glass-surfaces.html?surface=signin&background=seaport-at-sunrise&theme=dark`,
   );
   await expect(page.locator(".signin-form")).toHaveCSS("background-color", "rgb(20, 27, 25)");
   await expect(page.locator(".signin-form")).toHaveCSS("backdrop-filter", "none");

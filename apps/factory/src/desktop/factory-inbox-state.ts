@@ -1,6 +1,7 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import { createSignal, onCleanup, onSettled } from "solid-js";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { createInboxClient, revealInboxSource } from "../inbox/client";
 import type { InboxItem } from "../inbox/contracts";
 import { type InboxQueue, initialInboxPosition, nextInboxQueueItem } from "../inbox/navigation";
@@ -53,7 +54,10 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
     clearNavigation(true);
     setInboxRestoreKey((key) => key + 1);
     if (dependencies.narrowViewport()) dependencies.setAgentOpen(false);
-    dependencies.openWorkspaceTab({ id: "inbox", view: "inbox", label: "Inbox" }, publish);
+    dependencies.openWorkspaceTab(
+      { id: "inbox", view: "inbox", label: t("common.inbox") },
+      publish,
+    );
   }
 
   const inboxSourceActive = () => {
@@ -93,7 +97,7 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
       dependencies.openWorkspaceTab({
         id: `inbox-inputs:${item.projectId}:${item.targetId}`,
         view: "settings",
-        label: "Inputs",
+        label: t("desktop.inputs"),
         settingsProject: { id: item.projectId, name: item.projectName },
         settingsSelection: { scope: "project", category: "monitoring" },
       });
@@ -101,7 +105,7 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
       dependencies.selectTicket(item.ticketId, true, true, true, "document");
     else if (!item.ticketId)
       dependencies.openWorkspaceTab(
-        { id: `chat:${item.projectId}`, view: "chat", label: "Chat" },
+        { id: `chat:${item.projectId}`, view: "chat", label: t("desktop.chat") },
         true,
       );
     const navigation = new AbortController();
@@ -147,7 +151,7 @@ export function createFactoryInboxState(dependencies: FactoryInboxStateDependenc
         dependencies.setError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "The Inbox source could not be opened.",
+            : t("desktop.errInboxSourceCouldNotOpen"),
         );
     }
   }

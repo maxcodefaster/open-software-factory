@@ -6,7 +6,7 @@ test("only development rewrites planning transport locally, without rewriting th
   const input: Bootstrap = {
     session: null,
     identity: { companySignIn: false, sessionDays: 7 },
-    uiPreference: { desktopBackgroundKey: "river-landscape" },
+    uiPreference: { desktopBackgroundKey: "seaport-at-sunrise" },
     zeroCacheURL: "http://127.0.0.1:4948/planning/",
     planningCacheScope: "a".repeat(64),
     modelRelayConfigured: false,

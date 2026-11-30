@@ -1,7 +1,9 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import {
+  type DocumentBlock,
   type DocumentEditor,
   type DocumentFormat,
+  documentBlocks,
   documentSlash,
   editorCommandHeight,
   editorPopoverPosition,
@@ -10,14 +12,50 @@ import {
 } from "../editor/client";
 import { DocumentLinkEditor } from "../editor/document-link-editor";
 import { RichDocumentSurface } from "../editor/rich-document-surface";
+import { type TranslationKey, t } from "../i18n/client";
 import { VoiceInputButton } from "../ui/voice-input";
-import {
-  type SelectionToolbar,
-  type SlashBlock,
-  type SlashMenu,
-  slashBlocks,
-  type TextSurfaceProps,
+import type {
+  SelectionToolbar,
+  SlashBlock,
+  SlashMenu,
+  TextSurfaceProps,
 } from "./ticket-workspace-types";
+
+const TICKET_DOCUMENT_BLOCK_KEYS: Record<DocumentBlock, TranslationKey> = {
+  paragraph: "tickets.blockParagraph",
+  heading: "tickets.blockHeading",
+  "bullet-list": "tickets.blockBulletList",
+  "numbered-list": "tickets.blockNumberedList",
+  checklist: "tickets.blockChecklist",
+  quote: "tickets.blockQuote",
+  "code-block": "tickets.blockCodeBlock",
+  table: "tickets.blockTable",
+  divider: "tickets.blockDivider",
+  image: "tickets.blockImage",
+  file: "tickets.blockFile",
+};
+
+const TICKET_DOCUMENT_BLOCK_KEYWORDS: Record<DocumentBlock, readonly string[]> = {
+  paragraph: ["text", "paragraph", "absatz"],
+  heading: ["heading", "title", "überschrift", "titel"],
+  "bullet-list": ["bullet", "list", "aufzählung", "liste", "stichpunkte"],
+  "numbered-list": ["numbered", "ordered", "list", "nummeriert", "liste"],
+  checklist: ["checklist", "todo", "tasks", "checkliste", "aufgaben"],
+  quote: ["quote", "blockquote", "zitat"],
+  "code-block": ["code", "code block", "codeblock", "snippet"],
+  table: ["table", "tabelle"],
+  divider: ["divider", "separator", "hr", "line", "trennlinie", "linie"],
+  image: ["image", "picture", "photo", "bild", "foto"],
+  file: ["file", "attachment", "datei", "anhang"],
+};
+
+export function localizedTicketDocumentBlocks() {
+  return documentBlocks.map((block) => ({
+    id: block.id,
+    label: t(TICKET_DOCUMENT_BLOCK_KEYS[block.id]),
+    keywords: TICKET_DOCUMENT_BLOCK_KEYWORDS[block.id],
+  }));
+}
 
 export function RichTextSurface(props: TextSurfaceProps) {
   const [editor, setEditor] = createSignal<HTMLElement>();
@@ -57,7 +95,7 @@ export function RichTextSurface(props: TextSurfaceProps) {
           {/* biome-ignore lint/a11y: Inline title editing retains its document typography. Solid's lowercase tabindex makes this textbox keyboard focusable. */}
           <div
             ref={setEditor}
-            class={`${props.class}${props.editable ? " inline-editor-surface" : ""}`}
+            class={`${props.class}${props.editable ? " inline-editor-surface relative cursor-text rounded-xs outline-none transition-[background,box-shadow] duration-[var(--duration-fast)] ease-standard hover:not-focus:bg-card-hover focus:bg-transparent focus:shadow-none focus:outline-none empty:before:pointer-events-none empty:before:text-ink-faint empty:before:content-[attr(data-placeholder)]" : ""}`}
             contenteditable={props.editable ? (props.plain ? "plaintext-only" : "true") : "false"}
             role="textbox"
             tabindex="0"
@@ -80,10 +118,12 @@ export function RichTextSurface(props: TextSurfaceProps) {
         </Show>
       }
     >
-      <div class="inline-source-field">
-        <p class="inline-source-notice">Advanced Markdown stays in source format.</p>
+      <div class="inline-source-field min-w-0">
+        <p class="inline-source-notice m-0 mb-2 text-xs text-ink-muted">
+          {t("tickets.editorAdvancedMarkdownNotice")}
+        </p>
         <textarea
-          class="inline-markdown-source"
+          class="inline-markdown-source block min-h-12 w-full resize-y rounded-xs border border-line-default bg-input p-3 font-mono text-sm leading-[var(--leading-body)] text-ink"
           aria-label={props.label}
           data-field={props.field}
           rows={Math.min(12, Math.max(4, props.value.split("\n").length))}
@@ -106,10 +146,10 @@ type TicketSlashMenuItem = {
   section: "ticket" | "document";
 };
 
-const factorySlashBlocks: readonly TicketSlashMenuItem[] = [
+const getFactorySlashBlocks = (): readonly TicketSlashMenuItem[] => [
   {
     id: "acceptance",
-    label: "Acceptance criteria",
+    label: t("tickets.acceptanceCriteria"),
     command: "/acceptance",
     keywords: [
       "acceptance",
@@ -117,35 +157,61 @@ const factorySlashBlocks: readonly TicketSlashMenuItem[] = [
       "acceptance criterion",
       "criteria",
       "criterion",
+      "akzeptanz",
+      "akzeptanzkriterien",
+      "kriterien",
+      "kriterium",
     ],
     section: "ticket",
   },
   {
     id: "non-goal",
-    label: "Out of scope",
+    label: t("tickets.outOfScope"),
     command: "/out-of-scope",
-    keywords: ["out-of-scope", "out of scope", "non-goal", "non goal", "exclusion", "scope"],
+    keywords: [
+      "out-of-scope",
+      "out of scope",
+      "non-goal",
+      "non goal",
+      "exclusion",
+      "scope",
+      "nicht im umfang",
+      "ausschluss",
+      "nicht-ziel",
+      "abgrenzung",
+    ],
     section: "ticket",
   },
 ];
 
-const voiceSlashItem: TicketSlashMenuItem = {
+const getVoiceSlashItem = (): TicketSlashMenuItem => ({
   id: "voice",
-  label: "Dictate with voice",
+  label: t("voice.slashLabel"),
   command: "/voice",
-  keywords: ["voice", "dictate", "mic", "microphone", "speak", "speech"],
+  keywords: [
+    "voice",
+    "dictate",
+    "mic",
+    "microphone",
+    "speak",
+    "speech",
+    "sprache",
+    "diktieren",
+    "mikrofon",
+    "sprechen",
+    "spracheingabe",
+  ],
   section: "document",
-};
+});
 
-const documentSlashItems: readonly TicketSlashMenuItem[] = [
-  ...slashBlocks
-    .filter((block) => block.id !== "acceptance" && block.id !== "non-goal" && block.id !== "voice")
-    .map((block) => ({
-      id: block.id,
-      label: block.label,
-      section: "document" as const,
-    })),
-  voiceSlashItem,
+const getDocumentSlashItems = (): readonly TicketSlashMenuItem[] => [
+  ...localizedTicketDocumentBlocks().map((block) => ({
+    id: block.id,
+    label: block.label,
+    keywords: block.keywords,
+    section: "document" as const,
+  })),
+  getVoiceSlashItem(),
 ];
 
 export type EditorPopoverState =
@@ -225,9 +291,10 @@ export function createTicketEditorPopovers(options: {
 
   const filteredSlashBlocks = (): readonly TicketSlashMenuItem[] => {
     const query = (slashMenu()?.query ?? "").trim().toLocaleLowerCase();
+    const documentItems = getDocumentSlashItems();
     const candidates = options.specificationVisible()
-      ? [...factorySlashBlocks, ...documentSlashItems]
-      : documentSlashItems;
+      ? [...getFactorySlashBlocks(), ...documentItems]
+      : documentItems;
     if (!query) return candidates;
     const baseMatches = new Set(filterDocumentBlocks(candidates, query).map((item) => item.id));
     return candidates.filter(
@@ -561,6 +628,15 @@ export function createTicketEditorPopovers(options: {
 
 export type TicketEditorPopoversController = ReturnType<typeof createTicketEditorPopovers>;
 
+export const SELECTION_TOOLBAR_CLASS =
+  "selection-toolbar glass-document-popover transition-none absolute z-8 flex min-h-8 max-w-[calc(100%-var(--space-4))] items-center gap-0.5 rounded-sm p-1 text-ink [&:not([data-positioned])]:invisible pointer-coarse:[--control-height:44px] pointer-coarse:[--editor-format-control-height:44px] [&_button]:h-[var(--editor-format-control-height)] [&_button]:min-w-[var(--editor-format-control-height)] [&_button]:rounded-xs [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-2 [&_button]:text-sm [&_button]:font-semibold [&_button]:text-inherit [&_button:hover]:bg-chrome-hover [&_button:focus-visible]:bg-chrome-hover [&_.document-link-editor]:grid [&_.document-link-editor]:w-full [&_.document-link-editor]:min-w-0 [&_.document-link-editor]:gap-2 [&_.document-link-heading]:flex [&_.document-link-heading]:min-w-0 [&_.document-link-heading]:items-center [&_.document-link-heading]:justify-between [&_.document-link-heading]:gap-2 [&_.document-link-heading_label]:font-sans [&_.document-link-heading_label]:text-sm [&_.document-link-heading_label]:font-medium [&_.document-link-heading_label]:normal-case [&_.document-link-heading_label]:leading-[var(--leading-label)] [&_.document-link-heading_label]:tracking-normal [&_.document-link-heading_label]:text-ink [&_.document-link-fields]:flex [&_.document-link-fields]:min-w-0 [&_.document-link-fields]:items-center [&_.document-link-fields]:gap-2 [&_.document-link-fields_input]:h-[var(--control-height)] [&_.document-link-fields_input]:min-w-0 [&_.document-link-fields_input]:flex-1 [&_.document-link-fields_input]:rounded-control [&_.document-link-fields_input]:border [&_.document-link-fields_input]:border-line-default [&_.document-link-fields_input]:bg-input [&_.document-link-fields_input]:px-2 [&_.document-link-fields_input]:text-sm [&_.document-link-fields_input]:text-ink [&_.document-link-fields_input::placeholder]:text-ink-faint [&_.document-link-fields_input::placeholder]:opacity-100 pointer-coarse:[&_.document-link-fields_input]:text-lg [&_.document-link-error]:m-0 [&_.document-link-error]:text-sm [&_.document-link-error]:leading-[var(--leading-body)] [&_.document-link-error]:text-danger [&_.document-link-cancel]:grid [&_.document-link-cancel]:w-[var(--editor-format-control-height)] [&_.document-link-cancel]:flex-none [&_.document-link-cancel]:place-items-center [&_.document-link-cancel]:p-0 [&_.document-link-cancel]:text-ink-muted [&_.document-link-cancel_svg]:size-4 [&_.document-link-insert]:h-[var(--control-height)] [&_.document-link-insert]:flex-none [&_.document-link-insert]:whitespace-nowrap [&_.document-link-insert]:bg-accent [&_.document-link-insert]:text-river-deep [&_.document-link-insert:hover:not(:disabled)]:bg-chrome-hover [&_.voice-trigger-button]:size-[var(--editor-format-control-height)] [&_.voice-trigger-button]:min-h-[var(--editor-format-control-height)] [&_.voice-trigger-button]:min-w-[var(--editor-format-control-height)] [&_.voice-trigger-button]:rounded-xs [&_.voice-trigger-button]:p-0 [&_.voice-trigger-button]:text-ink-muted [&_.voice-trigger-button:hover:not(:disabled)]:bg-chrome-hover [&_.voice-trigger-button:hover:not(:disabled)]:text-ink [&_.voice-recording-pill]:h-[var(--editor-format-control-height)] [&_.voice-transcribing-pill]:h-[var(--editor-format-control-height)] [&_.voice-pill-action]:size-6 [&_.voice-pill-action]:min-h-6 [&_.voice-pill-action]:min-w-6 [&_.voice-pill-action]:rounded-full [&_.voice-pill-action]:p-0 [&_.voice-pill-cancel]:bg-transparent [&_.voice-pill-cancel]:text-ink-muted [&_.voice-pill-cancel:hover:not(:disabled)]:bg-[color-mix(in_srgb,var(--color-ink)_9%,transparent)] [&_.voice-pill-cancel:hover:not(:disabled)]:text-ink [&_.voice-pill-done]:bg-river-deep [&_.voice-pill-done]:text-ink-inverse [&_.voice-pill-done:hover:not(:disabled)]:bg-[color-mix(in_srgb,var(--color-river-deep)_88%,var(--color-ink))] [&_.voice-pill-done:hover:not(:disabled)]:text-ink-inverse";
+
+export const COMMAND_MENU_CLASS =
+  "specification-command-menu caret-command-menu glass-menu absolute z-8 grid max-h-[min(24rem,50vh)] min-w-[var(--editor-command-min-width)] max-w-[calc(100%-var(--space-4))] gap-1 overflow-y-auto [&:not([data-positioned])]:invisible";
+
+export const COMMAND_MENU_ITEM_CLASS =
+  "flex items-center gap-2 rounded-menu-item px-3 py-2 text-left text-sm hover:bg-accent";
+
 export function TicketEditorPopovers(props: { controller: TicketEditorPopoversController }) {
   return (
     <>
@@ -568,9 +644,9 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
         {(_toolbar) => (
           <div
             ref={props.controller.setFormattingElement}
-            class={`selection-toolbar${props.controller.linkEditing() ? " is-link-editing" : ""}${props.controller.toolbarVoiceActive() ? " is-voice-active" : ""}`}
+            class={`${SELECTION_TOOLBAR_CLASS}${props.controller.linkEditing() ? " is-link-editing w-[var(--editor-link-width)] p-3" : ""}${props.controller.toolbarVoiceActive() ? " is-voice-active [&>:not(.selection-toolbar-voice)]:hidden [&_.selection-toolbar-voice]:before:hidden" : ""}`}
             role="toolbar"
-            aria-label="Text formatting"
+            aria-label={t("tickets.editorTextFormattingAria")}
             onMouseDown={(event) => {
               if (!props.controller.linkEditing()) event.preventDefault();
             }}
@@ -587,32 +663,35 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
                 <>
                   <button
                     type="button"
-                    aria-label="Heading"
-                    title="Heading"
+                    aria-label={t("tickets.blockHeading")}
+                    title={t("tickets.blockHeading")}
                     onClick={() => props.controller.applyFormat("heading")}
                   >
                     H
                   </button>
                   <button
                     type="button"
-                    aria-label="Bullet list"
-                    title="Bullet list"
+                    aria-label={t("tickets.blockBulletList")}
+                    title={t("tickets.blockBulletList")}
                     onClick={() => props.controller.applyFormat("bullet-list")}
                   >
                     •
                   </button>
                   <button
                     type="button"
-                    aria-label="Checklist"
-                    title="Checklist"
+                    aria-label={t("tickets.blockChecklist")}
+                    title={t("tickets.blockChecklist")}
                     onClick={() => props.controller.applyFormat("checklist")}
                   >
                     ☐
                   </button>
-                  <span class="selection-toolbar-divider" aria-hidden="true" />
+                  <span
+                    class="selection-toolbar-divider mx-1 h-4 w-px flex-none bg-line-subtle"
+                    aria-hidden="true"
+                  />
                   <button
                     type="button"
-                    aria-label="Bold"
+                    aria-label={t("tickets.editorFormatBold")}
                     onClick={() => props.controller.applyFormat("bold")}
                   >
                     B
@@ -620,22 +699,22 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
                   <button
                     type="button"
                     class="italic"
-                    aria-label="Italic"
+                    aria-label={t("tickets.editorFormatItalic")}
                     onClick={() => props.controller.applyFormat("italic")}
                   >
                     I
                   </button>
                   <button
                     type="button"
-                    aria-label="Code"
+                    aria-label={t("tickets.editorFormatCode")}
                     onClick={() => props.controller.applyFormat("code")}
                   >
-                    Code
+                    {t("tickets.editorFormatCode")}
                   </button>
                   <button type="button" onClick={props.controller.startLinkEditing}>
-                    Link
+                    {t("tickets.editorFormatLink")}
                   </button>
-                  <span class="selection-toolbar-voice">
+                  <span class="selection-toolbar-voice inline-flex flex-none items-center has-[.voice-input-control]:before:mx-1 has-[.voice-input-control]:before:h-4 has-[.voice-input-control]:before:w-px has-[.voice-input-control]:before:flex-none has-[.voice-input-control]:before:bg-line-subtle has-[.voice-input-control]:before:content-['']">
                     <VoiceInputButton
                       compact
                       onStateChange={props.controller.setToolbarVoiceActive}
@@ -646,7 +725,7 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
               }
             >
               <DocumentLinkEditor
-                inputLabel="Link URL"
+                inputLabel={t("tickets.editorLinkUrl")}
                 onInsert={props.controller.applyLink}
                 onCancel={props.controller.closeFormatting}
               />
@@ -669,9 +748,9 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
         {(_menu) => (
           <div
             ref={props.controller.setCommandElement}
-            class="specification-command-menu caret-command-menu"
+            class={COMMAND_MENU_CLASS}
             role="menu"
-            aria-label="Specification blocks"
+            aria-label={t("tickets.specBlocksAria")}
           >
             <For each={props.controller.filteredSlashBlocks()}>
               {(block, index) => (
@@ -683,19 +762,22 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
                       props.controller.filteredSlashBlocks()[index() - 1]?.section === "ticket"
                     }
                   >
-                    <hr class="slash-menu-separator" />
+                    <hr class="slash-menu-separator mx-2 my-1 h-px border-0 bg-line-subtle" />
                   </Show>
                   <button
                     type="button"
                     role="menuitem"
-                    class={props.controller.slashIndex() === index() ? "active" : undefined}
+                    class={`${COMMAND_MENU_ITEM_CLASS}${props.controller.slashIndex() === index() ? " active bg-accent" : ""}`}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => props.controller.insertSpecificationBlock(block.id)}
                   >
-                    <span class="slash-menu-label">{block.label}</span>
+                    <span class="slash-menu-label min-w-0 flex-1">{block.label}</span>
                     <Show when={block.command}>
                       {(command) => (
-                        <span class="slash-command-hint" aria-hidden="true">
+                        <span
+                          class="slash-command-hint font-mono text-xs font-normal leading-none text-ink-faint"
+                          aria-hidden="true"
+                        >
                           {command()}
                         </span>
                       )}
@@ -705,7 +787,7 @@ export function TicketEditorPopovers(props: { controller: TicketEditorPopoversCo
               )}
             </For>
             <Show when={!props.controller.filteredSlashBlocks().length}>
-              <small>No matching blocks</small>
+              <small>{t("tickets.editorNoMatchingBlocks")}</small>
             </Show>
           </div>
         )}

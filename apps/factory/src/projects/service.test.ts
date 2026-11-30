@@ -17,7 +17,7 @@ const projectRow = [
   projectID,
   input.slug,
   input.name,
-  "moonlit-landscape",
+  "keelmen-by-moonlight",
   input.repositoryUrl,
   input.defaultBranch,
   input.actorTemplatePath,
@@ -60,11 +60,11 @@ function fixture(
           else if (query.includes('from "factory"."project"'))
             rows = query.includes("count(")
               ? [
-                  ["river-landscape", 1],
+                  ["seaport-at-sunrise", 1],
                   ["the-harvesters", 1],
-                  ["mountainous-landscape", 1],
+                  ["vesuvius-from-portici", 1],
                   ["gulf-of-marseille", 1],
-                  ["scene-on-the-ice", 1],
+                  ["grand-canal-venice", 1],
                 ]
               : query.includes('"operation"')
                 ? [[projectID, userID]]
@@ -123,7 +123,7 @@ test("project registration keeps Forge reads outside locked authorization and pe
   expect(saved).toEqual({
     id: projectID,
     ...input,
-    desktopBackgroundKey: "moonlit-landscape",
+    desktopBackgroundKey: "keelmen-by-moonlight",
     createdAt,
   });
   const writes = f.queries.filter(({ query }) => query.startsWith("insert into"));
@@ -157,7 +157,7 @@ test("project registration keeps Forge reads outside locked authorization and pe
   expect(f.branchReads[0]?.queryIndex).toBeLessThanOrEqual(lock);
   expect(f.transactions).toEqual(["begin:1", "commit:1", "begin:2", "commit:2"]);
   expect(writes[0]?.query).toContain("default");
-  expect(writes[0]?.parameters).toContain("moonlit-landscape");
+  expect(writes[0]?.parameters).toContain("keelmen-by-moonlight");
   expect(writes[0]?.parameters).not.toContain(createdAt);
   const membership = writes[1];
   const insert = membership?.query.match(/\(([^)]+)\) values \(([^)]+)\)/);

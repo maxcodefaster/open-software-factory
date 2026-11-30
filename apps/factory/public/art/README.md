@@ -5,15 +5,16 @@ one stable local artwork key per Project, shared with all its members. New Proje
 random choice among the least-used artworks in their creator's accessible Projects. Project
 managers can change that choice. The application does not hotlink these source images.
 
-## River Landscape
+## A Seaport at Sunrise
 
-- Artist: Annibale Carracci
-- Date: c. 1590
+- Artist: Claude Lorrain
+- Date: 1674
 - Medium: oil on canvas
-- Collection: National Gallery of Art, accession 1952.5.58
-- Object: https://www.nga.gov/artworks/41673-river-landscape
-- Source image: https://api.nga.gov/iiif/0e373a5e-718d-40a2-bc6b-47be1812459b/full/full/0/default.jpg
-- Rights: public domain under the National Gallery of Art Open Access policy
+- Collection: Bavarian State Painting Collections (Alte Pinakothek, Munich), accession 381
+- Object: https://commons.wikimedia.org/wiki/File:Claude_Lorrain_-_A_Seaport_at_Sunrise_-_WGA05016.jpg
+- Source image: https://upload.wikimedia.org/wikipedia/commons/0/03/Claude_Lorrain_-_A_Seaport_at_Sunrise_-_WGA05016.jpg
+- Rights: public domain
+- Local key: `seaport-at-sunrise`
 
 ## The Harvesters
 
@@ -25,15 +26,16 @@ managers can change that choice. The application does not hotlink these source i
 - Source image: https://images.metmuseum.org/CRDImages/ep/original/DP119115.jpg
 - Rights: public domain under The Met Open Access policy
 
-## A Mountainous Landscape with a Waterfall
+## Eruption of Vesuvius 1771 seen from Portici
 
-- Artist: Kerstiaen de Keuninck
-- Date: c. 1600
-- Medium: oil on wood
-- Collection: The Metropolitan Museum of Art, object 1983.452
-- Object: https://www.metmuseum.org/art/collection/search/436817
-- Source image: https://images.metmuseum.org/CRDImages/ep/original/DP-25738-001.jpg
-- Rights: public domain under The Met Open Access policy
+- Artist: Joseph Wright of Derby
+- Date: c. 1774–1776
+- Medium: oil on canvas
+- Collection: The Huntington Library, Art Museum, and Botanical Gardens
+- Object: https://commons.wikimedia.org/wiki/File:Joseph_Wright_of_Derby_-_Vesuvius_from_Portici.jpg
+- Source image: https://upload.wikimedia.org/wikipedia/commons/0/00/Joseph_Wright_of_Derby_-_Vesuvius_from_Portici.jpg
+- Rights: public domain
+- Local key: `vesuvius-from-portici`; the picker uses the shortened title "Eruption of Vesuvius"
 
 ## The Gulf of Marseille Seen from L'Estaque
 
@@ -46,27 +48,27 @@ managers can change that choice. The application does not hotlink these source i
 - Rights: public domain under The Met Open Access policy
 - Local key: `gulf-of-marseille`; the picker uses the shortened title "The Gulf of Marseille"
 
-## A Scene on the Ice
+## The Grand Canal, Venice, Looking South toward the Rialto Bridge
 
-- Artist: Hendrick Avercamp
-- Date: c. 1625
-- Medium: oil on panel
-- Collection: National Gallery of Art, accession 1967.3.1
-- Object: https://www.nga.gov/artworks/50721-scene-ice
-- Source image: https://api.nga.gov/iiif/af3e7276-2f9f-47ab-92dd-4a79b4aa9178/full/full/0/default.jpg
+- Artist: Canaletto (Giovanni Antonio Canal)
+- Date: 1730s
+- Medium: oil on canvas
+- Collection: The Metropolitan Museum of Art, object 2019.141.2
+- Object: https://www.metmuseum.org/art/collection/search/438100
+- Source image: https://images.metmuseum.org/CRDImages/ep/original/Wrightsman16.jpg
+- Rights: public domain under The Met Open Access policy
+- Local key: `grand-canal-venice`; the picker uses the shortened title "The Grand Canal, Venice"
+
+## Keelmen Heaving in Coals by Moonlight
+
+- Artist: J. M. W. Turner
+- Date: 1835
+- Medium: oil on canvas
+- Collection: National Gallery of Art, accession 1942.9.86
+- Object: https://www.nga.gov/artworks/1225-keelmen-heaving-coals-moonlight
+- Source image: https://upload.wikimedia.org/wikipedia/commons/4/45/Joseph_Mallord_William_Turner%2C_Keelmen_Heaving_in_Coals_by_Moonlight%2C_1835%2C_NGA_1225.jpg
 - Rights: public domain under the National Gallery of Art Open Access policy
-- Local key: `scene-on-the-ice`
-
-## Moonlit Landscape with Bridge
-
-- Artist: Aert van der Neer
-- Date: probably 1648/1650
-- Medium: oil on panel
-- Collection: National Gallery of Art, accession 1990.6.1
-- Object: https://www.nga.gov/artworks/71369-moonlit-landscape-bridge
-- Source image: https://api.nga.gov/iiif/642620fe-1a26-4ae8-b93a-a84f8c695b60/full/full/0/default.jpg
-- Rights: public domain under the National Gallery of Art Open Access policy
-- Local key: `moonlit-landscape`
+- Local key: `keelmen-by-moonlight`
 
 The new backgrounds use JPEG derivatives with a maximum edge of 2560 pixels and separate
 360-pixel picker thumbnails. Each artwork has its own crop, tint and contrast treatment.

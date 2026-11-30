@@ -1,15 +1,15 @@
 export const desktopBackgroundKeys = [
-  "river-landscape",
+  "seaport-at-sunrise",
   "the-harvesters",
-  "mountainous-landscape",
+  "vesuvius-from-portici",
   "gulf-of-marseille",
-  "scene-on-the-ice",
-  "moonlit-landscape",
+  "grand-canal-venice",
+  "keelmen-by-moonlight",
 ] as const;
 
 export type DesktopBackgroundKey = (typeof desktopBackgroundKeys)[number];
 
-export const defaultDesktopBackgroundKey: DesktopBackgroundKey = "river-landscape";
+export const defaultDesktopBackgroundKey: DesktopBackgroundKey = "seaport-at-sunrise";
 
 export function isDesktopBackgroundKey(value: unknown): value is DesktopBackgroundKey {
   return typeof value === "string" && desktopBackgroundKeys.includes(value as DesktopBackgroundKey);

@@ -24,7 +24,6 @@ import {
 import { CopyButton } from "../../apps/factory/src/ui/feedback";
 import { WorkspaceTabbar } from "../../apps/factory/src/workspace-tabbar";
 import "../../apps/factory/src/tokens.css";
-import "../../apps/factory/src/knowledge/knowledge-workspace.css";
 import "../../apps/factory/src/style.css";
 import "@fontsource-variable/inter";
 import "@fontsource/sansita/400-italic.css";

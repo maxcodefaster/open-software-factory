@@ -43,7 +43,7 @@ test("project authority retains share locks through concurrent account, director
       id: projectID,
       slug: `access-lock-${projectID}`,
       name: "Owned access locks",
-      desktopBackgroundKey: "river-landscape",
+      desktopBackgroundKey: "seaport-at-sunrise",
       repositoryUrl: "https://example.invalid/repo.git",
       defaultBranch: "main",
       actorTemplatePath: ".factory/actor-template.json",

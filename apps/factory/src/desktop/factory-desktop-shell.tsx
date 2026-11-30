@@ -3,6 +3,7 @@ import { createEffect, createSignal, Show, untrack } from "solid-js";
 import type { CodingReasoning } from "#conversation-domain/model-settings";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
 import { AttachmentProvider } from "../attachments/ui";
+import { t } from "../i18n/client";
 import { MentionSupport } from "../inbox/mentions";
 import type { createKnowledgeState } from "../knowledge/state";
 import { unavailableLink } from "../navigation/desktop";
@@ -195,7 +196,7 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
         data-background={windowState.desktopBackgroundKey()}
         data-space={windowState.desktopSpace()}
       >
-        <h1 class="sr-only">Factory workspace</h1>
+        <h1 class="sr-only">{t("desktop.factoryWorkspaceHeading")}</h1>
         <Show when={!windowState.workspaceVisible()}>
           <SkipToBoard />
         </Show>
@@ -264,7 +265,7 @@ export function FactoryDesktopShell(props: FactoryDesktopShellProps) {
             shell.projectBoardModel.openWorkspaceTab({
               id: "trash",
               view: "trash",
-              label: "Trash",
+              label: t("common.trash"),
             })
           }
         />

@@ -8,6 +8,7 @@ import type {
 import type { ModelSettingsView } from "#conversation-domain/model-settings";
 import { APIRequestError } from "../api-client";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import {
   adoptDeploymentModelConnection,
   getModelConnection,
@@ -90,7 +91,7 @@ export function ModelConnectionSettings(props: {
           setError(
             cause instanceof Error
               ? plainErrorMessage(cause.message)
-              : "Could not load connections",
+              : t("settingsCore.modelsLoadConnectionsFailed"),
           );
       });
     },
@@ -140,7 +141,9 @@ export function ModelConnectionSettings(props: {
       const unlock = await shouldUnlockFailedSave(cause, write);
       if (disposed) return;
       setError(
-        cause instanceof Error ? plainErrorMessage(cause.message) : "Could not save connection",
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsCore.modelsSaveConnectionFailed"),
       );
       updateForm({
         kind: "editing",
@@ -171,7 +174,7 @@ export function ModelConnectionSettings(props: {
         const deployment = data()?.deployment.find(
           (entry) => entry.connectionID === selection.connectionID && entry.configured,
         );
-        if (!deployment) throw new Error("Choose a saved connection");
+        if (!deployment) throw new Error(t("settingsCore.modelsChooseSavedConnectionError"));
         const adoption = {
           role: deployment.role,
           version:
@@ -228,10 +231,10 @@ export function ModelConnectionSettings(props: {
       if (!disposed)
         setError(
           abort.signal.aborted
-            ? "Check stopped. Refresh access status before starting another check."
+            ? t("settingsCore.modelsCheckStoppedError")
             : cause instanceof Error
               ? plainErrorMessage(cause.message)
-              : "Could not check model",
+              : t("settingsCore.modelsCheckFailed"),
         );
     } finally {
       if (!disposed) updateProbe({ kind: "idle", pendingAdoption, pendingCheck });
@@ -240,11 +243,17 @@ export function ModelConnectionSettings(props: {
   }
 
   return (
-    <section class="model-provider-setup" aria-label="Factory models">
-      <Show when={data()} fallback={<p role="status">Loading connections…</p>}>
+    <section
+      class="model-provider-setup mb-0 grid max-w-[var(--settings-canvas-max,52rem)] gap-4 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-ink [&_input:not([type='checkbox'])]:w-full"
+      aria-label={t("settingsCore.modelsFactoryAria")}
+    >
+      <Show
+        when={data()}
+        fallback={<p role="status">{t("settingsCore.modelsLoadingConnections")}</p>}
+      >
         {(current) => (
           <>
-            <div class="model-defaults">
+            <div class="model-defaults grid rounded-md border border-line-subtle bg-card shadow-card [&>.model-default-row+.model-default-row]:border-t [&>.model-default-row+.model-default-row]:border-line-subtle">
               <For each={["planning", "build"] as const}>
                 {(role) => (
                   <ModelRoleSettingsCard
@@ -263,9 +272,8 @@ export function ModelConnectionSettings(props: {
                 )}
               </For>
             </div>
-            <p class="model-settings-note model-default-note">
-              Defaults apply to new work. Existing Changes keep their model and reasoning. Save
-              &amp; check makes a small model call.
+            <p class="model-settings-note model-default-note m-0 text-xs leading-[var(--leading-body)] text-ink-muted">
+              {t("settingsCore.modelsDefaultsNote")}
             </p>
             <ModelConnectionCredentials
               active={props.active !== false}
@@ -288,7 +296,7 @@ export function ModelConnectionSettings(props: {
         )}
       </Show>
       <Show when={error() && form().kind === "viewing"}>
-        <div class="model-settings-error">
+        <div class="model-settings-error mt-4 text-sm text-danger">
           <p role="alert">{error()}</p>
           <button
             type="button"
@@ -305,7 +313,7 @@ export function ModelConnectionSettings(props: {
                 .catch(() => {});
             }}
           >
-            Reload settings
+            {t("settingsCore.reloadSettings")}
           </button>
         </div>
       </Show>

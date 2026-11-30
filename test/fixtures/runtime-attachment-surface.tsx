@@ -5,7 +5,6 @@ import { appRuntimeOrigin } from "../../apps/factory/src/runtime-origins";
 import { RuntimeWorkspace, RuntimeWorkspaceTabs } from "../../apps/factory/src/runtime-workspace";
 import "../../apps/factory/src/tokens.css";
 import "../../apps/factory/src/style.css";
-import "../../apps/factory/src/runtime-workspace.css";
 import "@fontsource-variable/inter";
 import "@fontsource/sansita/400-italic.css";
 import type { RuntimeAttempt } from "../../apps/factory/src/runtime/contracts";

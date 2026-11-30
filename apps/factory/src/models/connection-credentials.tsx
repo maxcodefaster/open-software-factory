@@ -4,6 +4,7 @@ import {
   type ModelProvider,
   modelProvider,
 } from "#conversation-domain/model-connection";
+import { t } from "../i18n/client";
 import { SettingsCard } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 import {
@@ -37,44 +38,50 @@ export function ModelConnectionCredentials(props: {
 
   return (
     <SettingsCard
-      title="API connections"
-      description="API keys are encrypted at rest and never shown after saving."
-      class="model-credentials"
-      ariaLabel="API connections"
+      title={t("settingsCore.modelsApiConnectionsTitle")}
+      description={t("settingsCore.modelsApiConnectionsDescription")}
+      class="model-credentials pt-0"
+      ariaLabel={t("settingsCore.modelsApiConnectionsTitle")}
       footerHint={
         <Show when={savedNotice()}>
-          <span role="status">
-            Connection saved and encrypted. Choose it above and click Save &amp; check.
-          </span>
+          <span role="status">{t("settingsCore.modelsConnectionSavedNotice")}</span>
         </Show>
       }
       footer={
         <button type="button" class="quiet-button" disabled={locked()} onClick={props.onAdd}>
-          Add connection
+          {t("settingsCore.modelsAddConnection")}
         </button>
       }
     >
       <Show
         when={configuredConnections().length}
-        fallback={<p class="model-settings-note">No saved API connections yet.</p>}
+        fallback={
+          <p class="model-settings-note m-0 text-xs leading-[var(--leading-body)] text-ink-muted">
+            {t("settingsCore.modelsNoConnections")}
+          </p>
+        }
       >
         <div class="settings-rows">
           <For each={configuredConnections()}>
             {(entry) => (
               <div class="settings-row model-credential-row">
-                <div class="settings-row-copy">
+                <div class="settings-row-copy gap-1 [overflow-wrap:anywhere]">
                   <strong>{connectionLabel(entry)}</strong>
-                  <small>Encrypted · v{entry.version}</small>
+                  <small class="text-ink-muted">
+                    {t("settingsCore.modelsEncryptedVersion", { version: entry.version })}
+                  </small>
                 </div>
                 <div class="settings-row-control">
                   <button
                     type="button"
-                    class="quiet-button"
+                    class="quiet-button shrink-0"
                     disabled={locked()}
-                    aria-label={`Update key for ${connectionLabel(entry)}`}
+                    aria-label={t("settingsCore.modelsUpdateKeyForAria", {
+                      connection: connectionLabel(entry),
+                    })}
                     onClick={() => props.onEdit(entry)}
                   >
-                    Update key
+                    {t("settingsCore.modelsUpdateKey")}
                   </button>
                 </div>
               </div>
@@ -85,25 +92,40 @@ export function ModelConnectionCredentials(props: {
 
       <SettingsDialog
         open={props.active !== false && Boolean(activeForm())}
-        title={activeForm()?.target ? "Update connection key" : "Add connection"}
-        subtitle="API keys are encrypted at rest and never shown after saving."
+        title={
+          activeForm()?.target
+            ? t("settingsCore.modelsUpdateConnectionKeyTitle")
+            : t("settingsCore.modelsAddConnection")
+        }
+        subtitle={t("settingsCore.modelsApiConnectionsDescription")}
         closeDisabled={props.form.kind === "saving"}
         onClose={props.onCancel}
       >
         <Show when={activeForm()}>
           {(form) => (
-            <form class="model-credential-form" onSubmit={props.onSubmit}>
+            <form
+              class="model-credential-form grid grid-cols-[minmax(0,1fr)] gap-3 [&>details]:col-span-full [&>footer]:col-span-full"
+              onSubmit={props.onSubmit}
+            >
               <Show when={form().target}>
                 {(entry) => (
-                  <p class="model-settings-note">
-                    Replacing the key for {connectionLabel(entry())}.
+                  <p class="model-settings-note m-0 text-xs leading-[var(--leading-body)] text-ink-muted">
+                    {t("settingsCore.modelsReplacingKeyNote", {
+                      connection: connectionLabel(entry()),
+                    })}
                   </p>
                 )}
               </Show>
-              <div class="model-role">
-                <label for="connection-provider">Provider</label>
+              <div class="model-role grid gap-1.5 border-t-0 py-0">
+                <label
+                  for="connection-provider"
+                  class="grid gap-1 text-xs font-medium text-ink-muted"
+                >
+                  {t("settingsCore.modelsProviderLabel")}
+                </label>
                 <select
                   id="connection-provider"
+                  class="w-full"
                   value={form().provider}
                   disabled={locked() || Boolean(form().target)}
                   onChange={(event) =>
@@ -115,44 +137,57 @@ export function ModelConnectionCredentials(props: {
                   </For>
                 </select>
               </div>
-              <div class="model-role">
-                <label for="connection-key">API key</label>
+              <div class="model-role grid gap-1.5 border-t-0 py-0">
+                <label for="connection-key" class="grid gap-1 text-xs font-medium text-ink-muted">
+                  {t("settingsCore.modelsApiKeyLabel")}
+                </label>
                 <input
                   id="connection-key"
+                  class="w-full"
                   type="password"
                   autocomplete="new-password"
                   spellcheck={false}
                   value={form().apiKey}
                   disabled={locked()}
-                  placeholder={form().target ? "Enter a replacement key" : "Provider API key"}
+                  placeholder={
+                    form().target
+                      ? t("settingsCore.modelsReplacementKeyPlaceholder")
+                      : t("settingsCore.modelsApiKeyPlaceholder")
+                  }
                   onInput={(event) => props.onKeyChange(event.currentTarget.value)}
                 />
               </div>
-              <div class="model-role">
-                <label for="connection-endpoint">Approved HTTPS endpoint (optional)</label>
+              <div class="model-role grid gap-1.5 border-t-0 py-0">
+                <label
+                  for="connection-endpoint"
+                  class="grid gap-1 text-xs font-medium text-ink-muted"
+                >
+                  {t("settingsCore.modelsEndpointLabel")}
+                </label>
                 <input
                   id="connection-endpoint"
+                  class="w-full"
                   type="url"
                   value={form().endpoint}
                   disabled={locked()}
-                  placeholder="Use the provider's default endpoint (or custom / Azure URL)"
+                  placeholder={t("settingsCore.modelsEndpointPlaceholder")}
                   onInput={(event) => props.onEndpointChange(event.currentTarget.value)}
                 />
               </div>
               <Show when={props.saveError}>
-                <p role="alert" class="model-settings-error">
+                <p role="alert" class="model-settings-error mt-4 text-sm text-danger">
                   {props.saveError}
                 </p>
               </Show>
-              <footer class="model-settings-actions">
-                <div class="control-actions">
+              <footer class="model-settings-actions flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-4">
+                <div class="control-actions ms-auto">
                   <button
                     type="button"
                     class="quiet-button"
                     disabled={props.form.kind === "saving"}
                     onClick={props.onCancel}
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   <button
                     type="submit"
@@ -160,10 +195,10 @@ export function ModelConnectionCredentials(props: {
                     disabled={props.disabled || (!form().apiKey.trim() && !form().pendingSave)}
                   >
                     {form().kind === "saving"
-                      ? "Saving…"
+                      ? t("common.saving")
                       : form().pendingSave
-                        ? "Retry same save"
-                        : "Save connection"}
+                        ? t("settingsCore.modelsRetrySameSave")
+                        : t("settingsCore.modelsSaveConnection")}
                   </button>
                 </div>
               </footer>

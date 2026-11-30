@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { Ticket } from "./change/contracts";
+import { t } from "./i18n/client";
 
 export function TrashWorkspace(props: {
   tickets: readonly Ticket[];
@@ -11,32 +12,39 @@ export function TrashWorkspace(props: {
   onShowMore?(): void;
 }) {
   return (
-    <section class="trash-workspace" aria-label="Trash">
-      <header class="model-settings-heading">
+    <section
+      class="trash-workspace col-span-full min-h-0 overflow-auto bg-transparent"
+      aria-label={t("common.trash")}
+    >
+      <header class="model-settings-heading flex items-start justify-between border-b border-line-subtle px-6 py-5">
         <div>
-          <h2 class="sr-only">Trash</h2>
-          <small>
-            Restore tickets without restarting work. Workspace files and history are safe.
-          </small>
+          <h2 class="sr-only">{t("common.trash")}</h2>
+          <small class="text-xs text-ink-muted">{t("common.trashSubtitle")}</small>
         </div>
       </header>
       <Show
         when={props.tickets.length}
-        fallback={<p class="model-settings-body">Trash is empty.</p>}
+        fallback={
+          <p class="model-settings-body m-0 px-7 pt-4 pb-6 text-sm text-ink-muted">
+            {t("common.trashEmpty")}
+          </p>
+        }
       >
-        <div class="model-settings-body">
+        <div class="model-settings-body px-7 pt-4 pb-6">
           <For each={props.tickets}>
             {(ticket) => (
-              <div class="trash-ticket-row">
+              <div class="trash-ticket-row flex items-center gap-3 border-b border-line-subtle py-3">
                 <button
                   type="button"
-                  class="trash-ticket-title"
+                  class="trash-ticket-title min-w-0 flex-1 bg-transparent text-left hover:bg-transparent hover:underline"
                   onClick={() => props.onOpen(ticket.id)}
                 >
                   {ticket.title}
                 </button>
                 <Show when={ticket.trashStopPending}>
-                  <small role="status">Stopping work…</small>
+                  <small role="status" class="text-xs text-ink-muted">
+                    {t("common.trashStoppingWork")}
+                  </small>
                 </Show>
                 <Show when={ticket.trashError}>
                   <button
@@ -45,7 +53,7 @@ export function TrashWorkspace(props: {
                     disabled={props.pending}
                     onClick={() => props.onRetry(ticket.id)}
                   >
-                    Retry stop
+                    {t("common.trashRetryStop")}
                   </button>
                 </Show>
                 <button
@@ -54,14 +62,18 @@ export function TrashWorkspace(props: {
                   disabled={props.pending || Boolean(ticket.trashStopPending)}
                   onClick={() => props.onRestore(ticket.id)}
                 >
-                  Restore
+                  {t("common.restore")}
                 </button>
               </div>
             )}
           </For>
           <Show when={props.hasMore && props.onShowMore}>
-            <button type="button" class="quiet-button trash-show-more" onClick={props.onShowMore}>
-              Show more removed Tickets
+            <button
+              type="button"
+              class="quiet-button trash-show-more mt-3"
+              onClick={props.onShowMore}
+            >
+              {t("common.trashShowMore")}
             </button>
           </Show>
         </div>

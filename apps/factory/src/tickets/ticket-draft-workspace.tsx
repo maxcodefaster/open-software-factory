@@ -3,18 +3,25 @@ import { attachmentIDs } from "#conversation-domain/attachments";
 import { useAttachmentProject } from "../attachments/ui";
 import type { PersonalTicketDraft } from "../change/contracts";
 import {
+  type DocumentBlock,
   type DocumentEditor,
   type DocumentFormat,
-  documentBlocks,
   editorPopoverPosition,
   filterDocumentBlocks,
 } from "../editor/client";
 import { DocumentLinkEditor } from "../editor/document-link-editor";
 import { RichDocumentSurface } from "../editor/rich-document-surface";
+import { type TranslationKey, t } from "../i18n/client";
 import { retainAttachmentDraft } from "../server-functions/attachments";
 import { serverCall } from "../server-functions/result";
 import { VoiceInputButton } from "../ui/voice-input";
 import { TicketActionBar } from "./ticket-action-bar";
+import {
+  COMMAND_MENU_CLASS,
+  COMMAND_MENU_ITEM_CLASS,
+  localizedTicketDocumentBlocks,
+  SELECTION_TOOLBAR_CLASS,
+} from "./ticket-workspace-slash";
 
 export function TicketDraftWorkspace(props: {
   storageKey: string;
@@ -62,8 +69,7 @@ export function TicketDraftWorkspace(props: {
   let popover: HTMLDivElement | undefined;
   let formatting: HTMLDivElement | undefined;
   const [linkOpen, setLinkOpen] = createSignal(false);
-  const draftBlocks = [...documentBlocks] as const;
-  const choices = () => filterDocumentBlocks(draftBlocks, menu()?.query ?? "");
+  const choices = () => filterDocumentBlocks(localizedTicketDocumentBlocks(), menu()?.query ?? "");
   function position(element: HTMLDivElement | undefined, range: Range | undefined, below: boolean) {
     const anchor = range?.getBoundingClientRect();
     const bounds = frame?.getBoundingClientRect();
@@ -145,9 +151,7 @@ export function TicketDraftWorkspace(props: {
           }),
         ).catch(() => {
           if (props.storageKey !== storageKey || draft().id !== value.id) return;
-          setError(
-            "Your text is retained locally, but file links could not be saved. Keep this draft open and create the Ticket before leaving.",
-          );
+          setError(t("tickets.draftAttachmentSaveError"));
         });
     }
   }
@@ -159,7 +163,7 @@ export function TicketDraftWorkspace(props: {
     setIndex(0);
     queueMicrotask(() => position(popover, menu()?.range, true));
   }
-  function insert(id: (typeof draftBlocks)[number]["id"]) {
+  function insert(id: DocumentBlock) {
     const current = menu();
     if (current) {
       editor?.removeSlash();
@@ -169,22 +173,28 @@ export function TicketDraftWorkspace(props: {
   }
   async function create(stage: "inbox" | "ready") {
     if (!draft().title.trim()) {
-      setError("Give this ticket a title.");
+      setError(t("tickets.draftTitleRequired"));
       return;
     }
     setError("");
     if (!(await props.onCreate({ ...draft(), title: draft().title.trim() }, stage)))
-      setError("Could not create the ticket. Your draft is retained.");
+      setError(t("tickets.draftCreateFailed"));
   }
   return (
-    <section class="ticket-workspace ticket-draft-workspace" aria-label="New ticket draft">
-      <div class="ticket-editor-frame" ref={frame}>
-        <div class="ticket-document">
-          <header class="ticket-document-heading workspace-heading">
+    <section
+      class="ticket-workspace ticket-draft-workspace col-span-full flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-transparent"
+      aria-label={t("tickets.draftWorkspaceAria")}
+    >
+      <div
+        class="ticket-editor-frame relative flex min-h-0 min-w-0 flex-1 flex-col overflow-visible bg-transparent"
+        ref={frame}
+      >
+        <div class="ticket-document relative mx-auto w-[min(var(--document-width),100%)] px-[var(--document-padding-inline)] pt-4 pb-[var(--document-tail-space)] outline-none max-[760px]:px-4 max-[760px]:pt-4 max-[760px]:pb-8 [&_.markdown-body_a]:text-river-deep [&_.markdown-body_a]:underline-offset-4">
+          <header class="ticket-document-heading workspace-heading mb-3 border-b border-line-subtle pb-4 [&>.ticket-document-notice]:mt-2">
             <textarea
-              class="ticket-draft-title workspace-heading-title"
-              aria-label="Ticket title"
-              placeholder="What should change?"
+              class="ticket-draft-title workspace-heading-title m-0 block min-h-[var(--control-height)] w-auto resize-none overflow-hidden rounded-xs border-0 bg-transparent px-0 py-1 font-sans text-xl font-medium leading-[var(--leading-label)] text-ink shadow-none [field-sizing:content] [overflow-wrap:anywhere] max-[520px]:basis-full"
+              aria-label={t("tickets.ticketTitleLabel")}
+              placeholder={t("tickets.draftTitlePlaceholder")}
               maxlength={200}
               rows={1}
               value={draft().title}
@@ -201,34 +211,34 @@ export function TicketDraftWorkspace(props: {
               actions={[
                 {
                   id: "idea",
-                  label: "Create as idea",
-                  title: "Save to Ideas for later triage.",
+                  label: t("tickets.draftCreateAsIdea"),
+                  title: t("tickets.draftCreateAsIdeaTip"),
                   disabled: props.pending || !draft().title.trim(),
                   run: () => void create("inbox"),
                 },
                 {
                   id: "requirements",
-                  label: "Write requirements",
-                  title: "Create this Ticket directly in Requirements.",
+                  label: t("tickets.draftWriteRequirements"),
+                  title: t("tickets.draftWriteRequirementsTip"),
                   primary: true,
                   disabled: props.pending || !draft().title.trim(),
                   run: () => void create("ready"),
                 },
               ]}
             />
-            <small class="ticket-draft-status workspace-heading-meta">
-              Personal draft · not shared yet
+            <small class="ticket-draft-status workspace-heading-meta text-xs text-ink-muted">
+              {t("tickets.draftPersonalStatus")}
             </small>
           </header>
           <RichDocumentSurface
             attachmentDraftId={draft().id}
             attachmentScopeKey={`ticket-draft:${draft().id}`}
             value={draft().description}
-            label="Ticket description"
+            label={t("tickets.ticketDescriptionLabel")}
             field="description"
             editable={!props.pending}
-            class="ticket-inline-description ticket-description markdown-body"
-            placeholder="Describe the problem or intended outcome… Type / for blocks."
+            class="ticket-inline-description ticket-description markdown-body -mx-1.5 min-h-12 p-1.5 text-md leading-[var(--leading-body)] text-ink-muted [&>:first-child]:mt-0 [&>:last-child]:mb-0"
+            placeholder={t("tickets.draftDescriptionPlaceholder")}
             onFocus={() => {}}
             onSelection={select}
             onEditor={(_element, handle) => {
@@ -266,9 +276,9 @@ export function TicketDraftWorkspace(props: {
         </div>
         <Show when={selection()}>
           <div
-            class={`selection-toolbar${linkOpen() ? " is-link-editing" : ""}`}
+            class={`${SELECTION_TOOLBAR_CLASS}${linkOpen() ? " is-link-editing w-[var(--editor-link-width)] p-3" : ""}`}
             role="toolbar"
-            aria-label="Text formatting"
+            aria-label={t("tickets.editorTextFormattingAria")}
             ref={formatting}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
@@ -283,7 +293,7 @@ export function TicketDraftWorkspace(props: {
               when={!linkOpen()}
               fallback={
                 <DocumentLinkEditor
-                  inputLabel="Link URL"
+                  inputLabel={t("tickets.editorLinkUrl")}
                   onInsert={applyLink}
                   onCancel={() => {
                     setLinkOpen(false);
@@ -295,16 +305,32 @@ export function TicketDraftWorkspace(props: {
               <For
                 each={
                   [
-                    { id: "heading", label: "Heading", text: "H" },
-                    { id: "bullet-list", label: "Bullet list", text: "•" },
-                    { id: "checklist", label: "Checklist", text: "☑" },
-                  ] as const
+                    {
+                      id: "heading",
+                      labelKey: "tickets.blockHeading",
+                      text: "H",
+                    },
+                    {
+                      id: "bullet-list",
+                      labelKey: "tickets.blockBulletList",
+                      text: "•",
+                    },
+                    {
+                      id: "checklist",
+                      labelKey: "tickets.blockChecklist",
+                      text: "☑",
+                    },
+                  ] as const satisfies ReadonlyArray<{
+                    id: DocumentFormat;
+                    labelKey: TranslationKey;
+                    text: string;
+                  }>
                 }
               >
                 {(item) => (
                   <button
                     type="button"
-                    aria-label={item.label}
+                    aria-label={t(item.labelKey)}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => format(item.id)}
                   >
@@ -312,20 +338,27 @@ export function TicketDraftWorkspace(props: {
                   </button>
                 )}
               </For>
-              <span class="selection-toolbar-divider" aria-hidden="true" />
+              <span
+                class="selection-toolbar-divider mx-1 h-4 w-px flex-none bg-line-subtle"
+                aria-hidden="true"
+              />
               <For
                 each={
                   [
-                    { id: "bold", label: "Bold", text: "B" },
-                    { id: "italic", label: "Italic", text: "I" },
-                    { id: "code", label: "Code", text: "<>" },
-                  ] as const
+                    { id: "bold", labelKey: "tickets.editorFormatBold", text: "B" },
+                    { id: "italic", labelKey: "tickets.editorFormatItalic", text: "I" },
+                    { id: "code", labelKey: "tickets.editorFormatCode", text: "<>" },
+                  ] as const satisfies ReadonlyArray<{
+                    id: DocumentFormat;
+                    labelKey: TranslationKey;
+                    text: string;
+                  }>
                 }
               >
                 {(item) => (
                   <button
                     type="button"
-                    aria-label={item.label}
+                    aria-label={t(item.labelKey)}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => format(item.id)}
                   >
@@ -335,13 +368,13 @@ export function TicketDraftWorkspace(props: {
               </For>
               <button
                 type="button"
-                aria-label="Link"
+                aria-label={t("tickets.editorFormatLink")}
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => setLinkOpen(true)}
               >
-                Link
+                {t("tickets.editorFormatLink")}
               </button>
-              <span class="selection-toolbar-voice">
+              <span class="selection-toolbar-voice inline-flex flex-none items-center has-[.voice-input-control]:before:mx-1 has-[.voice-input-control]:before:h-4 has-[.voice-input-control]:before:w-px has-[.voice-input-control]:before:flex-none has-[.voice-input-control]:before:bg-line-subtle has-[.voice-input-control]:before:content-['']">
                 <VoiceInputButton
                   compact
                   disabled={props.pending}
@@ -353,9 +386,9 @@ export function TicketDraftWorkspace(props: {
         </Show>
         <Show when={menu()}>
           <div
-            class="specification-command-menu caret-command-menu"
+            class={COMMAND_MENU_CLASS}
             role="menu"
-            aria-label="Specification blocks"
+            aria-label={t("tickets.specBlocksAria")}
             ref={popover}
           >
             <For each={choices()}>
@@ -363,7 +396,7 @@ export function TicketDraftWorkspace(props: {
                 <button
                   type="button"
                   role="menuitem"
-                  class={index() === choiceIndex() ? "active" : undefined}
+                  class={`${COMMAND_MENU_ITEM_CLASS}${index() === choiceIndex() ? " active bg-accent" : ""}`}
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={() => insert(choice.id)}
                 >
@@ -372,7 +405,7 @@ export function TicketDraftWorkspace(props: {
               )}
             </For>
             <Show when={!choices().length}>
-              <small>No matching blocks</small>
+              <small>{t("tickets.editorNoMatchingBlocks")}</small>
             </Show>
           </div>
         </Show>

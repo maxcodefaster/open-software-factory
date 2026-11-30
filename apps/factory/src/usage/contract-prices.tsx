@@ -1,6 +1,7 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { type UsageRate, usageRate } from "#conversation-domain/usage";
 import { plainErrorMessage } from "../command-error";
+import { type TranslationKey, t } from "../i18n/client";
 import { serverCall } from "../server-functions/result";
 import { getContractPrices, saveContractPrices } from "../server-functions/usage";
 
@@ -16,12 +17,15 @@ const emptyTier = (): Tier => ({
   cacheRead: null,
   cacheWrite: null,
 });
-const buckets = [
-  { key: "input", label: "Input" },
-  { key: "output", label: "Output" },
-  { key: "cacheRead", label: "Cache read" },
-  { key: "cacheWrite", label: "Cache write" },
-] as const;
+const buckets: ReadonlyArray<{
+  readonly key: "input" | "output" | "cacheRead" | "cacheWrite";
+  readonly labelKey: TranslationKey;
+}> = [
+  { key: "input", labelKey: "settingsCore.usageBucketInput" },
+  { key: "output", labelKey: "settingsCore.usageBucketOutput" },
+  { key: "cacheRead", labelKey: "settingsCore.usageBucketCacheRead" },
+  { key: "cacheWrite", labelKey: "settingsCore.usageBucketCacheWrite" },
+];
 
 export function ContractPrices() {
   const [rates, setRates] = createSignal<ContractPriceRows>([]);
@@ -41,7 +45,7 @@ export function ContractPrices() {
         if (!disposed) setRates(value.rates);
       })
       .catch(() => {
-        if (!disposed) setError("Contract prices are unavailable.");
+        if (!disposed) setError(t("settingsCore.usagePricesUnavailable"));
       });
     return () => {
       disposed = true;
@@ -87,7 +91,7 @@ export function ContractPrices() {
       if (disposed) return;
       setRates(value.rates);
       retry = undefined;
-      setNotice("Saved for future work. Historical estimates stay unchanged.");
+      setNotice(t("settingsCore.usagePricesSaved"));
     } catch (cause) {
       if (!disposed) {
         const status =
@@ -98,7 +102,7 @@ export function ContractPrices() {
         setError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "Could not save contract prices",
+            : t("settingsCore.usagePricesSaveFailed"),
         );
       }
     } finally {
@@ -107,12 +111,11 @@ export function ContractPrices() {
   }
   return (
     <div class="usage-contract-prices">
-      <p class="usage-note">
-        Provider catalogue prices are automatic. Override negotiated rates in USD per million
-        tokens. Empty rates remain unknown; enter 0 only when that bucket is free.
+      <p class="usage-note text-ink-muted text-xs leading-[var(--leading-body)] m-0">
+        {t("settingsCore.usagePricesNote")}
       </p>
       <Show when={rates().length}>
-        <div class="usage-price-models">
+        <div class="usage-price-models flex flex-wrap gap-2 my-3">
           <For each={rates()}>
             {(row) => (
               <button
@@ -122,30 +125,33 @@ export function ContractPrices() {
                 onClick={() => choose(row.provider, row.model)}
               >
                 {row.provider} / {row.model}
-                {row.rate ? "" : " · catalogue"}
+                {row.rate ? "" : t("settingsCore.usageCatalogueSuffix")}
               </button>
             )}
           </For>
         </div>
       </Show>
       <form
+        class="grid grid-cols-[minmax(0,1fr)] min-w-0 gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <fieldset disabled={busy() || Boolean(retry)}>
-          <legend>Exact provider and model</legend>
-          <div class="usage-fields">
-            <label>
-              Provider
+        <fieldset class="m-0 p-0 border-0 min-w-0" disabled={busy() || Boolean(retry)}>
+          <legend class="text-sm font-medium mb-2">
+            {t("settingsCore.usageExactProviderModel")}
+          </legend>
+          <div class="usage-fields grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 mt-3 max-[760px]:grid-cols-[minmax(0,1fr)]">
+            <label class="grid gap-2 text-sm min-w-0 [overflow-wrap:anywhere]">
+              {t("settingsCore.modelsProviderLabel")}
               <input
                 value={provider()}
                 onInput={(event) => choose(event.currentTarget.value, model())}
               />
             </label>
-            <label>
-              Model
+            <label class="grid gap-2 text-sm min-w-0 [overflow-wrap:anywhere]">
+              {t("settingsCore.modelsModelLabel")}
               <input
                 value={model()}
                 onInput={(event) => choose(provider(), event.currentTarget.value)}
@@ -154,9 +160,11 @@ export function ContractPrices() {
           </div>
           <For each={tiers()}>
             {(tier, index) => (
-              <div class="usage-fields">
-                <label>
-                  {index() === 0 ? "Base context" : "Above context tokens"}
+              <div class="usage-fields grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 mt-3 max-[760px]:grid-cols-[minmax(0,1fr)]">
+                <label class="grid gap-2 text-sm min-w-0 [overflow-wrap:anywhere]">
+                  {index() === 0
+                    ? t("settingsCore.usageBaseContext")
+                    : t("settingsCore.usageAboveContextTokens")}
                   <input
                     type="number"
                     min="0"
@@ -176,13 +184,13 @@ export function ContractPrices() {
                 </label>
                 <For each={buckets}>
                   {(bucket) => (
-                    <label>
-                      {bucket.label}
+                    <label class="grid gap-2 text-sm min-w-0 [overflow-wrap:anywhere]">
+                      {t(bucket.labelKey)}
                       <input
                         type="number"
                         min="0"
                         step="any"
-                        placeholder="Unknown"
+                        placeholder={t("settingsCore.usageRateUnknownPlaceholder")}
                         value={tier[bucket.key] ?? ""}
                         onInput={(event) => {
                           const value = event.currentTarget.value;
@@ -201,10 +209,10 @@ export function ContractPrices() {
                 <Show when={index() > 0}>
                   <button
                     type="button"
-                    class="quiet-button"
+                    class="quiet-button justify-self-start"
                     onClick={() => setTiers((previous) => previous.filter((_, i) => i !== index()))}
                   >
-                    Remove context tier
+                    {t("settingsCore.usageRemoveContextTier")}
                   </button>
                 </Show>
               </div>
@@ -212,7 +220,7 @@ export function ContractPrices() {
           </For>
           <button
             type="button"
-            class="quiet-button"
+            class="quiet-button justify-self-start"
             disabled={tiers().length >= 8}
             onClick={() =>
               setTiers((previous) => [
@@ -221,10 +229,10 @@ export function ContractPrices() {
               ])
             }
           >
-            Add context tier
+            {t("settingsCore.usageAddContextTier")}
           </button>
         </fieldset>
-        <div class="usage-price-actions">
+        <div class="usage-price-actions flex flex-wrap gap-2 my-3">
           <Show when={current()?.rate && !retry}>
             <button
               type="button"
@@ -232,11 +240,15 @@ export function ContractPrices() {
               disabled={busy()}
               onClick={() => void save(true)}
             >
-              Use catalogue prices
+              {t("settingsCore.usageUseCataloguePrices")}
             </button>
           </Show>
           <button type="submit" class="primary-button" disabled={busy() || !model().trim()}>
-            {busy() ? "Saving…" : retry ? "Retry exact save" : "Save contract prices"}
+            {busy()
+              ? t("common.saving")
+              : retry
+                ? t("settingsCore.usageRetryExactSave")
+                : t("settingsCore.usageSaveContractPrices")}
           </button>
         </div>
         <Show when={error()}>

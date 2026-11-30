@@ -6,6 +6,7 @@ import {
   type monitoringSave,
   type monitoringView,
 } from "#conversation-domain/monitoring";
+import { formatDateTime, type TranslationKey, t } from "../i18n/client";
 
 export type MonitoringView = z.infer<typeof monitoringView>;
 export type MonitoringHook = MonitoringView["hooks"][number];
@@ -44,17 +45,21 @@ export type MonitoringCommandState =
   | { kind: "running"; operation: MonitoringOperation }
   | { kind: "failed"; message: string; retryable?: MonitoringOperation };
 
-export const incidentStateLabel: Record<MonitoringView["incidents"][number]["state"], string> = {
-  queued: "Queued",
-  diagnosing: "Preparing requirements",
-  prepared: "Ticket prepared",
-  "insufficient-context": "More context needed",
-  "not-application-defect": "No application fix",
-  implementing: "Fix in progress",
-  delivered: "Delivered",
-  blocked: "Needs attention",
-  uncertain: "Outcome unknown",
+const incidentStateKeys: Record<MonitoringView["incidents"][number]["state"], TranslationKey> = {
+  queued: "settingsOps.monitoringIncidentQueued",
+  diagnosing: "settingsOps.monitoringIncidentDiagnosing",
+  prepared: "settingsOps.monitoringIncidentPrepared",
+  "insufficient-context": "settingsOps.monitoringIncidentInsufficientContext",
+  "not-application-defect": "settingsOps.monitoringIncidentNotAppDefect",
+  implementing: "settingsOps.monitoringIncidentImplementing",
+  delivered: "settingsOps.monitoringIncidentDelivered",
+  blocked: "settingsOps.monitoringIncidentBlocked",
+  uncertain: "settingsOps.monitoringIncidentUncertain",
 };
+
+export function incidentStateLabel(state: MonitoringView["incidents"][number]["state"]): string {
+  return t(incidentStateKeys[state]);
+}
 
 export const payloadExample = JSON.stringify(
   {
@@ -68,7 +73,7 @@ export const payloadExample = JSON.stringify(
 );
 
 export const formatMonitoringTime = (value: string) =>
-  new Date(value).toLocaleString(undefined, {
+  formatDateTime(value, {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -100,8 +105,8 @@ export function createMonitoringDraft(
 
 export function monitoringSaveNotice(expectedVersion: number, wasEnabled: boolean): string {
   return expectedVersion > 0 && !wasEnabled
-    ? "Input enabled for new requests. Earlier work is not resumed."
-    : "Input enabled for new requests.";
+    ? t("settingsOps.monitoringNoticeReenabled")
+    : t("settingsOps.monitoringNoticeEnabled");
 }
 
 export function resolveMonitoringSourceName(
@@ -113,6 +118,6 @@ export function resolveMonitoringSourceName(
     source?.revisions.find((revision) => revision.id === source.connection?.revisionId)?.content
       .name ??
     source?.revisions[0]?.content.name ??
-    "Unavailable source"
+    t("settingsOps.monitoringUnavailableSource")
   );
 }

@@ -1,13 +1,18 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { VoiceInputButton } from "../ui/voice-input";
 import { DocumentLinkEditor } from "./document-link-editor";
 import {
   type DocumentEditor,
   type DocumentFormat,
-  documentBlocks,
   supportsDocumentMarkdown,
 } from "./document-model";
-import { documentSlash, filterDocumentBlocks, voiceSlashCommand } from "./document-slash";
+import {
+  documentSlash,
+  filterDocumentBlocks,
+  localizedDocumentBlocks,
+  voiceSlashCommand,
+} from "./document-slash";
 import { editorCommandHeight, editorPopoverPosition } from "./editor-popover-position";
 import { RichDocumentSurface } from "./rich-document-surface";
 
@@ -18,7 +23,10 @@ type MarkdownSlashItem = {
   keywords?: readonly string[];
 };
 
-const markdownSlashItems: readonly MarkdownSlashItem[] = [...documentBlocks, voiceSlashCommand];
+const getMarkdownSlashItems = (): readonly MarkdownSlashItem[] => [
+  ...localizedDocumentBlocks(),
+  voiceSlashCommand,
+];
 
 export function MarkdownEditor(props: {
   value: string;
@@ -36,7 +44,7 @@ export function MarkdownEditor(props: {
   const [linkEditing, setLinkEditing] = createSignal(false);
   const [toolbarVoiceActive, setToolbarVoiceActive] = createSignal(false);
   const [editorVoiceActive, setEditorVoiceActive] = createSignal(false);
-  const blocks = () => filterDocumentBlocks(markdownSlashItems, menu()?.query ?? "");
+  const blocks = () => filterDocumentBlocks(getMarkdownSlashItems(), menu()?.query ?? "");
 
   function triggerEditorVoice() {
     editorVoiceHost?.querySelector<HTMLButtonElement>(".voice-trigger-button")?.click();
@@ -199,7 +207,7 @@ export function MarkdownEditor(props: {
   );
   return (
     <div
-      class="markdown-editor"
+      class="markdown-editor group/editor relative flex min-h-0 flex-1 flex-col has-[.editor-voice-anchor_.voice-input-control]:[&_.visual-editor]:pe-10"
       ref={root}
       onScroll={() => {
         if (!toolbarVoiceActive()) setMenu(undefined);
@@ -209,10 +217,12 @@ export function MarkdownEditor(props: {
         when={supportsDocumentMarkdown(props.value)}
         fallback={
           <div class="inline-source-field">
-            <p class="inline-source-notice">Advanced Markdown stays in source format.</p>
+            <p class="inline-source-notice m-0 mb-2 text-xs text-ink-muted">
+              {t("tickets.editorAdvancedMarkdownNotice")}
+            </p>
             <textarea
-              class="source-editor"
-              aria-label="Markdown source"
+              class="source-editor min-h-80 w-full resize-y border-0 bg-transparent p-0 font-mono text-sm leading-[var(--leading-body)] text-ink shadow-none outline-0 [field-sizing:content]"
+              aria-label={t("tickets.editorMarkdownSourceAria")}
               value={props.value}
               onInput={(event) => props.onChange(event.currentTarget.value)}
             />
@@ -220,9 +230,9 @@ export function MarkdownEditor(props: {
         }
       >
         <div
-          class={`editor-voice-anchor${editorVoiceActive() ? " is-active" : ""}`}
+          class={`editor-voice-anchor pointer-events-none absolute top-1 right-1 z-4 inline-flex items-center rounded-pill opacity-0 transition-opacity duration-[var(--duration-fast)] ease-standard motion-reduce:transition-none not-has-[.voice-input-control]:hidden group-hover/editor:pointer-events-auto group-hover/editor:opacity-100 group-focus-within/editor:pointer-events-auto group-focus-within/editor:opacity-100 [&_.voice-error-toast]:top-[calc(100%+var(--space-1-5))] [&_.voice-error-toast]:bottom-auto${editorVoiceActive() ? " is-active pointer-events-auto bg-document-popover opacity-100 shadow-control" : ""}`}
           role="toolbar"
-          aria-label="Voice dictation"
+          aria-label={t("common.dictationLanguageLabel")}
           ref={editorVoiceHost}
           onMouseDown={(event) => event.preventDefault()}
         >
@@ -239,8 +249,8 @@ export function MarkdownEditor(props: {
           value={props.value}
           editable={true}
           field="knowledge"
-          label={props.label ?? "Wiki body"}
-          class="visual-editor markdown-body"
+          label={props.label ?? t("tickets.editorWikiBodyLabel")}
+          class="visual-editor markdown-body min-h-48 w-full border-0 bg-transparent p-0 text-md leading-[var(--leading-body)] text-ink outline-0 in-[.knowledge-document]:box-border in-[.knowledge-document]:-mx-3 in-[.knowledge-document]:w-[calc(100%+2*var(--space-3))] in-[.knowledge-document]:px-3 in-[.knowledge-document]:py-2 [&>:first-child]:mt-0"
           onEditor={(_element, handle) => {
             editor = handle;
           }}
@@ -259,9 +269,9 @@ export function MarkdownEditor(props: {
             when={current().slash}
             fallback={
               <div
-                class={`selection-toolbar document-floating-control${linkEditing() ? " is-link-editing" : ""}${toolbarVoiceActive() ? " is-voice-active" : ""}`}
+                class={`selection-toolbar document-floating-control glass-document-popover absolute! z-[var(--layer-menu)] flex min-h-8 max-w-[calc(100%-var(--space-4))] items-center gap-0.5 rounded-sm p-1 text-ink transition-none [&>button]:min-h-7 [&>button]:rounded-xs [&>button]:px-2 [&>button]:py-1 [&>button]:text-xs [&>button]:font-medium [&>button]:text-ink [&>button:hover]:bg-accent [&.is-link-editing]:w-[min(var(--editor-link-width),calc(100%-var(--space-4)))] [&.is-link-editing]:p-2.5${linkEditing() ? " is-link-editing" : ""}${toolbarVoiceActive() ? " is-voice-active" : ""}`}
                 role="toolbar"
-                aria-label="Wiki selection formatting"
+                aria-label={t("tickets.editorWikiFormattingAria")}
                 ref={setControl}
                 onMouseDown={(event) => {
                   if (!linkEditing()) event.preventDefault();
@@ -277,7 +287,7 @@ export function MarkdownEditor(props: {
                   when={!linkEditing()}
                   fallback={
                     <DocumentLinkEditor
-                      inputLabel="Link address"
+                      inputLabel={t("tickets.editorLinkAddress")}
                       onInsert={applyLink}
                       onCancel={closeFormatting}
                     />
@@ -286,41 +296,52 @@ export function MarkdownEditor(props: {
                   <button
                     type="button"
                     onClick={() => format("heading")}
-                    aria-label="Heading"
-                    title="Heading"
+                    aria-label={t("tickets.blockHeading")}
+                    title={t("tickets.blockHeading")}
                   >
                     H
                   </button>
                   <button
                     type="button"
                     onClick={() => format("bullet-list")}
-                    aria-label="Bullet list"
-                    title="Bullet list"
+                    aria-label={t("tickets.blockBulletList")}
+                    title={t("tickets.blockBulletList")}
                   >
                     •
                   </button>
                   <button
                     type="button"
                     onClick={() => format("checklist")}
-                    aria-label="Checklist"
-                    title="Checklist"
+                    aria-label={t("tickets.blockChecklist")}
+                    title={t("tickets.blockChecklist")}
                   >
                     ☐
                   </button>
-                  <span class="selection-toolbar-divider" aria-hidden="true" />
-                  <button type="button" onClick={() => format("bold")} aria-label="Bold">
+                  <span
+                    class="selection-toolbar-divider mx-1 h-4 w-px flex-none bg-line-subtle"
+                    aria-hidden="true"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => format("bold")}
+                    aria-label={t("tickets.editorFormatBold")}
+                  >
                     B
                   </button>
                   <button
                     type="button"
                     class="italic"
                     onClick={() => format("italic")}
-                    aria-label="Italic"
+                    aria-label={t("tickets.editorFormatItalic")}
                   >
                     I
                   </button>
-                  <button type="button" onClick={() => format("code")} aria-label="Code">
-                    Code
+                  <button
+                    type="button"
+                    onClick={() => format("code")}
+                    aria-label={t("tickets.editorFormatCode")}
+                  >
+                    {t("tickets.editorFormatCode")}
                   </button>
                   <button
                     type="button"
@@ -328,9 +349,9 @@ export function MarkdownEditor(props: {
                       setLinkEditing(true);
                     }}
                   >
-                    Link
+                    {t("tickets.editorFormatLink")}
                   </button>
-                  <span class="selection-toolbar-voice">
+                  <span class="selection-toolbar-voice inline-flex flex-none items-center">
                     <VoiceInputButton
                       compact
                       onStateChange={setToolbarVoiceActive}
@@ -340,11 +361,14 @@ export function MarkdownEditor(props: {
                   <Show when={props.onCreateTicket}>
                     {(onCreateTicket) => (
                       <>
-                        <span class="selection-toolbar-divider" aria-hidden="true" />
+                        <span
+                          class="selection-toolbar-divider mx-1 h-4 w-px flex-none bg-line-subtle"
+                          aria-hidden="true"
+                        />
                         <button
                           type="button"
-                          aria-label="Create ticket"
-                          data-tip="Create ticket from selection"
+                          aria-label={t("tickets.editorCreateTicketAria")}
+                          data-tip={t("tickets.editorCreateTicketTip")}
                           data-tip-speed="quick"
                           onClick={() => {
                             const text = current().range.toString().trim();
@@ -352,7 +376,7 @@ export function MarkdownEditor(props: {
                             if (text) onCreateTicket()(text);
                           }}
                         >
-                          + Ticket
+                          {t("tickets.editorCreateTicketButton")}
                         </button>
                       </>
                     )}
@@ -362,9 +386,9 @@ export function MarkdownEditor(props: {
             }
           >
             <div
-              class="specification-command-menu caret-command-menu document-floating-control"
+              class="specification-command-menu caret-command-menu document-floating-control glass-menu absolute! z-[var(--layer-menu)] grid max-h-[min(24rem,50vh)] min-w-[var(--editor-command-min-width)] max-w-[calc(100%-var(--space-4))] gap-1 overflow-y-auto [&>button]:flex [&>button]:w-full [&>button]:items-center [&>button]:justify-between [&>button]:gap-3 [&>button]:rounded-menu-item [&>button]:px-2.5 [&>button]:py-1.5 [&>button]:text-left [&>button]:text-sm [&>button]:text-ink [&>button:hover]:bg-accent [&>button.active]:bg-accent [&>button.active]:text-river-deep"
               role="menu"
-              aria-label="Wiki blocks"
+              aria-label={t("tickets.editorWikiBlocksAria")}
               ref={setControl}
               onMouseDown={(event) => event.preventDefault()}
             >
@@ -376,10 +400,13 @@ export function MarkdownEditor(props: {
                     class={position() === index() ? "active" : ""}
                     onClick={() => selectSlash(block.id)}
                   >
-                    <span class="slash-menu-label">{block.label}</span>
+                    <span class="slash-menu-label min-w-0 flex-1">{block.label}</span>
                     <Show when={block.command}>
                       {(command) => (
-                        <span class="slash-command-hint" aria-hidden="true">
+                        <span
+                          class="slash-command-hint font-mono text-xs leading-none font-normal text-ink-faint"
+                          aria-hidden="true"
+                        >
                           {command()}
                         </span>
                       )}
@@ -388,7 +415,9 @@ export function MarkdownEditor(props: {
                 )}
               </For>
               <Show when={!blocks().length}>
-                <small>No matching blocks</small>
+                <small class="px-2 py-1 text-xs text-ink-muted">
+                  {t("tickets.editorNoMatchingBlocks")}
+                </small>
               </Show>
             </div>
           </Show>

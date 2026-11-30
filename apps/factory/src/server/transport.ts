@@ -2,8 +2,9 @@ import type { ServerWebSocket } from "bun";
 import { hashConnectorToken } from "#runtime-domain/identity";
 import { runtimeWriteAuthorityIn } from "../access/change-writer";
 import { CommandError } from "../command-error";
-import { json, maximumHTTPRequestBytes } from "../http";
+import { json, maximumHTTPRequestBytes, sameFactoryOrigin } from "../http";
 import { serveFactory } from "../http-listener";
+import { installationInMaintenance } from "../installation/maintenance";
 import { factoryRequestURL } from "../request-origin";
 import { createRuntimeWriterBoundary } from "../runtime/browser-writer";
 import {
@@ -14,6 +15,11 @@ import {
 } from "../runtime/hub";
 import { runtimeAppRequest } from "../runtime-app-request";
 import { runtimeAppOriginRoute } from "../runtime-origins";
+import {
+  normalizeVoiceLanguage,
+  normalizeVoicePrompt,
+  type VoiceStreamSocketData,
+} from "../voice/stream";
 import type { DeveloperEditorSocketData } from "../workspace/developer-ide-edge";
 import type { FactoryApplication } from "./application";
 import { createFactoryProtocols, type FactoryProtocolServices } from "./protocols";
@@ -22,22 +28,27 @@ type FactoryTransportServices = FactoryProtocolServices &
   Pick<
     FactoryApplication,
     "factoryHost" | "startFetch" | "staticAssets" | "serverFunctionEndpoint"
-  >;
+  > & {
+    voiceStreamHandler?: FactoryApplication["voiceStreamHandler"];
+  };
 
 export function startFactoryTransport(application: FactoryTransportServices) {
   const {
+    accessController,
     database,
     developerIDEEdge,
     factoryHost,
     factoryOrigin,
+    requireSession,
     runtimeAccess,
     runtimeController,
     runtimeHub,
     runtimeReady,
+    voiceStreamHandler,
   } = application;
   const protocols = createFactoryProtocols(application);
   const { FACTORY_PORT } = process.env;
-  type FactorySocketData = RuntimeSocketData | DeveloperEditorSocketData;
+  type FactorySocketData = RuntimeSocketData | DeveloperEditorSocketData | VoiceStreamSocketData;
   const runtimeWriter = createRuntimeWriterBoundary(runtimeHub, async (data, send) => {
     if (data.kind !== "browser" || !data.accessToken)
       throw new Error("Interactive identity is required");
@@ -137,6 +148,57 @@ export function startFactoryTransport(application: FactoryTransportServices) {
         // Cold image preparation has its own 180-second bound, followed by the
         // bounded container and cold Chrome setup. Do not time out transport first.
         server.timeout(request, 270);
+      if (
+        url.pathname === "/api/voice/stream" &&
+        request.headers.get("upgrade")?.toLowerCase() === "websocket"
+      ) {
+        if (!sameFactoryOrigin(request)) {
+          return json({ error: "Factory command origin is invalid" }, 403);
+        }
+        if (process.env["FACTORY_HELM_RELEASE"] && (await installationInMaintenance(database))) {
+          return json(
+            {
+              error:
+                "Factory is being updated. Your saved work is retained. Try again after maintenance.",
+            },
+            503,
+            { "retry-after": "30" },
+          );
+        }
+        const session = await requireSession(request);
+        if (!session) return json({ error: "Authentication required" }, 401);
+        try {
+          await accessController.authorizeAPI(request, session.user.id);
+        } catch (cause) {
+          if (cause instanceof CommandError) return json({ error: cause.message }, cause.status);
+          return json({ error: "Voice stream authorization failed" }, 503);
+        }
+        if (!voiceStreamHandler?.enabled) {
+          return json(
+            {
+              code: "voice.not_configured",
+              error:
+                "Cluster voice transcription is not enabled on this installation. Configure voice in Helm or use browser dictation.",
+            },
+            503,
+          );
+        }
+        const language = normalizeVoiceLanguage(url.searchParams.get("language"));
+        const prompt = normalizeVoicePrompt(url.searchParams.get("prompt"));
+        if (
+          !server.upgrade(connectionRequest, {
+            data: {
+              kind: "voice-stream",
+              userID: session.user.id,
+              ...(language ? { language } : {}),
+              ...(prompt ? { prompt } : {}),
+            },
+          })
+        ) {
+          return json({ error: "Voice stream upgrade failed" }, 500);
+        }
+        return undefined;
+      }
       if (
         developerIDEEdge.matches(url.pathname) &&
         request.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -296,6 +358,10 @@ export function startFactoryTransport(application: FactoryTransportServices) {
       maxPayloadLength: 12 << 20,
       open(socket) {
         activeWebSockets++;
+        if (socket.data.kind === "voice-stream") {
+          voiceStreamHandler?.open(socket as ServerWebSocket<VoiceStreamSocketData>);
+          return;
+        }
         if (socket.data.kind === "developer-editor") {
           developerIDEEdge.open(socket as ServerWebSocket<DeveloperEditorSocketData>);
           return;
@@ -311,12 +377,20 @@ export function startFactoryTransport(application: FactoryTransportServices) {
         runtimeWriter.open(socket as ServerWebSocket<RuntimeSocketData>);
       },
       message(socket, message) {
+        if (socket.data.kind === "voice-stream") {
+          voiceStreamHandler?.message(socket as ServerWebSocket<VoiceStreamSocketData>, message);
+          return;
+        }
         if (socket.data.kind === "developer-editor")
           developerIDEEdge.message(socket as ServerWebSocket<DeveloperEditorSocketData>, message);
         else runtimeWriter.message(socket as ServerWebSocket<RuntimeSocketData>, message);
       },
       close(socket) {
         activeWebSockets = Math.max(0, activeWebSockets - 1);
+        if (socket.data.kind === "voice-stream") {
+          voiceStreamHandler?.close(socket as ServerWebSocket<VoiceStreamSocketData>);
+          return;
+        }
         if (socket.data.kind === "developer-editor")
           developerIDEEdge.close(socket as ServerWebSocket<DeveloperEditorSocketData>);
         else runtimeWriter.close(socket as ServerWebSocket<RuntimeSocketData>);

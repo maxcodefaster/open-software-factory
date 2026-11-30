@@ -6,6 +6,7 @@ import type { createAgentCommandIds } from "../agent-command-ids";
 import { readAttachmentContent } from "../attachments/composer";
 import type { Change } from "../change/contracts";
 import type { DeliveryView } from "../delivery/contracts";
+import { t } from "../i18n/client";
 import type { ConversationView } from "../project-agent/contracts";
 import {
   checkCodingStop,
@@ -86,7 +87,7 @@ export function createCodingCommands(dependencies: CodingCommandsDependencies) {
             .parse(JSON.parse(previous.input))
         : undefined;
       if (retained && (retained.projectID !== projectID || retained.ticketID !== ticketID))
-        throw new Error("Recover the existing conversation request before creating another one.");
+        throw new Error(t("desktop.errRecoverConversationFirst"));
       const contextId = retained
         ? retained.contextId
         : (dependencies.conversation()?.activeCodingContextId ?? null);
@@ -144,9 +145,7 @@ export function createCodingCommands(dependencies: CodingCommandsDependencies) {
     const change = dependencies.selectedChange();
     if (!change) return;
     if (dependencies.codingWriterBlocked()) {
-      dependencies.setError(
-        "Request editing or wait for release before starting Coding. Your draft is retained.",
-      );
+      dependencies.setError(t("desktop.errWriterBlockedStart"));
       return;
     }
     const scope = dependencies.agentCommandScope("change-start", change.id);
@@ -235,9 +234,7 @@ export function createCodingCommands(dependencies: CodingCommandsDependencies) {
     const change = dependencies.selectedChange();
     if (!change) return;
     if (dependencies.codingWriterBlocked()) {
-      dependencies.setError(
-        "Request editing or wait for release before sending Coding instructions. Your draft is retained.",
-      );
+      dependencies.setError(t("desktop.errWriterBlockedSend"));
       return;
     }
     const form = event.currentTarget as HTMLFormElement;

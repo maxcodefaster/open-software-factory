@@ -9,6 +9,7 @@ import type { AgentView, WriterView } from "../agent/contracts";
 import { buildAgentNeedsStart } from "../agent-view-state";
 import { groupConversationActivities } from "../conversation-activity";
 import { conversationTimeline } from "../conversation-timeline";
+import { t } from "../i18n/client";
 import type { ConversationView } from "../project-agent/contracts";
 import { requirementContent } from "../projects/ticket-content";
 import { isActiveTurnState } from "../tickets/client";
@@ -189,11 +190,11 @@ export function createAssistantPresentation(dependencies: AssistantPresentationD
   const conversationPlaceholder = () =>
     conversationMode() === "plan"
       ? dependencies.assistantTicketID()
-        ? "Clarify this Ticket's requirements…"
-        : "Describe the change you want to plan…"
+        ? t("desktop.placeholderClarifyTicket")
+        : t("desktop.placeholderPlanProject")
       : dependencies.assistantTicketID()
-        ? "Ask about this Ticket…"
-        : "Ask about this Project…";
+        ? t("desktop.placeholderAskTicket")
+        : t("desktop.placeholderAskProject");
 
   const answerSummary = (questionID: string) => {
     const pendingAnswer = dependencies.pendingInterviewAnswer();

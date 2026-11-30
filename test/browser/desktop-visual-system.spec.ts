@@ -53,9 +53,9 @@ async function selectBackground(page: Page, key: string, label: string) {
     [1, 3, 5].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16));
   expect(colors.accent).toBe(
     {
-      "river-landscape": "#3f5e63",
+      "seaport-at-sunrise": "#3f5e63",
       "the-harvesters": "#70552e",
-      "mountainous-landscape": "#59596e",
+      "vesuvius-from-portici": "#59596e",
     }[key],
   );
   expect(
@@ -95,7 +95,7 @@ test.beforeEach(async ({ page }) => {
       id, slug, name, repository_url, default_branch, actor_template_path, created_by, desktop_background_key
     ) VALUES (
       ${projectID}, ${projectSlug}, 'Renaissance workspace',
-      'https://example.invalid/visual.git', 'main', '.factory/actor-template.json', ${userID}, 'river-landscape'
+      'https://example.invalid/visual.git', 'main', '.factory/actor-template.json', ${userID}, 'seaport-at-sunrise'
     )
   `;
   await database.client`
@@ -123,7 +123,7 @@ test("floating Top Dock, curated backgrounds, pure Orchestrator chat and tiled T
 }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/");
-  await expect(page.locator(".signin")).toHaveAttribute("data-background", "river-landscape");
+  await expect(page.locator(".signin")).toHaveAttribute("data-background", "seaport-at-sunrise");
   await page.screenshot({ path: `${evidenceDirectory}/sign-in.png`, fullPage: true });
 
   await signIn(page);
@@ -142,9 +142,37 @@ test("floating Top Dock, curated backgrounds, pure Orchestrator chat and tiled T
 
   await openProjectMenu(page);
   await expect(page.locator(".popover-backdrop")).toBeVisible();
+  await expect(page.locator("#project-popover")).toHaveCSS("padding", "12px");
+  await expect(page.locator("#project-popover")).toHaveCSS("border-radius", "20px");
   await expect(page.getByRole("button").filter({ hasText: projectSlug })).toBeVisible();
   await page.screenshot({ path: `${evidenceDirectory}/project-menu.png`, fullPage: true });
   await page.getByRole("button").filter({ hasText: projectSlug }).click();
+
+  // Liquid Glass pointer-tracking lift & gliding dock hover lens
+  const projectTrigger = page.locator(".dock-project-trigger");
+  const triggerBox = await projectTrigger.boundingBox();
+  if (!triggerBox) throw new Error("Missing project trigger");
+  await page.mouse.move(triggerBox.x + triggerBox.width - 6, triggerBox.y + triggerBox.height / 2);
+  await expect(projectTrigger).toHaveAttribute("data-glass-hover", "true");
+  await expect
+    .poll(() =>
+      projectTrigger.evaluate((element) =>
+        Number.parseFloat(element.style.getPropertyValue("--glass-mx")),
+      ),
+    )
+    .toBeGreaterThan(0);
+
+  const wikiDockButton = dock.getByRole("button", { name: /^Wiki/ });
+  const wikiBox = await wikiDockButton.boundingBox();
+  if (!wikiBox) throw new Error("Missing Wiki dock button");
+  await page.mouse.move(wikiBox.x + wikiBox.width / 2, wikiBox.y + wikiBox.height / 2);
+  await expect(page.locator(".dock-hover-lens")).toHaveAttribute("data-visible", "true");
+
+  // Reduced motion disables elastic hover magnetism
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.mouse.move(triggerBox.x + triggerBox.width - 6, triggerBox.y + triggerBox.height / 2);
+  await expect(projectTrigger).not.toHaveAttribute("data-glass-hover", "true");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
 
   for (const lane of ["Ideas", "Requirements", "Implementation", "Review"]) {
     await expect(page.getByText(lane, { exact: true })).toBeVisible();
@@ -163,13 +191,13 @@ test("floating Top Dock, curated backgrounds, pure Orchestrator chat and tiled T
     path: `${evidenceDirectory}/desktop-the-harvesters.png`,
     fullPage: true,
   });
-  await selectBackground(page, "mountainous-landscape", "A Mountainous Landscape");
+  await selectBackground(page, "vesuvius-from-portici", "Eruption of Vesuvius");
   await page.reload();
   await expect(page.locator("main.factory-desktop")).toHaveAttribute(
     "data-background",
-    "mountainous-landscape",
+    "vesuvius-from-portici",
   );
-  await selectBackground(page, "river-landscape", "River Landscape");
+  await selectBackground(page, "seaport-at-sunrise", "A Seaport at Sunrise");
   await page.locator(".popover-backdrop").click({ position: { x: 20, y: 200 } });
 
   // Left Orchestrator Chat Side Panel via top-left sparkle button
@@ -210,7 +238,7 @@ test("floating Top Dock, curated backgrounds, pure Orchestrator chat and tiled T
     .locator("#profile-popover")
     .getByRole("button", { name: /Settings/ })
     .click();
-  await expect(page.getByRole("region", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.locator(".workspace-window-settings")).toBeVisible();
 });
 
 test("keeps the Top Dock and Ticket window usable at a narrow viewport", async ({ page }) => {
@@ -259,7 +287,7 @@ test("switches Liquid Glass appearance between System, Light, and Dark across To
   await page.getByRole("button").filter({ hasText: projectSlug }).click();
   await expect(page.locator("main.factory-desktop")).toHaveAttribute(
     "data-background",
-    "river-landscape",
+    "seaport-at-sunrise",
   );
 
   // Open Avatar menu and switch to Dark Mode

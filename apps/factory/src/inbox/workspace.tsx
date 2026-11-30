@@ -1,13 +1,18 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { plainErrorMessage } from "../command-error";
+import { formatDateTime, formatNumber, t } from "../i18n/client";
 import { Icon } from "../icon";
 import { bindPopoverKeyboard } from "../popover-keyboard";
 import type { InboxItem, InboxView } from "./contracts";
 import { type InboxPosition, type InboxSection, inboxSectionItems } from "./navigation";
-import "../ui/workspace-actions.css";
-import "./inbox.css";
 
 type ReceiptAction = "read" | "unread" | "archive";
+
+const INBOX_SECTION_BUTTON_BASE =
+  "inline-flex gap-2 items-center px-3 py-2 border-0 flex-none min-h-[var(--control-height)] rounded-control shadow-none font-sans text-sm leading-[var(--leading-label)] whitespace-nowrap transition-[background-color] duration-[var(--duration-fast)] ease-standard pointer-coarse:min-h-11 max-[600px]:px-2 max-[600px]:gap-1 [&>span]:tabular-nums [&>span]:text-ink-muted [&>span]:text-xs";
+
+const INBOX_ITEM_ACTION_CLASS =
+  "workspace-action inbox-item-action relative size-8 p-0 pointer-coarse:size-11 data-[tooltip]:after:top-auto data-[tooltip]:after:bottom-[calc(100%+var(--space-1))] data-[tooltip]:after:left-auto data-[tooltip]:after:right-0 data-[tooltip]:after:translate-y-1 data-[tooltip]:hover:after:translate-y-0 data-[tooltip]:focus-visible:after:translate-y-0";
 
 export function InboxWorkspace(props: {
   position: InboxPosition;
@@ -53,10 +58,10 @@ export function InboxWorkspace(props: {
   const error = () => writeError() || props.error;
   const description = () =>
     section() === "action"
-      ? "Open a request to respond at its source. Reading does not complete it."
+      ? t("knowledge.inboxDescAction")
       : section() === "activity"
-        ? "Opening an update marks it as read. Archiving only changes your Inbox."
-        : "Archived updates stay accessible. Move one back to Activity when you need it.";
+        ? t("knowledge.inboxDescActivity")
+        : t("knowledge.inboxDescArchive");
   function closeOptions() {
     if (options) options.open = false;
   }
@@ -196,16 +201,18 @@ export function InboxWorkspace(props: {
       const current = items().find((value) => value.id === item.id);
       // Only acknowledge an outcome reflected in the caller's retained view.
       if (current?.eventId === item.eventId) {
-        if (action === "archive" && current.archived) setNotice("Activity archived.");
-        else if (action === "unread" && current.unread) setNotice("Marked as unread.");
+        if (action === "archive" && current.archived) setNotice(t("knowledge.inboxNoticeArchived"));
+        else if (action === "unread" && current.unread) setNotice(t("knowledge.inboxNoticeUnread"));
         else if (action === "read" && !current.unread && !current.archived)
-          setNotice(item.archived ? "Moved to Activity." : "Marked as read.");
+          setNotice(
+            item.archived
+              ? t("knowledge.inboxNoticeMovedToActivity")
+              : t("knowledge.inboxNoticeRead"),
+          );
       }
     } catch (cause) {
       setWriteError(
-        cause instanceof Error
-          ? plainErrorMessage(cause.message)
-          : "Your change was not saved. Refresh the Inbox, then repeat the action.",
+        cause instanceof Error ? plainErrorMessage(cause.message) : t("knowledge.inboxWriteFailed"),
       );
     } finally {
       setPending(undefined);
@@ -231,28 +238,31 @@ export function InboxWorkspace(props: {
   }
   return (
     <section
-      class="inbox-workspace"
+      class="inbox-workspace flex flex-col min-h-0 h-full text-ink min-w-0 [-webkit-tap-highlight-color:var(--material-accent)] [&_svg]:size-4 [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.6] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_:is(button,select,summary):focus-visible]:outline-2 [&_:is(button,select,summary):focus-visible]:outline-focus [&_:is(button,select,summary):focus-visible]:outline-offset-2"
       ref={root}
-      aria-label="Personal Inbox"
+      aria-label={t("knowledge.inboxPersonal")}
       aria-busy={props.loading || working() ? "true" : "false"}
     >
-      <header class="inbox-heading">
-        <h2>Inbox</h2>
-        <label class="inbox-project-filter">
-          <span class="sr-only">Filter Inbox by Project</span>
+      <header class="inbox-heading flex items-center justify-between gap-2 flex-none px-6 pt-4 pb-2 max-[600px]:px-4 max-[600px]:pt-3 max-[600px]:pb-1">
+        <h2 class="m-0 font-sans text-xl font-medium leading-[var(--leading-label)]">
+          {t("knowledge.inboxTitle")}
+        </h2>
+        <label class="inbox-project-filter min-w-0 max-w-[min(18rem,55%)] ms-auto">
+          <span class="sr-only">{t("knowledge.inboxFilterByProject")}</span>
           <select
-            aria-label="Filter Inbox by Project"
+            class="w-full max-w-full min-h-[var(--control-height)] bg-transparent shadow-none text-ink-muted border-0 rounded-xs px-2 py-1 font-sans text-sm font-normal leading-[var(--leading-label)] hover:bg-chrome-hover pointer-coarse:min-h-11 pointer-coarse:text-lg"
+            aria-label={t("knowledge.inboxFilterByProject")}
             value={project()}
             onChange={(event) => setProject(event.currentTarget.value)}
           >
-            <option value="">All Projects</option>
+            <option value="">{t("knowledge.inboxAllProjects")}</option>
             <For each={projectOptions()} keyed={(item) => item.id}>
               {(item) => <option value={item().id}>{item().name}</option>}
             </For>
           </select>
         </label>
         <details
-          class="inbox-options"
+          class="inbox-options relative flex-none"
           ref={options}
           onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
           onKeyDown={(event) => {
@@ -265,92 +275,105 @@ export function InboxWorkspace(props: {
         >
           <summary
             class="workspace-action workspace-menu-trigger"
-            aria-label="Inbox options and shortcuts"
+            aria-label={t("knowledge.inboxOptionsAria")}
             ref={optionsOpener}
           >
             <Icon name="more" />
           </summary>
-          <div class="inbox-options-panel" ref={optionsPanel}>
+          <div
+            class="inbox-options-panel glass-popover absolute z-[var(--layer-menu)] end-0 top-[calc(100%+var(--space-1))] w-[min(19rem,calc(100vw-var(--space-8)))] max-h-[min(28rem,70vh)] overflow-y-auto overscroll-contain text-ink-muted text-sm leading-[var(--leading-body)] [&>p]:m-0 [&>p]:mt-3"
+            ref={optionsPanel}
+          >
             <button
               type="button"
-              class="workspace-action"
-              aria-label="Refresh Inbox"
+              class="workspace-action justify-start gap-2 w-full rounded-popover-item"
+              aria-label={t("knowledge.inboxRefresh")}
               onClick={refresh}
               disabled={props.loading || working() || !props.onRefresh}
             >
               <Icon name="refresh" />
-              Refresh Inbox
+              {t("knowledge.inboxRefresh")}
             </button>
             <p>{description()}</p>
-            <dl class="inbox-shortcuts">
+            <dl class="inbox-shortcuts grid gap-2 m-0 mt-4 [&>div]:grid [&>div]:grid-cols-[4rem_minmax(0,1fr)] [&>div]:gap-2 [&_dt]:m-0 [&_dd]:m-0 [&_kbd]:[font:inherit] [&_kbd]:font-medium [&_kbd]:text-ink">
               <div>
                 <dt>
                   <kbd>J</kbd> / <kbd>K</kbd>
                 </dt>
-                <dd>Next / previous item</dd>
+                <dd>{t("knowledge.inboxShortcutNextPrev")}</dd>
               </div>
               <div>
                 <dt>
                   <kbd>Enter</kbd>
                 </dt>
-                <dd>Open focused item</dd>
+                <dd>{t("knowledge.inboxShortcutOpen")}</dd>
               </div>
               <div>
                 <dt>
                   <kbd>E</kbd>
                 </dt>
-                <dd>Archive activity</dd>
+                <dd>{t("knowledge.inboxShortcutArchive")}</dd>
               </div>
               <div>
                 <dt>
                   <kbd>U</kbd>
                 </dt>
-                <dd>Toggle read / unread</dd>
+                <dd>{t("knowledge.inboxShortcutToggleRead")}</dd>
               </div>
             </dl>
-            <p>
-              Shortcuts work while the list has focus. Requests must be resolved at their source.
-            </p>
+            <p>{t("knowledge.inboxShortcutHint")}</p>
           </div>
         </details>
       </header>
-      <nav class="inbox-sections" aria-label="Inbox sections">
+      <nav
+        class="inbox-sections flex flex-none gap-1 overflow-x-auto px-4 pt-0 pb-2 border-b border-line-subtle max-[600px]:px-2"
+        aria-label={t("knowledge.inboxSections")}
+      >
         <button
           type="button"
-          class={section() === "action" ? "is-current" : ""}
+          class={`${INBOX_SECTION_BUTTON_BASE} ${section() === "action" ? "is-current bg-accent text-ink font-semibold" : "bg-transparent text-ink-muted font-normal hover:bg-chrome-hover"}`}
           aria-current={section() === "action" ? "page" : "false"}
           onClick={() => setSection("action")}
         >
-          Needs you <span>{props.view ? count("action") : "…"}</span>
+          {t("knowledge.inboxSectionNeedsYou")}{" "}
+          <span>{props.view ? formatNumber(count("action")) : "…"}</span>
         </button>
         <button
           type="button"
-          class={section() === "activity" ? "is-current" : ""}
+          class={`${INBOX_SECTION_BUTTON_BASE} ${section() === "activity" ? "is-current bg-accent text-ink font-semibold" : "bg-transparent text-ink-muted font-normal hover:bg-chrome-hover"}`}
           aria-current={section() === "activity" ? "page" : "false"}
           onClick={() => setSection("activity")}
         >
-          Activity <span>{props.view ? count("activity") : "…"} unread</span>
+          {t("knowledge.inboxSectionActivity")}{" "}
+          <span>
+            {t("knowledge.inboxUnreadCount", {
+              count: props.view ? formatNumber(count("activity")) : "…",
+            })}
+          </span>
         </button>
         <button
           type="button"
-          class={section() === "archive" ? "is-current" : ""}
+          class={`${INBOX_SECTION_BUTTON_BASE} ${section() === "archive" ? "is-current bg-accent text-ink font-semibold" : "bg-transparent text-ink-muted font-normal hover:bg-chrome-hover"}`}
           aria-current={section() === "archive" ? "page" : "false"}
           onClick={() => setSection("archive")}
         >
-          Archived
+          {t("knowledge.inboxSectionArchived")}
         </button>
       </nav>
       <Show when={error()}>
-        <div class="inbox-error form-error" role="alert">
+        <div
+          class="inbox-error form-error flex flex-none items-center flex-wrap gap-2 mx-6 my-3 p-3 border border-line-danger rounded-xs text-sm max-[600px]:mx-4"
+          role="alert"
+        >
           <Icon name="info" />
-          <p>{error()}</p>
+          <p class="flex-1 min-w-[min(100%,12rem)] m-0 [overflow-wrap:anywhere]">{error()}</p>
           <button
             type="button"
             class="workspace-action"
             onClick={refresh}
             disabled={props.loading || working()}
           >
-            Refresh Inbox
+            {t("knowledge.inboxRefresh")}
           </button>
         </div>
       </Show>
@@ -362,14 +385,14 @@ export function InboxWorkspace(props: {
       <Show
         when={!props.loading || props.view}
         fallback={
-          <div class="inbox-loading" role="status">
-            <span>Loading your Inbox…</span>
+          <div class="inbox-loading overflow-hidden p-6 text-ink-muted text-sm" role="status">
+            <span>{t("knowledge.inboxLoading")}</span>
             <For each={[0, 1, 2]}>
               {() => (
-                <div aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
+                <div class="grid gap-2 mt-6 py-3" aria-hidden="true">
+                  <i class="block w-[35%] h-2 bg-metadata rounded-xs" />
+                  <i class="block w-[min(72ch,100%)] h-2 bg-metadata rounded-xs" />
+                  <i class="block w-[55%] h-2 bg-metadata rounded-xs" />
                 </div>
               )}
             </For>
@@ -379,32 +402,32 @@ export function InboxWorkspace(props: {
         <Show
           when={visible().length}
           fallback={
-            <div class="inbox-empty empty-workspace">
+            <div class="inbox-empty empty-workspace flex-1 h-auto min-h-[12rem] p-6">
               <Icon name="inbox" />
-              <h3>
+              <h3 class="max-w-[30ch] m-0 text-ink text-lg font-medium">
                 {error()
-                  ? "Your Inbox is unavailable. Try again to check for requests."
+                  ? t("knowledge.inboxUnavailable")
                   : project()
-                    ? "No matching items in this Project."
+                    ? t("knowledge.inboxEmptyProject")
                     : section() === "action"
-                      ? "No decisions need your attention."
+                      ? t("knowledge.inboxEmptyAction")
                       : section() === "archive"
-                        ? "No archived activity."
-                        : "No activity yet."}
+                        ? t("knowledge.inboxEmptyArchive")
+                        : t("knowledge.inboxEmptyActivity")}
               </h3>
               <Show when={!error()}>
                 <p>
                   {project()
-                    ? "Choose another Project or return to all Projects."
+                    ? t("knowledge.inboxEmptyProjectHint")
                     : section() === "action"
-                      ? "Questions and approvals will appear here when they need you."
+                      ? t("knowledge.inboxEmptyActionHint")
                       : section() === "archive"
-                        ? "Archive activity to put it aside without losing its source."
-                        : "Follow Tickets or join a discussion to receive updates."}
+                        ? t("knowledge.inboxEmptyArchiveHint")
+                        : t("knowledge.inboxEmptyActivityHint")}
                 </p>
                 <Show when={project()}>
                   <button type="button" class="workspace-action" onClick={() => setProject("")}>
-                    Show all Projects
+                    {t("knowledge.inboxShowAllProjects")}
                   </button>
                 </Show>
               </Show>
@@ -412,17 +435,21 @@ export function InboxWorkspace(props: {
           }
         >
           <ul
-            class="inbox-items"
+            class="inbox-items flex-1 overflow-y-auto overscroll-contain min-h-0 m-0 px-3 pt-0 pb-4 list-none max-[600px]:px-2 max-[600px]:pb-3"
             ref={list}
             onScroll={(event) => props.onPosition({ scrollTop: event.currentTarget.scrollTop })}
             onKeyDown={keydown}
             aria-keyshortcuts="j k ArrowDown ArrowUp"
-            aria-label={section() === "action" ? "Requests needing you" : "Inbox activity"}
+            aria-label={
+              section() === "action"
+                ? t("knowledge.inboxListRequests")
+                : t("knowledge.inboxListActivity")
+            }
           >
             <For each={visible()} keyed={(item) => item.id}>
               {(item) => (
                 <li
-                  class="inbox-item"
+                  class="inbox-item group/item relative border-b border-line-subtle"
                   data-inbox-id={item().id}
                   data-unread={item().unread ? "true" : "false"}
                   data-needs-action={item().needsAction ? "true" : "false"}
@@ -431,7 +458,7 @@ export function InboxWorkspace(props: {
                 >
                   <button
                     type="button"
-                    class="inbox-open"
+                    class="inbox-open min-w-0 w-full grid grid-cols-[var(--space-5)_minmax(0,1fr)] items-start gap-3 border-0 shadow-none bg-transparent text-inherit [font:inherit] text-start cursor-pointer rounded-xs p-3 group-hover/item:bg-chrome-hover group-focus-within/item:bg-chrome-hover group-data-[needs-action=false]/item:pe-[calc(var(--space-8)*2+var(--space-6))] pointer-coarse:group-data-[needs-action=false]/item:pe-[calc(2*var(--touch-target)+var(--space-6))] max-[600px]:px-2 max-[600px]:gap-2 max-[600px]:group-data-[needs-action=false]/item:pe-2"
                     onFocus={() =>
                       props.onPosition({
                         selectedId: item().id,
@@ -440,7 +467,10 @@ export function InboxWorkspace(props: {
                     }
                     onClick={() => open(item())}
                   >
-                    <span class="inbox-item-mark" aria-hidden="true">
+                    <span
+                      class="inbox-item-mark relative grid place-items-center mt-0.5 size-5 text-ink-muted group-data-[unread=true]/item:text-river-deep group-data-[needs-action=true]/item:text-river-deep group-data-[unread=true]/item:after:content-[''] group-data-[unread=true]/item:after:absolute group-data-[unread=true]/item:after:top-0 group-data-[unread=true]/item:after:right-0 group-data-[unread=true]/item:after:size-1 group-data-[unread=true]/item:after:rounded-pill group-data-[unread=true]/item:after:bg-river-deep"
+                      aria-hidden="true"
+                    >
                       <Icon
                         name={
                           item().target === "conversation"
@@ -455,16 +485,21 @@ export function InboxWorkspace(props: {
                         }
                       />
                     </span>
-                    <span class="inbox-item-content">
-                      <span class="inbox-item-topline">
-                        <strong id={`inbox-ticket-${item().id}`} title={item().ticketTitle}>
+                    <span class="inbox-item-content min-w-0 grid gap-0.5">
+                      <span class="inbox-item-topline flex min-w-0 items-baseline gap-3">
+                        <strong
+                          class="flex-1 min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-md leading-[var(--leading-body)] font-medium group-data-[unread=true]/item:font-semibold group-data-[needs-action=true]/item:font-semibold"
+                          id={`inbox-ticket-${item().id}`}
+                          title={item().ticketTitle}
+                        >
                           {item().ticketTitle}
                         </strong>
                         <time
+                          class="flex-none text-xs tabular-nums text-ink-muted whitespace-nowrap"
                           datetime={item().createdAt}
-                          title={new Date(item().createdAt).toLocaleString()}
+                          title={formatDateTime(item().createdAt)}
                         >
-                          {new Date(item().createdAt).toLocaleString(undefined, {
+                          {formatDateTime(item().createdAt, {
                             month: "short",
                             day: "numeric",
                             hour: "2-digit",
@@ -472,28 +507,34 @@ export function InboxWorkspace(props: {
                           })}
                         </time>
                       </span>
-                      <span class="inbox-preview">
+                      <span class="inbox-preview line-clamp-2 [overflow-wrap:anywhere] max-w-[72ch] text-sm leading-[var(--leading-body)] text-ink-muted">
                         {item().preview.replace(/\[@([^\]]+)\]\(factory-person:[^)]+\)/g, "@$1")}
                       </span>
-                      <span class="inbox-item-meta">
+                      <span class="inbox-item-meta flex items-center gap-x-3 gap-y-1 min-w-0 text-xs leading-[var(--leading-body)] text-ink-muted tabular-nums max-[600px]:group-data-[needs-action=false]/item:min-h-11 max-[600px]:group-data-[needs-action=false]/item:pe-[calc(2*var(--touch-target)+var(--space-3))]">
                         <span
-                          class="inbox-item-context"
+                          class="inbox-item-context flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-[var(--leading-body)] text-ink-muted"
                           title={`${item().projectName} · ${item().title}`}
                         >
                           {item().projectName} · {item().title}
                         </span>
                         <Show when={item().updates > 1}>
-                          <span>{item().updates} updates</span>
+                          <span class="flex-none whitespace-nowrap">
+                            {t("knowledge.inboxUpdatesCount", {
+                              count: formatNumber(item().updates),
+                            })}
+                          </span>
                         </Show>
                         <Show when={pending() === item().id}>
-                          <span role="status">Saving…</span>
+                          <span class="flex-none whitespace-nowrap" role="status">
+                            {t("common.saving")}
+                          </span>
                         </Show>
                         <Show when={item().unread}>
-                          <span class="sr-only">Unread</span>
+                          <span class="sr-only">{t("knowledge.inboxUnread")}</span>
                         </Show>
                         <Show when={item().needsAction}>
-                          <span class="inbox-request-hint">
-                            <span class="sr-only">Open request</span>
+                          <span class="inbox-request-hint inline-flex flex-none whitespace-nowrap items-center gap-1 ms-auto text-river-deep [&>svg]:-rotate-90">
+                            <span class="sr-only">{t("knowledge.inboxOpenRequest")}</span>
                             <Icon name="chevron" />
                           </span>
                         </Show>
@@ -501,14 +542,25 @@ export function InboxWorkspace(props: {
                     </span>
                   </button>
                   <Show when={!item().needsAction}>
-                    <fieldset class="inbox-item-actions" aria-label={`Actions for ${item().title}`}>
+                    <fieldset
+                      class="inbox-item-actions absolute end-3 top-1/2 -translate-y-1/2 flex min-w-0 m-0 p-0 border-0 items-center gap-1 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/item:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/item:pointer-events-auto [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/item:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/item:pointer-events-auto [@media(hover:hover)_and_(pointer:fine)]:group-data-[pending=true]/item:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-data-[pending=true]/item:pointer-events-auto max-[600px]:top-auto max-[600px]:bottom-3 max-[600px]:end-2 max-[600px]:translate-y-0"
+                      aria-label={t("knowledge.inboxActionsFor", { title: item().title })}
+                    >
                       <Show when={!item().archived}>
                         <button
                           type="button"
-                          class="workspace-action inbox-item-action inbox-read"
+                          class={`${INBOX_ITEM_ACTION_CLASS} inbox-read`}
                           disabled={working() || !props.onMark}
-                          data-tooltip={item().unread ? "Mark as read" : "Mark as unread"}
-                          aria-label={`${item().unread ? "Mark read" : "Mark unread"}: ${item().title}`}
+                          data-tip={
+                            item().unread
+                              ? t("knowledge.inboxMarkAsRead")
+                              : t("knowledge.inboxMarkAsUnread")
+                          }
+                          aria-label={
+                            item().unread
+                              ? t("knowledge.inboxMarkReadAria", { title: item().title })
+                              : t("knowledge.inboxMarkUnreadAria", { title: item().title })
+                          }
                           aria-describedby={`inbox-ticket-${item().id}`}
                           aria-keyshortcuts="u"
                           onClick={(event) =>
@@ -524,10 +576,18 @@ export function InboxWorkspace(props: {
                       </Show>
                       <button
                         type="button"
-                        class="workspace-action inbox-item-action inbox-archive"
+                        class={`${INBOX_ITEM_ACTION_CLASS} inbox-archive`}
                         disabled={working() || !props.onMark}
-                        data-tooltip={item().archived ? "Move to Activity" : "Archive"}
-                        aria-label={`${item().archived ? "Move to Activity" : "Archive"}: ${item().title}`}
+                        data-tip={
+                          item().archived
+                            ? t("knowledge.inboxMoveToActivity")
+                            : t("knowledge.inboxArchive")
+                        }
+                        aria-label={
+                          item().archived
+                            ? t("knowledge.inboxMoveToActivityAria", { title: item().title })
+                            : t("knowledge.inboxArchiveAria", { title: item().title })
+                        }
                         aria-describedby={`inbox-ticket-${item().id}`}
                         aria-keyshortcuts={item().archived ? undefined : "e"}
                         onClick={(event) =>

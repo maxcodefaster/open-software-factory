@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 import type { LearningView } from "#conversation-domain/learning";
 import { APIRequestError } from "../api-client";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import {
   decideLearning,
   getLearning,
@@ -12,6 +13,7 @@ import {
 import { serverCall } from "../server-functions/result";
 import {
   SettingsAuthorityBadge,
+  SettingsCardSkeleton,
   type SettingsScopeOption,
   SettingsScopeTabs,
 } from "../ui/settings-controls";
@@ -29,11 +31,11 @@ export function LearningSettings(props: {
   const scopes = createMemo((): SettingsScopeOption<InsightsScope>[] => {
     const items: SettingsScopeOption<InsightsScope>[] = [];
     if (effectiveProjectID()) {
-      items.push({ id: "project", label: "Shared Project work" });
-      items.push({ id: "personal", label: "My private work" });
+      items.push({ id: "project", label: t("knowledge.learningScopeTabProject") });
+      items.push({ id: "personal", label: t("knowledge.learningScopeTabPersonal") });
     }
     if (props.systemManager || !effectiveProjectID()) {
-      items.push({ id: "system", label: "Factory overview" });
+      items.push({ id: "system", label: t("knowledge.learningScopeTabSystem") });
     }
     return items;
   });
@@ -42,36 +44,36 @@ export function LearningSettings(props: {
     const current = view();
     if (selectedScope() === "system") {
       return {
-        label: "Factory overview",
+        label: t("knowledge.learningScopeTabSystem"),
         tone: "system" as const,
-        detail: "Installation-wide 28-day summary.",
+        detail: t("knowledge.learningAuthoritySystemDetail"),
       };
     }
     if (personal()) {
       return {
-        label: "Private scope",
+        label: t("knowledge.learningAuthorityPrivateLabel"),
         tone: "personal" as const,
-        detail: "Private learning from your work; nothing is shared without your decision.",
+        detail: t("knowledge.learningAuthorityPrivateDetail"),
       };
     }
     if (!current) {
       return {
-        label: "Loading…",
+        label: t("common.loading"),
         tone: "readonly" as const,
-        detail: "Loading learning scope permissions…",
+        detail: t("knowledge.learningAuthorityLoadingDetail"),
       };
     }
     if (!current.canManage) {
       return {
-        label: "View only",
+        label: t("knowledge.learningAuthorityViewOnly"),
         tone: "readonly" as const,
-        detail: "Project Manager access required to change shared learning settings.",
+        detail: t("knowledge.learningAuthorityViewOnlyDetail"),
       };
     }
     return {
-      label: "Managing Project",
+      label: t("knowledge.learningAuthorityManagingProject"),
       tone: "project" as const,
-      detail: "Changes apply to shared Project learning.",
+      detail: t("knowledge.learningAuthorityManagingDetail"),
     };
   };
 
@@ -111,7 +113,7 @@ export function LearningSettings(props: {
         error:
           cause instanceof APIRequestError
             ? plainErrorMessage(cause.message)
-            : "Self-learning status could not be loaded. Check your connection and refresh.",
+            : t("knowledge.learningLoadFailed"),
       }),
     );
   });
@@ -162,7 +164,7 @@ export function LearningSettings(props: {
     key: string,
     run: (id: string) => Promise<unknown>,
     focus?: (result: unknown) => string | undefined,
-    saved = "Saved",
+    saved = t("knowledge.learningSaved"),
   ) {
     if (busy()) return;
     if (retry?.key !== key) retry = { key, commandId: crypto.randomUUID() };
@@ -187,18 +189,18 @@ export function LearningSettings(props: {
         setError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "The command is unconfirmed. Retry the same action or refresh.",
+            : t("knowledge.learningCommandUnconfirmed"),
         );
     } finally {
       if (generation === epoch) setBusy(false);
     }
   }
   return (
-    <div class="work-settings">
+    <div class="work-settings grid min-w-0 gap-4">
       <div class="settings-scope-bar">
         <Show when={scopes().length > 1}>
           <SettingsScopeTabs
-            label="Self-Learning scope"
+            label={t("knowledge.learningScopeTabsLabel")}
             options={scopes()}
             value={selectedScope()}
             onChange={(next) => setSelectedScope(next)}
@@ -213,19 +215,22 @@ export function LearningSettings(props: {
         </div>
       </div>
       <Show when={error()}>
-        <p class="work-error" role="alert">
+        <p class="work-error leading-[var(--leading-body)] text-danger" role="alert">
           {error()}{" "}
           <button
             type="button"
             class="text-button"
             onClick={() => setRevision((value) => value + 1)}
           >
-            Refresh observations
+            {t("knowledge.learningRefreshObservations")}
           </button>
         </p>
       </Show>
       <Show when={notice()}>
-        <p class="work-note" role="status">
+        <p
+          class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted"
+          role="status"
+        >
           {notice()}
         </p>
       </Show>
@@ -233,13 +238,9 @@ export function LearningSettings(props: {
         when={view()}
         fallback={
           <Show when={!error()}>
-            <div
-              class="settings-loading-skeleton"
-              role="status"
-              aria-label="Loading self-learning"
-              aria-busy="true"
-            >
-              Loading self-learning…
+            <div class="grid gap-5">
+              <SettingsCardSkeleton rows={3} label={t("knowledge.learningLoading")} />
+              <SettingsCardSkeleton rows={2} />
             </div>
           </Show>
         }
@@ -308,7 +309,7 @@ export function LearningSettings(props: {
                     }),
                   ),
                 undefined,
-                "Review requested. It starts within a minute.",
+                t("knowledge.learningReviewRequestedNotice"),
               );
             }}
             onDecide={(id, decision, releasePrivate, editDigest) =>

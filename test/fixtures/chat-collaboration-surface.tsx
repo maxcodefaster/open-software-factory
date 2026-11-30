@@ -132,7 +132,7 @@ function Surface() {
     groupConversationActivities(conversationTimeline([], messages())),
   );
   return (
-    <main class="factory-desktop agent-is-open" data-background="river-landscape">
+    <main class="factory-desktop agent-is-open" data-background="seaport-at-sunrise">
       <header class="factory-topbar">
         <span class="context-button">Chat collaboration · scripted test data</span>
       </header>

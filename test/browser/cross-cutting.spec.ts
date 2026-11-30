@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   database = createDatabase(1);
   projectID = crypto.randomUUID();
   await database.client`INSERT INTO factory.project(id,slug,name,repository_url,default_branch,actor_template_path,created_by,desktop_background_key)
-    VALUES(${projectID},${`cross-${projectID.slice(0, 8)}`},'Cross cutting','https://example.invalid/cross.git','main','.factory/actor-template.json',${userID},'river-landscape')`;
+    VALUES(${projectID},${`cross-${projectID.slice(0, 8)}`},'Cross cutting','https://example.invalid/cross.git','main','.factory/actor-template.json',${userID},'seaport-at-sunrise')`;
   await database.client`INSERT INTO factory.ticket(id,project_id,title,state,created_by)
     VALUES(${crypto.randomUUID()},${projectID},'Cross cutting ticket','ready',${userID})`;
 });

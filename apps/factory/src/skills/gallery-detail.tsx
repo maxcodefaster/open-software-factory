@@ -6,13 +6,46 @@ import type {
   SkillScope,
 } from "#conversation-domain/skill-library";
 import type { SkillRole } from "#conversation-domain/skills";
+import { t } from "../i18n/client";
 import { LibraryCoverPicker } from "../library-covers/picker";
 import { SettingsDialog } from "../ui/settings-dialog";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import { type ChooseSkill, SkillChoiceControls } from "./choice-controls";
 import { skillCover } from "./cover";
-import { skillAvailability, skillRoleLabel, skillScopeLabel } from "./gallery-state";
+import { skillAvailability } from "./gallery-state";
 import { SkillRevisionDetails, SkillRevisionSource } from "./revision-details";
+
+function localizedSkillRole(role: SkillRole) {
+  return role === "planning" ? t("settingsOps.rolePlanning") : t("settingsOps.roleBuild");
+}
+
+function localizedSkillScope(scope: SkillScope) {
+  return scope === "personal"
+    ? t("settingsOps.scopeOnlyMe")
+    : scope === "project"
+      ? t("settingsOps.scopeProject")
+      : t("settingsOps.scopeFactory");
+}
+
+function localizedAvailabilityLabel(state: ReturnType<typeof skillAvailability>) {
+  if (!state.compatible) return t("settingsOps.skillsAvailabilityIncompatible");
+  const source = state.effective?.scope;
+  if (state.required) {
+    return t("settingsOps.skillsAvailabilityRequiredBy", {
+      scope: localizedSkillScope(source ?? "system"),
+    });
+  }
+  if (state.enabled) {
+    return source === "personal"
+      ? t("settingsOps.skillsAvailabilityOnPersonal")
+      : t("settingsOps.skillsAvailabilityOnDefault", {
+          scope: localizedSkillScope(source ?? "system"),
+        });
+  }
+  return source === "personal"
+    ? t("settingsOps.skillsAvailabilityOffPersonal")
+    : t("settingsOps.skillsAvailabilityOff");
+}
 
 export function SkillGalleryDetail(props: {
   entry: SkillLibraryEntry;
@@ -53,8 +86,8 @@ export function SkillGalleryDetail(props: {
   const canEdit = () => props.entry.editable;
   return (
     <section
-      class="skill-gallery-detail"
-      aria-label="Skill details"
+      class="skill-gallery-detail min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain p-1 [overflow-wrap:anywhere] [scrollbar-color:var(--line-strong)_transparent] [scrollbar-width:thin] animate-[window-in_var(--duration-normal)_var(--ease-enter)] motion-reduce:animate-none"
+      aria-label={t("settingsOps.skillsDetailAria")}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !(event.target instanceof HTMLSelectElement)) {
           event.preventDefault();
@@ -63,23 +96,27 @@ export function SkillGalleryDetail(props: {
         }
       }}
     >
-      <header class="skill-detail-heading">
+      <header class="skill-detail-heading mb-6 grid grid-cols-[150px_minmax(0,1fr)] items-center gap-6 @max-[680px]/skill-library:grid-cols-[110px_minmax(0,1fr)] @max-[440px]/skill-library:grid-cols-[90px_minmax(0,1fr)] @max-[440px]/skill-library:gap-5">
         <img
-          class="skill-cover"
+          class="skill-cover block aspect-[3/4] h-auto w-full rounded-xs object-cover shadow-[0_5px_12px_color-mix(in_srgb,var(--color-ink)_13%,transparent)]"
           src={skillCover(props.entry.id, props.entry.cover)}
           width="384"
           height="512"
           alt=""
           decoding="async"
         />
-        <div class="skill-detail-introduction">
+        <div class="skill-detail-introduction [&>p]:mt-3 [&>p]:max-w-[48ch] [&>p]:text-md @max-[440px]/skill-library:[&>p]:text-sm">
           <div class="workspace-heading">
-            <h3 class="workspace-heading-title" tabindex="-1" ref={props.onHeading}>
+            <h3
+              class="workspace-heading-title w-fit max-w-full text-[32px]! leading-[var(--leading-label)] tracking-[var(--tracking-tight)] @max-[440px]/skill-library:text-2xl!"
+              tabindex="-1"
+              ref={props.onHeading}
+            >
               {state().revision?.content.name}
             </h3>
-            <WorkspaceActionBar label="Skill actions">
+            <WorkspaceActionBar label={t("settingsOps.skillsActionsAria")}>
               <button type="button" class="workspace-action" onClick={props.onClose}>
-                Back to library
+                {t("settingsOps.backToLibrary")}
               </button>
               <Show when={canEdit()}>
                 <button
@@ -87,26 +124,26 @@ export function SkillGalleryDetail(props: {
                   class="workspace-action"
                   data-primary="true"
                   disabled={props.busy || props.hasDraft}
-                  title={
-                    props.hasDraft ? "Resume or discard your existing draft first." : undefined
-                  }
+                  title={props.hasDraft ? t("settingsOps.skillsEditDraftBlockedTitle") : undefined}
                   onClick={() => props.onEdit(props.entry)}
                 >
-                  Edit skill
+                  {t("settingsOps.skillsEditSkill")}
                 </button>
               </Show>
             </WorkspaceActionBar>
           </div>
           <p>{state().revision?.content.description}</p>
           <Show when={canEdit() && props.hasDraft}>
-            <p class="skill-detail-origin" role="status">
-              Resume or discard your existing draft before editing this skill.
+            <p class="skill-detail-origin mt-4! text-xs! text-ink-muted" role="status">
+              {t("settingsOps.skillsEditDraftBlockedThis")}
             </p>
           </Show>
-          <p class="skill-detail-origin">
+          <p class="skill-detail-origin mt-4! text-xs! text-ink-muted">
             {props.entry.scope === "personal"
-              ? "Personal library"
-              : `${skillScopeLabel(props.entry.scope)} library`}
+              ? t("settingsOps.skillsPersonalLibrary")
+              : t("settingsOps.skillsScopeLibrary", {
+                  scope: localizedSkillScope(props.entry.scope),
+                })}
           </p>
           <For
             each={roles().filter(
@@ -115,9 +152,16 @@ export function SkillGalleryDetail(props: {
             )}
           >
             {(role) => (
-              <p class="skill-state" data-state="required">
-                {skillRoleLabel(role)} ·{" "}
-                {skillAvailability(props.entry, props.view.choices, props.scope, role).label}
+              <p
+                class="skill-state mt-3! inline-block text-xs! leading-[var(--leading-body)] text-ink-muted data-[state=enabled]:rounded-xs data-[state=enabled]:bg-accent data-[state=enabled]:px-2 data-[state=enabled]:py-0.5 data-[state=enabled]:text-river-deep data-[state=required]:rounded-xs data-[state=required]:bg-accent data-[state=required]:px-2 data-[state=required]:py-0.5 data-[state=required]:text-river-deep"
+                data-state="required"
+              >
+                {t("settingsOps.skillsRequiredRoleStatus", {
+                  role: localizedSkillRole(role),
+                  status: localizedAvailabilityLabel(
+                    skillAvailability(props.entry, props.view.choices, props.scope, role),
+                  ),
+                })}
               </p>
             )}
           </For>
@@ -141,14 +185,14 @@ export function SkillGalleryDetail(props: {
           ).size > 1
         }
       >
-        <label class="skill-reading-role">
-          Read version for
+        <label class="skill-reading-role mx-auto mt-4 w-full max-w-[65ch] text-ink-muted">
+          {t("settingsOps.skillsReadVersionFor")}
           <select
             value={readingRole()}
             onChange={(event) => setReading(event.currentTarget.value as SkillRole)}
           >
             <For each={roles()}>
-              {(role) => <option value={role}>{skillRoleLabel(role)}</option>}
+              {(role) => <option value={role}>{localizedSkillRole(role)}</option>}
             </For>
           </select>
         </label>
@@ -164,16 +208,23 @@ export function SkillGalleryDetail(props: {
           />
         )}
       </Show>
-      <section class="skill-availability" aria-label="Skill availability">
+      <section
+        class="skill-availability mx-auto mt-5 w-full max-w-[65ch] border-y border-line-subtle py-4"
+        aria-label={t("settingsOps.skillsAvailabilityAria")}
+      >
         <h4>
           {props.scope === "personal"
-            ? `For you${props.projectName ? ` in ${props.projectName}` : ""}`
+            ? props.projectName
+              ? t("settingsOps.availabilityForYouInProject", { project: props.projectName })
+              : t("settingsOps.availabilityForYou")
             : props.scope === "project"
-              ? `Defaults for ${props.projectName ?? "this Project"}`
-              : "Defaults for everyone in Factory"}
+              ? t("settingsOps.availabilityProjectDefaults", {
+                  project: props.projectName ?? t("settingsOps.scopeThisProjectLower"),
+                })
+              : t("settingsOps.availabilityFactoryDefaults")}
         </h4>
         <Show when={props.scope !== "system" && !props.projectId}>
-          <p>Select a Project to enable skills. Your personal library spans Projects.</p>
+          <p>{t("settingsOps.skillsSelectProjectHint")}</p>
         </Show>
         <For each={roles()}>
           {(role) => (
@@ -188,11 +239,12 @@ export function SkillGalleryDetail(props: {
             />
           )}
         </For>
-        <p class="skill-help">
+        <p class="skill-help mt-4 text-ink-muted">
           {state().revision?.content.manualOnly
-            ? `Manual only. Invoke /${state().revision?.content.key} explicitly to load it.`
-            : "Enabled skills are available when relevant, not guaranteed to load."}{" "}
-          Changes apply to new work only.
+            ? t("settingsOps.skillsHelpManualOnly", {
+                key: state().revision?.content.key ?? "",
+              })
+            : t("settingsOps.skillsHelpAutomatic")}
         </p>
       </section>
       <Show when={state().revision}>
@@ -205,20 +257,22 @@ export function SkillGalleryDetail(props: {
         )}
       </Show>
       <Show when={canEdit() && props.hasDraft}>
-        <p class="skill-help">
-          Resume or discard your existing draft before editing another skill.
+        <p class="skill-help mt-4 text-ink-muted">
+          {t("settingsOps.skillsEditDraftBlockedAnother")}
         </p>
       </Show>
       <Show when={props.entry.scope === "personal" && props.scope === "personal"}>
-        <section class="settings-section skill-sharing">
+        <section class="settings-section skill-sharing mx-auto mt-5 w-full max-w-[65ch] [&>:not(summary)]:mt-3">
           <div class="settings-rows">
             <div class="settings-row">
               <div class="settings-row-copy">
-                <strong>Share this skill</strong>
+                <strong>{t("settingsOps.skillsShareTitle")}</strong>
                 <small>
                   {pending()
-                    ? "Awaiting manager review of this exact version."
-                    : `Propose v${state().latest?.revision} for manager review as a separate shared copy.`}
+                    ? t("settingsOps.skillsSharePendingDesc")
+                    : t("settingsOps.skillsShareProposeDesc", {
+                        version: state().latest?.revision ?? "",
+                      })}
                 </small>
               </div>
               <div class="settings-row-control">
@@ -228,41 +282,50 @@ export function SkillGalleryDetail(props: {
                   disabled={props.busy}
                   onClick={() => setShareOpen(true)}
                 >
-                  {pending() ? "Sharing proposed" : "Share skill"}
+                  {pending()
+                    ? t("settingsOps.skillsShareProposedBtn")
+                    : t("settingsOps.skillsShareBtn")}
                 </button>
               </div>
             </div>
           </div>
           <SettingsDialog
             open={shareOpen()}
-            title="Share this skill"
-            subtitle={`Propose v${state().latest?.revision} for manager review.`}
+            title={t("settingsOps.skillsShareTitle")}
+            subtitle={t("settingsOps.skillsShareDialogSubtitle", {
+              version: state().latest?.revision ?? "",
+            })}
             onClose={() => setShareOpen(false)}
           >
             <p>
-              Propose v{state().latest?.revision} for manager review. Acceptance creates a separate
-              shared copy, without sharing your other private versions or enabling the copy.
+              {t("settingsOps.skillsShareDialogBody", {
+                version: state().latest?.revision ?? "",
+              })}
             </p>
             <label class="control-field">
-              Share with
+              {t("settingsOps.shareWith")}
               <select
-                aria-label={`${state().latest?.content.name} sharing scope`}
+                aria-label={t("settingsOps.skillsShareScopeAria", {
+                  name: state().latest?.content.name ?? "",
+                })}
                 value={target()}
                 disabled={props.busy}
                 onChange={(event) => setTarget(event.currentTarget.value as "project" | "system")}
               >
                 <Show when={props.projectId}>
-                  <option value="project">{props.projectName ?? "This Project"}</option>
+                  <option value="project">
+                    {props.projectName ?? t("settingsOps.scopeThisProject")}
+                  </option>
                 </Show>
-                <option value="system">Factory</option>
+                <option value="system">{t("settingsOps.scopeFactory")}</option>
               </select>
             </label>
             <Show when={pending()}>
-              <p>Awaiting manager review of this exact version.</p>
+              <p>{t("settingsOps.skillsSharePendingDesc")}</p>
             </Show>
             <div class="control-actions">
               <button type="button" class="quiet-button" onClick={() => setShareOpen(false)}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -273,46 +336,51 @@ export function SkillGalleryDetail(props: {
                   setShareOpen(false);
                 }}
               >
-                {pending() ? "Sharing proposed" : "Propose sharing"}
+                {pending()
+                  ? t("settingsOps.skillsShareProposedBtn")
+                  : t("settingsOps.skillsProposeSharingBtn")}
               </button>
             </div>
           </SettingsDialog>
         </section>
       </Show>
       <Show when={props.entry.revisions.length > 1}>
-        <section class="settings-section skill-version-history">
+        <section class="settings-section skill-version-history mx-auto mt-5 w-full max-w-[65ch] [&_section]:mt-3">
           <div class="settings-rows">
             <div class="settings-row">
               <div class="settings-row-copy">
-                <strong>Version history</strong>
+                <strong>{t("settingsOps.skillsVersionHistoryTitle")}</strong>
                 <small>
-                  {props.entry.revisions.length} immutable versions. Viewing history never adopts a
-                  version.
+                  {t("settingsOps.skillsVersionHistoryDesc", {
+                    count: props.entry.revisions.length,
+                  })}
                 </small>
               </div>
               <div class="settings-row-control">
                 <button type="button" class="quiet-button" onClick={() => setHistoryOpen(true)}>
-                  View history
+                  {t("settingsOps.viewHistory")}
                 </button>
               </div>
             </div>
           </div>
           <SettingsDialog
             open={historyOpen()}
-            title={`Version history · ${props.entry.revisions.length} versions`}
-            subtitle="Published versions are immutable. Viewing history never adopts a version."
+            title={t("settingsOps.skillsVersionHistoryDialogTitle", {
+              count: props.entry.revisions.length,
+            })}
+            subtitle={t("settingsOps.skillsVersionHistoryDialogSubtitle")}
             wide
             onClose={() => setHistoryOpen(false)}
             footer={
               <button type="button" class="primary-button" onClick={() => setHistoryOpen(false)}>
-                Done
+                {t("common.done")}
               </button>
             }
           >
             <For each={props.entry.revisions}>
               {(revision) => (
                 <section>
-                  <h4>Version {revision.revision}</h4>
+                  <h4>{t("settingsOps.skillsVersionHeading", { version: revision.revision })}</h4>
                   <SkillRevisionDetails revision={revision} />
                 </section>
               )}

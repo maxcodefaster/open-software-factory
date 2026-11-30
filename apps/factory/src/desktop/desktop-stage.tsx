@@ -8,6 +8,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { t } from "../i18n/client";
 import { ticketReference } from "../projects/ticket-content";
 import { type ContextMenuItem, ContextMenuPopover, createContextMenu } from "../ui/context-menu";
 import { CopyButton } from "../ui/feedback";
@@ -17,8 +18,8 @@ import { DesktopRuntimePanes } from "./desktop-runtime-panes";
 import {
   planSplitDrop,
   resolveSplitLayout,
-  shouldSwapForLeftSlot,
   type SplitPaneSlot,
+  shouldSwapForLeftSlot,
 } from "./desktop-space-state";
 import type { DocumentWindowModel } from "./document-window-model";
 import { isSettingsTabActive } from "./document-window-model";
@@ -83,7 +84,7 @@ export function DesktopStage(props: {
   const space = () => doc.desktopSpace();
   const ticketRef = () => {
     const id = doc.detail()?.ticket.id ?? doc.activeWorkspaceTab()?.ticketID;
-    return id ? ticketReference(id) : "Ticket";
+    return id ? ticketReference(id) : t("desktop.ticket");
   };
 
   const layout = createMemo(() =>
@@ -115,7 +116,7 @@ export function DesktopStage(props: {
   const hasTicketPreview = () =>
     Boolean(doc.selectedChange() && doc.ticketPreviewTarget(doc.selectedChange()?.id));
   const hasTicketIDE = () => Boolean(doc.selectedChange() && doc.canDevelopProject());
-  const projectName = () => doc.selectedProject()?.name ?? "Project";
+  const projectName = () => doc.selectedProject()?.name ?? t("desktop.project");
 
   function expandPane(slot: SplitPaneSlot) {
     doc.setPanesSwapped(false);
@@ -207,7 +208,7 @@ export function DesktopStage(props: {
         items.push({
           kind: "action",
           id: "swap",
-          label: "Swap Left ↔ Right",
+          label: t("desktop.swapLeftRight"),
           onSelect: doc.swapPanes,
         });
       }
@@ -215,7 +216,7 @@ export function DesktopStage(props: {
         {
           kind: "action",
           id: "expand",
-          label: "Expand to full width",
+          label: t("desktop.expandToFullWidth"),
           onSelect: () => expandPane(slot),
         },
         { kind: "separator", id: "sep-close" },
@@ -224,11 +225,11 @@ export function DesktopStage(props: {
     items.push({
       kind: "action",
       id: "close",
-      label: "Close window",
+      label: t("desktop.closeWindow"),
       icon: "close",
       onSelect: () => closePane(slot),
     });
-    headerMenu.open(event, "Window actions", items);
+    headerMenu.open(event, t("desktop.windowActionsAria"), items);
   }
 
   function isDockDrag(event: DragEvent): boolean {
@@ -363,17 +364,17 @@ export function DesktopStage(props: {
       case "ticket":
         return ticketRef();
       case "wiki":
-        return `Wiki · ${projectName()}`;
+        return t("desktop.wikiProjectTitle", { project: projectName() });
       case "settings":
-        return "Settings";
+        return t("common.settings");
       case "trash":
-        return "Trash";
+        return t("common.trash");
       case "ticket-draft":
-        return "New ticket";
+        return t("desktop.newTicket");
       case "epic-proposal":
-        return "Epic proposal";
+        return t("desktop.epicProposal");
       default:
-        return "Workspace";
+        return t("desktop.workspace");
     }
   };
 
@@ -400,7 +401,7 @@ export function DesktopStage(props: {
   return (
     /* biome-ignore lint/a11y/noStaticElementInteractions: Desktop stage acts as a drop target for drag-to-split tiles; keyboard users split via actions and shortcuts. */
     <div
-      class="desktop-stage"
+      class="desktop-stage data-[dock-dragging=true]:[&_iframe]:pointer-events-none has-[.home-wallpaper-anchor_.floating-menu]:pointer-events-none has-[.home-wallpaper-anchor_.floating-menu]:z-[calc(var(--layer-modal)+1)]"
       data-space={space()}
       data-split={layout().split ? "true" : "false"}
       data-dock-dragging={dockDragActive() || dropSide() ? "true" : undefined}
@@ -413,12 +414,25 @@ export function DesktopStage(props: {
       {/* Frosted Drag-to-Split / Drag-to-Swap Drop-Zone Overlay */}
       <Show when={dropSide()}>
         {(side) => (
-          <div class="stage-drop-overlay" aria-hidden="true">
-            <div class="stage-drop-zone" data-active={side() === "left" ? "true" : "false"}>
-              <span class="stage-drop-pill">Drop Left</span>
+          <div
+            class="stage-drop-overlay pointer-events-none absolute inset-2 z-[var(--layer-modal)] grid grid-cols-2 gap-3"
+            aria-hidden="true"
+          >
+            <div
+              class="stage-drop-zone group/drop grid place-items-center rounded-window border-[1.5px] border-dashed border-glass-border-strong bg-[color-mix(in_srgb,var(--material-chrome)_52%,transparent)] [backdrop-filter:var(--backdrop-control)] transition-[background-color,border-color,box-shadow,transform] duration-150 ease-standard data-[active=true]:border-solid data-[active=true]:border-river-deep data-[active=true]:bg-[color-mix(in_srgb,var(--color-river-deep)_18%,var(--material-chrome))] data-[active=true]:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-river-deep)_34%,transparent),var(--shadow-window)]"
+              data-active={side() === "left" ? "true" : "false"}
+            >
+              <span class="stage-drop-pill glass-popover rounded-pill border-glass-border-strong px-4 py-2 font-sans text-sm font-semibold leading-[1.2] text-ink group-data-[active=true]/drop:scale-[1.04] group-data-[active=true]/drop:border-[color-mix(in_srgb,var(--color-river-deep)_64%,white_36%)] group-data-[active=true]/drop:bg-river-deep group-data-[active=true]/drop:[background-image:var(--material-primary-sheen)] group-data-[active=true]/drop:text-ink-inverse group-data-[active=true]/drop:shadow-primary">
+                {t("desktop.dropLeft")}
+              </span>
             </div>
-            <div class="stage-drop-zone" data-active={side() === "right" ? "true" : "false"}>
-              <span class="stage-drop-pill">Drop Right</span>
+            <div
+              class="stage-drop-zone group/drop grid place-items-center rounded-window border-[1.5px] border-dashed border-glass-border-strong bg-[color-mix(in_srgb,var(--material-chrome)_52%,transparent)] [backdrop-filter:var(--backdrop-control)] transition-[background-color,border-color,box-shadow,transform] duration-150 ease-standard data-[active=true]:border-solid data-[active=true]:border-river-deep data-[active=true]:bg-[color-mix(in_srgb,var(--color-river-deep)_18%,var(--material-chrome))] data-[active=true]:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-river-deep)_34%,transparent),var(--shadow-window)]"
+              data-active={side() === "right" ? "true" : "false"}
+            >
+              <span class="stage-drop-pill glass-popover rounded-pill border-glass-border-strong px-4 py-2 font-sans text-sm font-semibold leading-[1.2] text-ink group-data-[active=true]/drop:scale-[1.04] group-data-[active=true]/drop:border-[color-mix(in_srgb,var(--color-river-deep)_64%,white_36%)] group-data-[active=true]/drop:bg-river-deep group-data-[active=true]/drop:[background-image:var(--material-primary-sheen)] group-data-[active=true]/drop:text-ink-inverse group-data-[active=true]/drop:shadow-primary">
+                {t("desktop.dropRight")}
+              </span>
             </div>
           </div>
         )}
@@ -450,11 +464,11 @@ export function DesktopStage(props: {
             <WindowHeader
               slot="board"
               icon="home"
-              title={`Home · ${projectName()}`}
+              title={t("desktop.homeProjectTitle", { project: projectName() })}
               split={layout().split}
               onSwap={doc.swapPanes}
               onClose={() => closePane("board")}
-              closeLabel="Close Home pane"
+              closeLabel={t("desktop.closeHomePane")}
               onContextMenu={(event) => openHeaderContextMenu(event, "board")}
             />
           </Show>
@@ -482,10 +496,10 @@ export function DesktopStage(props: {
                 {(url) => (
                   <CopyButton
                     value={url()}
-                    label="Copy link"
+                    label={t("desktop.copyLink")}
                     class="workspace-action"
                     iconOnly
-                    errorMessage="Could not copy link. Copy the URL from your browser's address bar."
+                    errorMessage={t("desktop.copyLinkError")}
                   />
                 )}
               </Show>
@@ -494,7 +508,7 @@ export function DesktopStage(props: {
             draggable={canSwapSplit()}
             onSwap={canSwapSplit() ? doc.swapPanes : undefined}
             onClose={() => closePane("document")}
-            closeLabel={space() === "ticket" ? "Close Ticket" : "Close window"}
+            closeLabel={space() === "ticket" ? t("desktop.closeTicket") : t("desktop.closeWindow")}
             onContextMenu={(event) => openHeaderContextMenu(event, "document")}
           />
 
@@ -505,7 +519,10 @@ export function DesktopStage(props: {
               keyed={(tab) => tab.id}
             >
               {(tab) => (
-                <div class="settings-tab-panel" hidden={!isSettingsTabActive(doc, tab().id)}>
+                <div
+                  class="settings-tab-panel col-span-full h-full min-h-0 overflow-auto [&[hidden]]:hidden"
+                  hidden={!isSettingsTabActive(doc, tab().id)}
+                >
                   <SettingsWorkspace
                     active={isSettingsTabActive(doc, tab().id) && paneVisible("document")}
                     userID={doc.bootstrap.session.user.id}

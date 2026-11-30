@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 
 export function AttachmentFiles(props: {
@@ -39,13 +40,16 @@ export function AttachmentFiles(props: {
     resize?.disconnect();
   });
   return (
-    <div class={`attachment-files${props.horizontal ? " attachment-strip" : ""}`} ref={shell}>
+    <div
+      class={`attachment-files min-w-0 w-full basis-full ${props.horizontal ? "attachment-strip flex items-center gap-1" : "block"}`}
+      ref={shell}
+    >
       <Show when={props.horizontal && overflow()}>
         <button
           type="button"
-          class="quiet-button attachment-scroll attachment-scroll-back"
-          aria-label="Scroll attachments left"
-          title="Scroll attachments left"
+          class="quiet-button attachment-scroll attachment-scroll-back grid place-items-center flex-none size-[var(--control-height)] p-1 rounded-control cursor-pointer max-[480px]:hidden [&>svg]:size-[var(--control-icon-size)] [&>svg]:rotate-90"
+          aria-label={t("common.attachmentScrollLeft")}
+          title={t("common.attachmentScrollLeft")}
           aria-controls={id}
           disabled={!left()}
           onClick={() => scroll(-1)}
@@ -54,8 +58,12 @@ export function AttachmentFiles(props: {
         </button>
       </Show>
       <ul
-        class="attachment-pending-list"
-        aria-label="Prepared attachments"
+        class={`attachment-pending-list gap-2 m-0 list-none ${
+          props.horizontal
+            ? "flex flex-1 flex-nowrap min-w-0 overflow-x-auto overscroll-x-contain p-1 scroll-px-1 [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[2px]"
+            : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] basis-full p-0"
+        }`}
+        aria-label={t("common.attachmentPreparedListAria")}
         id={id}
         tabindex={props.horizontal ? 0 : undefined}
         ref={(element) => {
@@ -82,9 +90,9 @@ export function AttachmentFiles(props: {
       <Show when={props.horizontal && overflow()}>
         <button
           type="button"
-          class="quiet-button attachment-scroll attachment-scroll-next"
-          aria-label="Scroll attachments right"
-          title="Scroll attachments right"
+          class="quiet-button attachment-scroll attachment-scroll-next grid place-items-center flex-none size-[var(--control-height)] p-1 rounded-control cursor-pointer max-[480px]:hidden [&>svg]:size-[var(--control-icon-size)] [&>svg]:-rotate-90"
+          aria-label={t("common.attachmentScrollRight")}
+          title={t("common.attachmentScrollRight")}
           aria-controls={id}
           disabled={!right()}
           onClick={() => scroll(1)}

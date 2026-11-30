@@ -7,12 +7,15 @@ import {
   ChangeAgentActivityGroup,
   ChangeAgentMessage,
   ConversationEntryCard,
+  MARKDOWN_BODY_CLASS,
 } from "../conversation-components";
 import type { SpecProposalSnapshot } from "../conversation-proposal-diff";
 import { markdownHTML } from "../editor/client";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { repositoryLink } from "../knowledge/source-link";
 import type { ConversationView } from "../project-agent/contracts";
+import { ticketReference } from "../projects/ticket-content";
 import type { AssistantPanelModel, InterviewReplyTarget } from "./assistant-panel-model";
 import { resolveTimelineItemChapter, type TicketNarrativeStage } from "./desktop-space-state";
 import { OrchestratorActionCards } from "./orchestrator-chrome";
@@ -21,25 +24,36 @@ import {
   OrchestratorPulseWelcome,
   OrchestratorTicketCardRow,
 } from "./orchestrator-objects";
-import { ticketReference } from "../projects/ticket-content";
 
 const ticketProposalSchema = z.object({
   title: z.string().max(200),
   description: z.string().max(10_000),
 });
 
+function chapterLabel(stage: TicketNarrativeStage): string {
+  switch (stage) {
+    case "Planning":
+      return t("desktop.chapterPlanning");
+    case "Implementation":
+      return t("desktop.chapterImplementation");
+    case "Review & revisions":
+      return t("desktop.chapterReviewRevisions");
+  }
+}
+
 function autoTransitionMilestoneLabel(
   entry: ConversationView["entries"][number],
 ): string | undefined {
   if (entry.kind !== "user-message" || entry.actor !== "user") return undefined;
   const text = entry.body.trim();
-  if (text.startsWith("Plan this Ticket:")) return "Planning started";
+  if (text.startsWith("Plan this Ticket:")) return t("desktop.milestonePlanningStarted");
   if (
     text.startsWith("Prepare the technical design for the saved product specification") ||
     text.startsWith("Prepare the technical design for the confirmed product specification")
   )
-    return "Technical design started";
-  if (text === "Start a requirements interview for this Ticket.") return "Clarification started";
+    return t("desktop.milestoneTechnicalDesignStarted");
+  if (text === "Start a requirements interview for this Ticket.")
+    return t("desktop.milestoneClarificationStarted");
   return undefined;
 }
 
@@ -78,7 +92,7 @@ function reviewRequirements(
       : []),
   ].join("\n\n");
   if (description.length > 10_000) {
-    model.setError("This proposal is too long for a Ticket draft. Ask for a more concise version.");
+    model.setError(t("desktop.proposalTooLongError"));
     return;
   }
   model.openTicketDraft({
@@ -118,15 +132,17 @@ function openCitation(
 
 function replyProgressLabel(model: AssistantPanelModel) {
   const progress = model.conversation()?.turn?.progress;
-  if (!progress) return "Preparing a response…";
+  if (!progress) return t("desktop.progressPreparing");
   const label = {
-    guidance: "Loading Project guidance…",
-    thinking: "Preparing a response…",
-    searching: "Searching the Project…",
-    reading: "Reading Project sources…",
-    validating: "Checking the response…",
+    guidance: t("desktop.progressGuidance"),
+    thinking: t("desktop.progressPreparing"),
+    searching: t("desktop.progressSearching"),
+    reading: t("desktop.progressReading"),
+    validating: t("desktop.progressValidating"),
   }[progress.phase];
-  return `${label}${progress.completedLookups ? ` · ${progress.completedLookups} research steps completed` : ""}`;
+  return progress.completedLookups
+    ? t("desktop.progressWithLookups", { label, count: progress.completedLookups })
+    : label;
 }
 
 export function AssistantThread(props: {
@@ -193,7 +209,7 @@ export function AssistantThread(props: {
 
   return (
     <div
-      class="agent-messages conversation-history"
+      class="agent-messages conversation-history flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto overflow-x-hidden overscroll-y-contain scroll-auto pt-3.5 px-4 pb-8 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] [mask-image:linear-gradient(to_bottom,#000_0%,#000_calc(100%-26px),rgb(0_0_0/28%)_100%)]"
       aria-live="polite"
       ref={(element) => {
         props.model.conversationScroll?.dispose();
@@ -222,10 +238,10 @@ export function AssistantThread(props: {
           };
           return (
             <>
-              <Show when={chapterDivider() && !isMilestoneEntry()}>
+              <Show when={!isMilestoneEntry() ? chapterDivider() : undefined}>
                 {(label) => (
-                  <div class="chat-chapter-divider">
-                    <span>{label()}</span>
+                  <div class="chat-chapter-divider flex items-center gap-2 w-full mt-1.5 mb-0.5 text-ink-faint font-mono text-[10.5px] font-medium leading-[1.2] tracking-[0.08em] uppercase flex-none before:content-[''] before:flex-1 before:h-px before:bg-line-subtle after:content-[''] after:flex-1 after:h-px after:bg-line-subtle">
+                    <span>{chapterLabel(label())}</span>
                   </div>
                 )}
               </Show>
@@ -303,8 +319,8 @@ export function AssistantThread(props: {
                       return {
                         tone: "is-done",
                         dot: "is-ready",
-                        tag: "Delivered",
-                        cta: "Open ↗",
+                        tag: t("desktop.statusDelivered"),
+                        cta: t("desktop.ctaOpenExternal"),
                         resolved: true,
                         onClick: () => props.model.selectTicket(payload.ticketId),
                       };
@@ -314,8 +330,10 @@ export function AssistantThread(props: {
                       return {
                         tone: active ? "is-ready" : "is-done",
                         dot: "is-ready",
-                        tag: active ? "Ready for review" : "Reviewed",
-                        cta: active ? "Review →" : "Open ↗",
+                        tag: active
+                          ? t("desktop.statusReadyForReview")
+                          : t("desktop.statusReviewed"),
+                        cta: active ? t("desktop.ctaReview") : t("desktop.ctaOpenExternal"),
                         resolved: !active,
                         onClick: () => {
                           if (pendingInbox && pendingInbox.target === "review") {
@@ -331,8 +349,10 @@ export function AssistantThread(props: {
                       return {
                         tone: active ? "is-attention" : "is-done",
                         dot: active ? "is-amber" : "is-ready",
-                        tag: active ? "Needs attention" : "Resolved",
-                        cta: active ? "Check build →" : "Open thread",
+                        tag: active
+                          ? t("desktop.statusNeedsAttention")
+                          : t("desktop.statusResolved"),
+                        cta: active ? t("desktop.ctaCheckBuild") : t("desktop.ctaOpenThread"),
                         resolved: !active,
                         onClick: () => props.model.openTicketThread(payload.ticketId),
                       };
@@ -342,8 +362,10 @@ export function AssistantThread(props: {
                     return {
                       tone: stillWaiting ? "is-attention" : "is-done",
                       dot: stillWaiting ? "is-amber" : "is-ready",
-                      tag: stillWaiting ? "Needs your reply" : "Answered",
-                      cta: stillWaiting ? "Reply →" : "Thread",
+                      tag: stillWaiting
+                        ? t("desktop.statusNeedsYourReply")
+                        : t("desktop.statusAnswered"),
+                      cta: stillWaiting ? t("desktop.ctaReply") : t("desktop.ctaThread"),
                       resolved: !stillWaiting,
                       onClick: () => props.model.openTicketThread(payload.ticketId),
                     };
@@ -357,8 +379,13 @@ export function AssistantThread(props: {
                     <Show
                       when={!milestone()}
                       fallback={
-                        <div class="chat-milestone-pill" role="note">
-                          <span>{milestone()}</span>
+                        <div
+                          class="chat-milestone-pill flex items-center justify-center gap-2 my-0.5 text-ink-faint font-mono text-[11px] font-medium leading-[1.2] tracking-[0.04em] before:content-[''] before:flex-1 before:h-px before:bg-line-subtle after:content-[''] after:flex-1 after:h-px after:bg-line-subtle"
+                          role="note"
+                        >
+                          <span class="py-0.5 px-2.5 border border-line-subtle rounded-pill bg-[color-mix(in_srgb,var(--material-card)_70%,transparent)]">
+                            {milestone()}
+                          </span>
                         </div>
                       }
                     >
@@ -416,8 +443,10 @@ export function AssistantThread(props: {
                                         question,
                                         selectedOptionIds,
                                         label: ticketID
-                                          ? `Replying to ${ticketReference(ticketID)} question`
-                                          : "Replying to question",
+                                          ? t("desktop.replyingToTicketQuestion", {
+                                              ref: ticketReference(ticketID),
+                                            })
+                                          : t("desktop.replyingToQuestion"),
                                       });
                                     }
                                   : undefined
@@ -441,23 +470,43 @@ export function AssistantThread(props: {
                           <button
                             type="button"
                             id={`conversation-entry-${entry().id}`}
-                            class={`agent-message assistant orchestrator-broadcast-bubble ${data().status.tone}${data().status.resolved ? " is-resolved" : ""}`}
+                            class={`agent-message assistant orchestrator-broadcast-bubble ${data().status.tone}${data().status.resolved ? " is-resolved opacity-[0.78]" : ""} relative min-w-0 shrink-0 grid gap-1 box-border w-fit max-w-[84%] self-start mt-2 first:mt-0 py-2.5 px-3.5 border ${
+                              data().status.tone === "is-attention"
+                                ? "border-[color-mix(in_srgb,var(--color-warning)_28%,var(--line-subtle))]"
+                                : data().status.tone === "is-ready"
+                                  ? "border-[color-mix(in_srgb,var(--color-success)_28%,var(--line-subtle))]"
+                                  : "border-glass-border"
+                            } rounded-[var(--radius-lg)_var(--radius-lg)_var(--radius-lg)_var(--radius-xs)] bg-card [background-image:var(--glass-sheen)] text-ink shadow-control text-left cursor-pointer transition-[border-color,background-color] duration-[var(--duration-fast)] ease-standard hover:border-line-accent hover:bg-chrome-hover animate-[window-in_var(--duration-fast)_var(--ease-enter)] motion-reduce:animate-none`}
                             onClick={data().status.onClick}
                           >
-                            <span class="orchestrator-broadcast-eyebrow">
+                            <span class="orchestrator-broadcast-eyebrow flex items-center gap-1.5 min-w-0">
                               <span
-                                class={`chat-thread-dot ${data().status.dot}`}
+                                class={`chat-thread-dot ${data().status.dot} flex-none size-[7px] rounded-full ${
+                                  data().status.dot === "is-amber"
+                                    ? "bg-warning"
+                                    : data().status.dot === "is-ready"
+                                      ? "bg-success"
+                                      : "bg-ink-faint"
+                                }`}
                                 aria-hidden="true"
                               />
-                              <span class="orchestrator-broadcast-ref">
+                              <span class="orchestrator-broadcast-ref flex-none text-river-deep font-mono text-[11px] font-semibold leading-none">
                                 {ticketReference(data().payload.ticketId)}
                               </span>
-                              <span class="orchestrator-broadcast-state">{data().status.tag}</span>
+                              <span class="orchestrator-broadcast-state text-ink-faint font-sans text-[11px] font-medium leading-[1.2]">
+                                {data().status.tag}
+                              </span>
                             </span>
-                            <span class="orchestrator-broadcast-body">
+                            <span class="orchestrator-broadcast-body text-ink font-sans text-sm font-medium leading-[1.42] [overflow-wrap:anywhere]">
                               {entry().body.trim() || data().payload.summary}
                             </span>
-                            <span class="orchestrator-broadcast-cta">{data().status.cta}</span>
+                            <span
+                              class={`orchestrator-broadcast-cta font-sans text-xs font-semibold leading-[1.2] ${
+                                data().status.resolved ? "text-ink-faint" : "text-river-deep"
+                              }`}
+                            >
+                              {data().status.cta}
+                            </span>
                           </button>
                         )}
                       </Show>
@@ -472,12 +521,12 @@ export function AssistantThread(props: {
       <OrchestratorActionCards model={props.model} />
       <Show when={props.model.streamedAnswer()}>
         <article
-          class="agent-message assistant"
-          aria-label="Assistant streaming response"
+          class="agent-message assistant relative min-w-0 shrink-0 block box-border w-fit max-w-[84%] self-start mt-2 first:mt-0 py-2.5 px-3.5 border border-glass-border rounded-[var(--radius-lg)_var(--radius-lg)_var(--radius-lg)_var(--radius-xs)] bg-card [background-image:var(--glass-sheen)] text-ink shadow-control animate-[window-in_var(--duration-fast)_var(--ease-enter)] motion-reduce:animate-none"
+          aria-label={t("desktop.assistantStreamingAria")}
           aria-busy="true"
         >
           <div
-            class="markdown-body"
+            class={MARKDOWN_BODY_CLASS}
             innerHTML={markdownHTML(props.model.streamedAnswer()?.text ?? "")}
           />
         </article>
@@ -497,24 +546,24 @@ export function AssistantThread(props: {
         }
       >
         <article
-          class="agent-message assistant is-working-bubble"
+          class="agent-message assistant is-working-bubble relative min-w-0 shrink-0 inline-flex items-center gap-2 box-border w-fit max-w-[84%] self-start mt-2 first:mt-0 py-2 px-3 border border-glass-border rounded-[var(--radius-lg)_var(--radius-lg)_var(--radius-lg)_var(--radius-xs)] bg-card [background-image:var(--glass-sheen)] text-ink-muted text-xs shadow-control animate-[window-in_var(--duration-fast)_var(--ease-enter)] motion-reduce:animate-none"
           role="status"
-          aria-label="Assistant working"
+          aria-label={t("desktop.assistantWorkingAria")}
           aria-busy="true"
         >
-          <span class="chat-working-dots" aria-hidden="true">
-            <span />
-            <span />
-            <span />
+          <span class="chat-working-dots inline-flex items-center gap-1" aria-hidden="true">
+            <span class="size-[5px] rounded-full bg-river-deep animate-[activity-pulse_1.2s_ease-in-out_infinite] motion-reduce:animate-none" />
+            <span class="size-[5px] rounded-full bg-river-deep animate-[activity-pulse_1.2s_ease-in-out_infinite] [animation-delay:0.16s] motion-reduce:animate-none" />
+            <span class="size-[5px] rounded-full bg-river-deep animate-[activity-pulse_1.2s_ease-in-out_infinite] [animation-delay:0.32s] motion-reduce:animate-none" />
           </span>
-          <span class="chat-working-label">
+          <span class="chat-working-label text-ink-muted font-medium">
             {props.model.assistantPending()
               ? replyProgressLabel(props.model)
               : props.model.threadChange()?.state === "verifying"
-                ? "Verifying branch…"
+                ? t("desktop.verifyingBranch")
                 : props.model.threadChange()?.state === "delivering"
-                  ? "Delivering changes…"
-                  : "Coding Agent working…"}
+                  ? t("desktop.deliveringChanges")
+                  : t("desktop.codingAgentWorking")}
           </span>
         </article>
       </Show>
@@ -534,22 +583,22 @@ export function AssistantThread(props: {
             !props.model.assistantTicketID()
           }
           fallback={
-            <div class="agent-empty compact">
+            <div class="agent-empty compact flex-1 flex! flex-col! items-center! justify-center! gap-3 py-5 px-4 text-center [&>svg]:size-10! [&>svg]:p-2.5 [&>svg]:rounded-pill [&>svg]:bg-accent [&>svg]:text-river-deep! [&>p]:max-w-[34ch]! [&>p]:m-0 [&>p]:text-ink-muted [&>p]:text-sm [&>p]:leading-[1.5]!">
               <Icon name="agent" />
               <p>
                 {props.model.assistantContextLoading()
-                  ? "Loading conversation…"
+                  ? t("desktop.loadingConversation")
                   : props.model.conversationMode() === "build"
                     ? props.model.preparingImplementation()
-                      ? "Choose reasoning for this Ticket's first Build."
+                      ? t("desktop.chooseReasoningFirstBuild")
                       : !props.model.agentViewLoaded()
-                        ? "Loading implementation…"
+                        ? t("desktop.loadingImplementation")
                         : props.model.threadChange()
                           ? buildAgentEmptyMessage(props.model.agent())
-                          : "Approve the requirements to start building."
+                          : t("desktop.approveRequirementsToBuild")
                     : props.model.assistantTicketID()
-                      ? "Ask about this Ticket, or tell me what needs clarifying."
-                      : "Ask about the Project, or describe a change you want to work on."}
+                      ? t("desktop.emptyTicketChat")
+                      : t("desktop.emptyProjectChat")}
               </p>
             </div>
           }

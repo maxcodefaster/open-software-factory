@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { emptyResponseSchema, protocolRequest } from "../api-client";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import {
   endOwnSessions,
   getPasswordChangeState,
@@ -8,8 +9,7 @@ import {
   getSignOutDestination,
 } from "../server-functions/access";
 import { type ServerValue, serverCall } from "../server-functions/result";
-import { SettingsCard } from "../ui/settings-controls";
-import "./settings.css";
+import { SettingsCard, SettingsCardSkeleton } from "../ui/settings-controls";
 import { FreshAuthentication } from "./fresh-authentication";
 import { IdentitySettings } from "./identity-settings";
 import { PasswordChange } from "./password-change";
@@ -42,13 +42,15 @@ export function SecuritySettings(props: {
         setLoadError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "Could not load security settings",
+            : t("settingsCore.securityLoadFailed"),
         ),
       );
   }
   createEffect(
     () => undefined,
-    () => load(),
+    () => {
+      load();
+    },
   );
   async function endAll() {
     setBusy(true);
@@ -58,7 +60,9 @@ export function SecuritySettings(props: {
       location.reload();
     } catch (cause) {
       setError(
-        cause instanceof Error ? plainErrorMessage(cause.message) : "Could not end sessions",
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsCore.securityEndSessionsFailed"),
       );
       setBusy(false);
     }
@@ -72,14 +76,20 @@ export function SecuritySettings(props: {
       if (destination.forgeLogoutURL) location.assign(destination.forgeLogoutURL);
       else location.reload();
     } catch (cause) {
-      setError(cause instanceof Error ? plainErrorMessage(cause.message) : "Could not sign out");
+      setError(
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsCore.securitySignOutFailed"),
+      );
       setBusy(false);
     }
   }
   return (
     <section
-      class="access-settings model-settings-body access-settings-body"
-      aria-label={props.company ? "Company sign-in" : "Profile & security"}
+      class="access-settings model-settings-body access-settings-body grid gap-5"
+      aria-label={
+        props.company ? t("settingsCore.navCompanySignIn") : t("settingsCore.navProfileSecurity")
+      }
     >
       <FreshAuthentication beforeCompanySignIn={props.beforeCompanySignIn} onFresh={setFresh} />
       <Show when={!props.company && props.profile}>
@@ -88,15 +98,19 @@ export function SecuritySettings(props: {
       <Show
         when={props.company}
         fallback={
-          <Show when={policy()}>
+          <Show when={policy()} fallback={<SettingsCardSkeleton rows={1} />}>
             {(value) => (
               <SettingsCard
-                title="Sign-in"
-                description="Authentication policy for this Factory installation."
+                title={t("settingsCore.securitySignInTitle")}
+                description={t("settingsCore.securitySignInDescription")}
               >
                 <p class="model-settings-note">
-                  {value().companySignIn ? "Company single sign-on" : "Managed Factory accounts"} ·
-                  Browser sessions renew with activity for {value().sessionDays} days.
+                  {t("settingsCore.securityPolicySummary", {
+                    method: value().companySignIn
+                      ? t("settingsCore.securityCompanySso")
+                      : t("settingsCore.identityMethodLocal"),
+                    days: value().sessionDays,
+                  })}
                 </p>
               </SettingsCard>
             )}
@@ -110,18 +124,18 @@ export function SecuritySettings(props: {
       </Show>
       <Show when={!props.company}>
         <SettingsCard
-          title="Sessions"
-          description="Signing out never stops an Agent or background work."
-          footerHint="Ending all browser sessions requires a recent sign-in."
+          title={t("settingsCore.securitySessionsTitle")}
+          description={t("settingsCore.securitySessionsDescription")}
+          footerHint={t("settingsCore.securitySessionsFooterHint")}
           footer={
-            <div class="access-confirm">
+            <div class="access-confirm flex flex-wrap gap-2 items-center text-sm">
               <button
                 type="button"
                 class="quiet-button"
                 disabled={busy()}
                 onClick={() => void signOut()}
               >
-                Sign out here
+                {t("settingsCore.securitySignOutHere")}
               </button>
               <Show
                 when={confirm()}
@@ -132,7 +146,7 @@ export function SecuritySettings(props: {
                     disabled={busy()}
                     onClick={() => setConfirm(true)}
                   >
-                    End all browser sessions
+                    {t("settingsCore.securityEndAllSessions")}
                   </button>
                 }
               >
@@ -142,7 +156,7 @@ export function SecuritySettings(props: {
                   disabled={busy()}
                   onClick={() => setConfirm(false)}
                 >
-                  Keep sessions
+                  {t("settingsCore.securityKeepSessions")}
                 </button>
                 <button
                   type="button"
@@ -150,21 +164,19 @@ export function SecuritySettings(props: {
                   disabled={busy()}
                   onClick={() => void endAll()}
                 >
-                  Confirm sign out everywhere
+                  {t("settingsCore.securityConfirmSignOutEverywhere")}
                 </button>
               </Show>
             </div>
           }
         >
-          <p class="model-settings-note">
-            Manage active browser sessions on this device or across all devices.
-          </p>
+          <p class="model-settings-note">{t("settingsCore.securitySessionsBody")}</p>
         </SettingsCard>
         <Show when={loadError()}>
           <div class="model-settings-error">
             <p role="alert">{loadError()}</p>
             <button type="button" class="quiet-button" onClick={load}>
-              Reload security settings
+              {t("settingsCore.securityReloadButton")}
             </button>
           </div>
         </Show>

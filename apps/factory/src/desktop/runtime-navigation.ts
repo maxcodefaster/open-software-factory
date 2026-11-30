@@ -2,6 +2,7 @@ import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import type { AgentMessage } from "../agent/contracts";
 import type { Change } from "../change/contracts";
 import { plainErrorMessage, untilReachable } from "../command-error";
+import { t } from "../i18n/client";
 import type { ActivityNavigationRequest } from "../ide-messages";
 import type { ConversationView } from "../project-agent/contracts";
 import type { RuntimeAttempt, RuntimeDockTarget } from "../runtime/contracts";
@@ -59,10 +60,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
       return;
     await dependencies.mutate(async () => {
       const attempt = await serverCall(startPersonalWorkspace({ data: [projectID] }));
-      if (!attempt.workspaceId)
-        throw new Error(
-          "Workspace Start is unconfirmed. Check its recorded state before retrying.",
-        );
+      if (!attempt.workspaceId) throw new Error(t("desktop.errWorkspaceStartUnconfirmed"));
       const started = { ...tab, workspaceID: attempt.workspaceId, attemptID: attempt.id };
       delete started.preparationFailure;
       dependencies.updateWorkspaceTab(started, projectID);
@@ -84,7 +82,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
     const opening: WorkspaceTab = {
       id: tabID,
       view: "ide",
-      label: `IDE · ${target.label}`,
+      label: t("desktop.ideTabLabel", { label: target.label }),
       ...(workspaceID ? { workspaceID } : {}),
       ...(target.attemptId ? { attemptID: target.attemptId } : {}),
       ...(target.changeId ? { changeID: target.changeId } : {}),
@@ -108,7 +106,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
             preparationFailure:
               cause instanceof Error
                 ? plainErrorMessage(cause.message)
-                : "Workspace files could not be prepared.",
+                : t("desktop.errWorkspaceFilesFailed"),
           },
           projectID,
         );
@@ -118,7 +116,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
         {
           id: tabID,
           view: "ide",
-          label: `IDE · ${target.label}`,
+          label: t("desktop.ideTabLabel", { label: target.label }),
           workspaceID: source.workspaceID,
           ...(target.attemptId ? { attemptID: target.attemptId } : {}),
           ...(target.changeId ? { changeID: target.changeId } : {}),
@@ -187,7 +185,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
     const previewTab: WorkspaceTab = {
       id: tabID,
       view: "preview",
-      label: `Preview · ${target.label}`,
+      label: t("desktop.previewTabLabel", { label: target.label }),
       ...(target.attemptId ? { attemptID: target.attemptId } : {}),
       ...(target.appChannel ? { appChannel: target.appChannel } : {}),
     };
@@ -206,7 +204,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
           {
             id: tabID,
             view: "preview",
-            label: `Preview · ${target.label}`,
+            label: t("desktop.previewTabLabel", { label: target.label }),
             attemptID: attempt.id,
             ...(target.appChannel ? { appChannel: target.appChannel } : {}),
           },
@@ -226,7 +224,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
       .attempts()
       .find((attempt) => attempt.id === tab.attemptID && attempt.projectId === projectID);
     if (tab.view !== "preview" || !retryableMainPreview(original, projectID))
-      throw new Error("Only a settled current Main Preview can be started again.");
+      throw new Error(t("desktop.errMainPreviewNotSettled"));
     preparingPreviews.add(tab.id);
     try {
       // Keep the failed view and its cause until this command has returned its
@@ -285,7 +283,7 @@ export function createRuntimeNavigation(dependencies: RuntimeNavigationDependenc
     const tab = {
       id: `preview:workspace:${attempt.workspaceId}:${process}`,
       view: "preview" as const,
-      label: `Development · ${label}`,
+      label: t("desktop.developmentTabLabel", { label }),
       attemptID,
       appChannel: process,
     };

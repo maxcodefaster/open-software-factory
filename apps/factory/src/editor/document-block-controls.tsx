@@ -1,18 +1,19 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
+import { type TranslationKey, t } from "../i18n/client";
 import { CopyButton } from "../ui/feedback";
 import { codeLanguages } from "./code-highlighting";
 import type { DocumentBlockState, DocumentEditor, TableCommand } from "./document-model";
 
 const tableActions = [
-  ["addColumnBefore", "Column before"],
-  ["addColumnAfter", "Column after"],
-  ["addRowBefore", "Row above"],
-  ["addRowAfter", "Row below"],
-  ["toggleHeaderRow", "Header row"],
-  ["deleteColumn", "Delete column"],
-  ["deleteRow", "Delete row"],
-  ["deleteTable", "Delete table"],
-] as const satisfies ReadonlyArray<readonly [TableCommand, string]>;
+  ["addColumnBefore", "tickets.editorTableAddColBefore"],
+  ["addColumnAfter", "tickets.editorTableAddColAfter"],
+  ["addRowBefore", "tickets.editorTableAddRowBefore"],
+  ["addRowAfter", "tickets.editorTableAddRowAfter"],
+  ["toggleHeaderRow", "tickets.editorTableToggleHeader"],
+  ["deleteColumn", "tickets.editorTableDeleteCol"],
+  ["deleteRow", "tickets.editorTableDeleteRow"],
+  ["deleteTable", "tickets.editorTableDelete"],
+] as const satisfies ReadonlyArray<readonly [TableCommand, TranslationKey]>;
 
 export function DocumentBlockControls(props: {
   state: DocumentBlockState | undefined;
@@ -77,9 +78,9 @@ export function DocumentBlockControls(props: {
     <Show when={props.state}>
       {(state) => (
         <div
-          class="document-block-controls"
+          class="document-block-controls absolute z-[var(--layer-menu)] flex max-w-full items-center gap-1 rounded-xs border border-line-subtle bg-document-popover p-1 text-xs shadow-control [&_button]:rounded-xs [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-2 [&_button]:py-1 [&_button]:[font:inherit] [&_button]:text-ink-muted [&_button]:hover:bg-accent [&_button]:hover:text-ink [&_select]:rounded-xs [&_select]:border-0 [&_select]:bg-transparent [&_select]:px-2 [&_select]:py-1 [&_select]:[font:inherit] [&_select]:text-ink-muted"
           role="toolbar"
-          aria-label="Document block controls"
+          aria-label={t("tickets.editorBlockControlsAria")}
           ref={controls}
           onMouseDown={(event) => {
             if (!(event.target instanceof HTMLSelectElement)) event.preventDefault();
@@ -90,7 +91,7 @@ export function DocumentBlockControls(props: {
             fallback={
               <Show when={state().kind === "code"}>
                 <select
-                  aria-label="Code language"
+                  aria-label={t("tickets.editorCodeLanguageAria")}
                   disabled={!props.editable}
                   value={code()?.language ?? "plaintext"}
                   onChange={(event) => props.editor?.language(event.currentTarget.value)}
@@ -98,7 +99,7 @@ export function DocumentBlockControls(props: {
                   <For each={codeLanguages}>
                     {(language) => (
                       <option value={language}>
-                        {language === "plaintext" ? "Plain text" : language}
+                        {language === "plaintext" ? t("tickets.editorPlainText") : language}
                       </option>
                     )}
                   </For>
@@ -114,9 +115,9 @@ export function DocumentBlockControls(props: {
                 <CopyButton
                   value={code()?.text ?? ""}
                   scope={code()?.element}
-                  accessibleLabel="Copy code"
-                  successMessage="Code copied"
-                  errorMessage="Could not copy. Select the code to copy manually."
+                  accessibleLabel={t("tickets.editorCopyCode")}
+                  successMessage={t("tickets.editorCodeCopied")}
+                  errorMessage={t("tickets.editorCopyCodeError")}
                 />
               </Show>
             }
@@ -124,7 +125,7 @@ export function DocumentBlockControls(props: {
             <button
               type="button"
               aria-expanded={open() ? "true" : "false"}
-              aria-label="Table actions"
+              aria-label={t("tickets.editorTableActionsAria")}
               ref={tableButton}
               onClick={() => setOpen((value) => !value)}
               onKeyDown={(event) => {
@@ -137,13 +138,13 @@ export function DocumentBlockControls(props: {
                 }
               }}
             >
-              Table ···
+              {t("tickets.editorTableButton")}
             </button>
             <Show when={open()}>
               <div
-                class="document-table-menu"
+                class="document-table-menu glass-document-popover absolute top-full right-0 grid min-w-[calc(var(--space-12)*3)] rounded-menu p-[var(--menu-padding)]"
                 role="menu"
-                aria-label="Table actions"
+                aria-label={t("tickets.editorTableActionsAria")}
                 onKeyDown={(event) => {
                   const items = Array.from(
                     event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
@@ -163,16 +164,17 @@ export function DocumentBlockControls(props: {
                 }}
               >
                 <For each={tableActions}>
-                  {([command, label]) => (
+                  {([command, labelKey]) => (
                     <button
                       type="button"
+                      class="text-left focus-visible:bg-accent focus-visible:text-ink"
                       role="menuitem"
                       onClick={() => {
                         props.editor?.table(command);
                         setOpen(false);
                       }}
                     >
-                      {label}
+                      {t(labelKey)}
                     </button>
                   )}
                 </For>

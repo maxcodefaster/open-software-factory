@@ -7,6 +7,7 @@ import type { createAgentCommandIds } from "../agent-command-ids";
 import type { Change, Ticket, TicketDraft } from "../change/contracts";
 import { plainErrorMessage } from "../command-error";
 import type { DeliveryView } from "../delivery/contracts";
+import { t } from "../i18n/client";
 import type { createProjectPlanning } from "../projects/planning";
 import { confirmEpicProposal } from "../server-functions/conversations";
 import {
@@ -323,7 +324,7 @@ export function createTicketCommands(dependencies: TicketCommandsDependencies) {
       dependencies.setError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Browser recovery is unavailable.",
+          : t("desktop.errBrowserRecoveryUnavailable"),
       );
       return;
     }
@@ -369,7 +370,7 @@ export function createTicketCommands(dependencies: TicketCommandsDependencies) {
                 failure:
                   cause instanceof Error
                     ? plainErrorMessage(cause.message)
-                    : "Implementation response unavailable.",
+                    : t("desktop.errImplementationResponseUnavailable"),
               }
             : current,
         );

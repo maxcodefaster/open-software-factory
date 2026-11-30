@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import { children, Show } from "solid-js";
-import "./workspace-actions.css";
 
 /** Page actions share one quiet row. Form and editor controls stay with their content. */
 export function WorkspaceActionBar(props: {
@@ -17,7 +16,7 @@ export function WorkspaceActionBar(props: {
   const leading = children(() => props.leading);
   return (
     <fieldset
-      class={`workspace-action-bar${props.class ? ` ${props.class}` : ""}`}
+      class={`workspace-action-bar relative m-0 flex w-full max-w-full min-w-0 flex-none flex-wrap items-center justify-end gap-1 border-0 p-0 pb-2${props.class ? ` ${props.class}` : ""}`}
       aria-label={props.label}
       data-has-primary={props.hasPrimary ? "true" : undefined}
       data-collapsible={props.collapsible ? "true" : undefined}
@@ -26,7 +25,9 @@ export function WorkspaceActionBar(props: {
         <div class="workspace-action-leading">{leading()}</div>
       </Show>
       <Show when={status()}>
-        <div class="workspace-action-status">{status()}</div>
+        <div class="workspace-action-status mr-auto min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere]">
+          {status()}
+        </div>
       </Show>
       {content()}
     </fieldset>

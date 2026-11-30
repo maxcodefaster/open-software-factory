@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import type { WriterView } from "./agent/contracts";
 import { APIRequestError } from "./api-client";
 import { plainErrorMessage } from "./command-error";
+import { t } from "./i18n/client";
 import { serverCall } from "./server-functions/result";
 import {
   approveChangeEditing,
@@ -10,7 +11,41 @@ import {
   requestChangeEditing,
   takeOverIdleEditing,
 } from "./server-functions/writer";
-import { writerStatusText } from "./writer-status-label";
+
+function localizedWriterStatus(view: WriterView): string {
+  if (view.stopPending) return t("workspace.writerStopPending");
+  if (view.state === "human") {
+    if (view.canWrite) return t("workspace.writerYouAreEditing");
+    const name = view.actor?.user?.name ?? t("workspace.writerAnotherDeveloper");
+    return view.presence?.idle
+      ? t("workspace.writerHoldsEditingIdle", { name })
+      : t("workspace.writerIsEditing", { name });
+  }
+  if (view.state === "handoff") {
+    if (view.handoffKind === "release") return t("workspace.writerReleasing");
+    return view.requester
+      ? t("workspace.writerTransferringTo", { name: view.requester.name })
+      : t("workspace.writerHandoffInProgress");
+  }
+  if (view.state === "agent" || view.state === "agent-preparing") {
+    const work = view.actor?.workState;
+    const label =
+      work === "uncertain"
+        ? t("workspace.writerAgentOutcomeUnconfirmed")
+        : work === "failed"
+          ? t("workspace.writerAgentWorkFailed")
+          : ["completed", "stopped"].includes(work ?? "")
+            ? t("workspace.writerAgentWorkSettled")
+            : view.state === "agent-preparing"
+              ? t("workspace.writerAgentPreparing")
+              : t("workspace.writerAgentWorking");
+    if (!view.actor?.user) return label;
+    return view.actor.delegated
+      ? t("workspace.writerAgentDelegatedBy", { label, name: view.actor.user.name })
+      : t("workspace.writerAgentRequestedBy", { label, name: view.actor.user.name });
+  }
+  return t("workspace.writerEditingAvailable");
+}
 
 export function ChangeWriterStatus(props: {
   changeID: string | undefined;
@@ -121,7 +156,7 @@ export function ChangeWriterStatus(props: {
         setError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "Editing could not be transferred. Check its status.",
+            : t("workspace.writerTransferFailed"),
         );
       }
     } finally {
@@ -145,18 +180,21 @@ export function ChangeWriterStatus(props: {
   const status = () => {
     const current = view();
     return current
-      ? writerStatusText(current)
+      ? localizedWriterStatus(current)
       : unavailable()
-        ? "Editing status unavailable. Writing authority has not changed."
-        : "Checking editing status…";
+        ? t("workspace.writerStatusUnavailable")
+        : t("workspace.writerCheckingStatus");
   };
   return (
     <Show when={props.active && props.changeID}>
-      <section class="agent-writer-status" aria-label="Shared editing">
+      <section
+        class="agent-writer-status shrink-0 mt-0 mb-2 mx-0 text-ink-muted text-xs leading-[var(--leading-body)] [overflow-wrap:anywhere] [&>p]:m-0 [&>p]:[overflow-wrap:anywhere]"
+        aria-label={t("workspace.writerSharedEditingAria")}
+      >
         <p role="status">{status()}</p>
         <Show when={view()}>
           {(current) => (
-            <div class="agent-writer-actions">
+            <div class="agent-writer-actions flex flex-wrap items-center gap-y-1 gap-x-2.5 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_button]:text-left">
               <Show when={current().canWrite}>
                 <button
                   type="button"
@@ -164,7 +202,7 @@ export function ChangeWriterStatus(props: {
                   disabled={busy()}
                   onClick={() => confirm("release", current().epoch)}
                 >
-                  Release editing
+                  {t("workspace.writerReleaseEditing")}
                 </button>
                 <For each={current().requests}>
                   {(request) => (
@@ -174,20 +212,23 @@ export function ChangeWriterStatus(props: {
                       disabled={busy()}
                       onClick={() => confirm("approve", request.epoch, request.id)}
                     >
-                      Give editing to {request.requester.name}
+                      {t("workspace.writerGiveEditingTo", { name: request.requester.name })}
                     </button>
                   )}
                 </For>
               </Show>
               <Show when={current().state === "human" && !current().canWrite}>
-                <Show when={!current().requests.length} fallback={<span>Editing requested</span>}>
+                <Show
+                  when={!current().requests.length}
+                  fallback={<span>{t("workspace.writerEditingRequested")}</span>}
+                >
                   <button
                     type="button"
                     class="quiet-button"
                     disabled={busy()}
                     onClick={() => void command("request", current().epoch)}
                   >
-                    Request editing
+                    {t("workspace.writerRequestEditing")}
                   </button>
                 </Show>
                 <Show when={current().presence?.idle}>
@@ -197,7 +238,7 @@ export function ChangeWriterStatus(props: {
                     disabled={busy()}
                     onClick={() => confirm("idle-takeover", current().epoch)}
                   >
-                    Take over editing
+                    {t("workspace.writerTakeOverEditing")}
                   </button>
                 </Show>
               </Show>
@@ -216,7 +257,7 @@ export function ChangeWriterStatus(props: {
                     void command("release", current().epoch - 1, current().commandID ?? undefined)
                   }
                 >
-                  Continue release
+                  {t("workspace.writerContinueRelease")}
                 </button>
               </Show>
             </div>
@@ -224,11 +265,11 @@ export function ChangeWriterStatus(props: {
         </Show>
         <Show when={confirmation()}>
           {(target) => (
-            <div class="agent-editing-confirmation">
+            <div class="agent-editing-confirmation mt-2 [&>p]:m-0 [&>p]:mb-2 [&>p]:[overflow-wrap:anywhere]">
               <p>
                 {target().action === "idle-takeover"
-                  ? "No recent edits were observed. Taking over stops the previous developer's commands. Their unsaved editor buffers remain theirs."
-                  : "Save your files first. This stops your commands and ends your writing access. Unsaved editor buffers are not transferred."}
+                  ? t("workspace.writerConfirmIdleTakeover")
+                  : t("workspace.writerConfirmRelease")}
               </p>
               <button
                 type="button"
@@ -247,7 +288,7 @@ export function ChangeWriterStatus(props: {
                   )
                 }
               >
-                {busy() ? "Transferring…" : "Confirm"}
+                {busy() ? t("workspace.writerTransferring") : t("common.confirm")}
               </button>
               <button
                 type="button"
@@ -255,12 +296,12 @@ export function ChangeWriterStatus(props: {
                 disabled={busy()}
                 onClick={() => setConfirmation(undefined)}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <Show
                 when={view()?.epoch !== target().epoch && view()?.commandID !== target().commandID}
               >
-                <p>The writer changed. Check the current status before trying again.</p>
+                <p>{t("workspace.writerChanged")}</p>
               </Show>
             </div>
           )}

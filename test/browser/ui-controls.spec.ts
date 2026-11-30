@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import solid from "@solidjs/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { createServer, type ViteDevServer } from "vite";
 import { test } from "../fixtures/browser-test";
 import { luminance, rgb } from "../support/visual-contrast";
@@ -15,7 +16,7 @@ test.beforeAll(async () => {
     root: resolve("test/fixtures"),
     cacheDir: cache,
     optimizeDeps: { entries: ["ui-controls.html"] },
-    plugins: [solid({ ssr: false })],
+    plugins: [tailwindcss(), solid({ ssr: false })],
     server: { host: "127.0.0.1", port: 0, hmr: false },
   });
   await server.listen();
@@ -123,7 +124,7 @@ for (const { width, desktop } of [
 
 test("primary actions retain contrast on hover and follow the Project accent", async ({ page }) => {
   const colors = new Set<string>();
-  for (const background of ["river-landscape", "the-harvesters"]) {
+  for (const background of ["seaport-at-sunrise", "the-harvesters"]) {
     await page.goto(`${origin}/ui-controls.html?background=${background}`);
     const primary = page.getByRole("button", { name: "Run check", exact: true });
     const before = await primary.evaluate((element) => getComputedStyle(element).backgroundColor);

@@ -1,8 +1,15 @@
 import { createEffect, For, Show } from "solid-js";
 import type { ReviewFeedback, VisualReview } from "#conversation-domain/visual-review";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
-import { scenarioStatusLabel } from "./panel-state";
 import { reviewTime } from "./playback";
+
+function localizedScenarioStatusLabel(status: VisualReview["scenarios"][number]["status"]): string {
+  if (status === "passed") return t("workspace.recordingScenarioStatusPassed");
+  if (status === "failed") return t("workspace.recordingScenarioStatusFailed");
+  if (status === "unverified") return t("workspace.recordingScenarioStatusUnverified");
+  return t("workspace.recordingScenarioStatusInProgress");
+}
 
 function chapterIcon(status: VisualReview["scenarios"][number]["status"]): string {
   if (status === "passed") return "✓";
@@ -15,9 +22,7 @@ function compactScenarioNote(scenario: VisualReview["scenarios"][number]): strin
   if (scenario.status === "passed") return undefined;
   const raw = (scenario.observed || scenario.expected || "").replace(/\s+/g, " ").trim();
   if (!raw) {
-    return scenario.status === "unverified"
-      ? "Check this flow manually in Live Preview."
-      : undefined;
+    return scenario.status === "unverified" ? t("workspace.recordingCheckFlowManually") : undefined;
   }
   const firstSentence = raw.split(/(?<=[.!?])\s+/)[0] ?? raw;
   return firstSentence.length > 140 ? `${firstSentence.slice(0, 137).trimEnd()}…` : firstSentence;
@@ -54,8 +59,8 @@ export function RecordingSurfaceOverlays(props: {
                 {(region) => (
                   <button
                     type="button"
-                    class="review-video-pin"
-                    aria-label={`Open QA feedback ${index() + 1}`}
+                    class="review-video-pin absolute z-[2] grid place-items-center min-w-8 min-h-8 aspect-square p-1 -translate-x-1/2 -translate-y-1/2 border-2 border-ink-inverse rounded-[50%_50%_50%_3px] shadow-none text-ink-inverse bg-river-deep font-sans text-xs font-medium leading-none"
+                    aria-label={t("workspace.recordingOpenFeedbackAria", { index: index() + 1 })}
                     style={{ left: `${region().x * 100}%`, top: `${region().y * 100}%` }}
                     onClick={() => props.onFocusFeedback(item())}
                   >
@@ -71,21 +76,21 @@ export function RecordingSurfaceOverlays(props: {
         <button
           ref={props.commentButtonRef}
           type="button"
-          class="review-comment-fab quiet-button"
+          class="review-comment-fab quiet-button absolute end-3 bottom-3 z-[3] bg-popover shadow-float"
           disabled={!props.videoReady || props.locked}
           aria-pressed={props.markingVideo ? "true" : "false"}
           onKeyDown={props.onCancelMarkingOnEscape}
           onClick={props.onToggleComment}
         >
           <Icon name="comment" />
-          {props.markingVideo ? "Cancel" : "Comment"}
+          {props.markingVideo ? t("common.cancel") : t("workspace.recordingComment")}
         </button>
       </Show>
       <Show when={props.markingVideo}>
         <button
           type="button"
-          class="review-video-selection"
-          aria-label="Choose a point on the paused QA frame"
+          class="review-video-selection absolute inset-0 z-[2] bg-transparent border-0 rounded-sm shadow-none cursor-crosshair w-full"
+          aria-label={t("workspace.recordingChoosePointAria")}
           onKeyDown={props.onCancelMarkingOnEscape}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
@@ -100,7 +105,9 @@ export function RecordingSurfaceOverlays(props: {
             props.onSelectPoint(x, y, rect);
           }}
         >
-          <span>Click anywhere on the frame to pin a comment</span>
+          <span class="absolute top-3 start-3 max-w-[calc(100%-var(--space-6))] bg-popover text-ink px-3 py-2 rounded-xs">
+            {t("workspace.recordingClickToPin")}
+          </span>
         </button>
       </Show>
     </>
@@ -146,9 +153,13 @@ export function RecordingScenarioSummary(props: {
 
   return (
     <Show when={props.view.scenarios.length > 0}>
-      <div class="review-chapter-strip-wrap">
-        <fieldset ref={stripEl} class="review-chapter-strip" aria-label="QA chapters">
-          <legend class="sr-only">QA chapters</legend>
+      <div class="review-chapter-strip-wrap flex flex-col gap-1.5 mt-2">
+        <fieldset
+          ref={stripEl}
+          class="review-chapter-strip flex items-center gap-1.5 m-0 px-0 py-0.5 border-0 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]"
+          aria-label={t("workspace.recordingChaptersAria")}
+        >
+          <legend class="sr-only">{t("workspace.recordingChaptersAria")}</legend>
           <For each={props.view.scenarios} keyed={(scenario) => scenario.id}>
             {(scenario) => {
               const showTime = () =>
@@ -156,26 +167,41 @@ export function RecordingScenarioSummary(props: {
                 props.view.recording?.state === "complete" &&
                 scenario().hasRecordingPosition !== false;
               const status = () => scenario().status ?? "unfinished";
+              const markTone = () =>
+                status() === "passed"
+                  ? "text-success"
+                  : status() === "failed"
+                    ? "text-danger"
+                    : status() === "unverified"
+                      ? "text-warning"
+                      : "";
               return (
                 <button
                   type="button"
                   data-scenario-id={scenario().id}
-                  class={`review-chapter-pill is-${status()}`}
+                  class={`review-chapter-pill is-${status()} flex-none inline-flex items-center gap-1.5 min-h-[1.85rem] px-2.5 py-0 border border-line-subtle rounded-pill bg-card shadow-none text-ink-muted font-sans text-xs font-medium leading-none whitespace-nowrap cursor-pointer hover:text-ink hover:border-line-strong aria-pressed:bg-accent aria-pressed:border-line-accent aria-pressed:text-ink pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:min-w-[var(--touch-target)]`}
                   aria-pressed={props.selectedScenario === scenario().id ? "true" : "false"}
-                  title={`${scenarioStatusLabel(scenario().status)} · ${scenario().title}`}
+                  title={`${localizedScenarioStatusLabel(scenario().status)} · ${scenario().title}`}
                   onClick={() => props.onSelectScenario(scenario())}
                 >
-                  <span class={`review-chapter-mark is-${status()}`} aria-hidden="true">
+                  <span
+                    class={`review-chapter-mark is-${status()} ${markTone()}`}
+                    aria-hidden="true"
+                  >
                     {chapterIcon(scenario().status)}
                   </span>
-                  <span class="review-chapter-title">{scenario().title}</span>
+                  <span class="review-chapter-title max-w-[18rem] overflow-hidden text-ellipsis">
+                    {scenario().title}
+                  </span>
                   <Show when={showTime()}>
-                    <span class="review-chapter-time">
+                    <span class="review-chapter-time text-ink-soft tabular-nums">
                       {reviewTime(scenario().startedMs / 1000, true)}
                     </span>
                   </Show>
                   <Show when={status() === "unverified"}>
-                    <span class="review-chapter-tag">Check manually</span>
+                    <span class="review-chapter-tag text-warning text-xs">
+                      {t("workspace.recordingCheckManually")}
+                    </span>
                   </Show>
                 </button>
               );
@@ -185,11 +211,21 @@ export function RecordingScenarioSummary(props: {
         <Show when={activeNote()}>
           {(note) => (
             <p
-              class={`review-chapter-note is-${activeScenario()?.status ?? "unverified"}`}
+              class={`review-chapter-note is-${activeScenario()?.status ?? "unverified"} m-0 px-2.5 py-1.5 rounded-sm bg-panel text-ink-muted font-sans text-xs font-normal leading-[1.4]`}
               role="note"
             >
-              <strong>
-                {activeScenario()?.status === "failed" ? "Failed:" : "Check manually:"}
+              <strong
+                class={
+                  activeScenario()?.status === "failed"
+                    ? "text-danger"
+                    : activeScenario()?.status === "unverified"
+                      ? "text-warning"
+                      : undefined
+                }
+              >
+                {activeScenario()?.status === "failed"
+                  ? t("workspace.recordingFailedPrefix")
+                  : t("workspace.recordingCheckManuallyPrefix")}
               </strong>{" "}
               {note()}
             </p>

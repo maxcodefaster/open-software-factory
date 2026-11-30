@@ -92,7 +92,7 @@ function Surface() {
   return (
     <main
       class="factory-desktop"
-      data-background="river-landscape"
+      data-background="seaport-at-sunrise"
       aria-label="Synthetic Ticket planning fixture"
     >
       <header class="factory-topbar">

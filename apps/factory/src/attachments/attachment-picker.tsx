@@ -5,6 +5,7 @@ import {
   attachmentIDs,
   attachmentMarkdown,
 } from "#conversation-domain/attachments";
+import { formatPlural, t } from "../i18n/client";
 import { getAttachmentMetadata, getAttachmentUsage } from "../server-functions/attachments";
 import { serverCall } from "../server-functions/result";
 import { useAttachmentProject, useOptionalAttachmentScope } from "./attachment-scope";
@@ -18,17 +19,90 @@ import {
   ACCEPTED_ATTACHMENTS,
   ACCEPTED_IMAGES,
   type AttachmentPrivacy,
-  BUSY_UPLOAD_MESSAGE,
   createUploadDraftRegistry,
   draftError,
   draftRetryFiles,
   draftStatus,
-  formatPrivacyNotice,
-  formatSelectionSummary,
-  formatSizeRestrictions,
+  formatFileSize,
   isDraftBusy,
   type LimitsState,
 } from "./upload-state";
+
+function formatFileUsage(bytes: number, maximum: number): string {
+  const mib = 1024 * 1024;
+  if (maximum < mib) return `${formatFileSize(bytes)} / ${formatFileSize(maximum)}`;
+  const used = bytes > 0 && bytes < mib / 10 ? "<0.1" : `${+(bytes / mib).toFixed(1)}`;
+  return `${used} / ${formatFileSize(maximum)}`;
+}
+
+function localizedSizeRestrictions(state: LimitsState, isMessage: boolean): string {
+  if (state.kind === "ready") {
+    const fileSize = formatFileSize(state.limits.fileBytes);
+    return isMessage
+      ? t("common.attachmentSizePerFileTotal", {
+          fileSize,
+          totalSize: formatFileSize(state.limits.messageBytes),
+        })
+      : t("common.attachmentSizePerFile", { fileSize });
+  }
+  return state.kind === "unavailable"
+    ? t("common.attachmentSizeUnavailable")
+    : t("common.attachmentSizeLoading");
+}
+
+function localizedPrivacyNotice(
+  privacy: AttachmentPrivacy | undefined,
+  draftId: string | undefined,
+): string {
+  const boundary = privacy ?? (draftId ? "create" : "save");
+  switch (boundary) {
+    case "save":
+      return t("common.attachmentPrivacySave");
+    case "autosave":
+      return t("common.attachmentPrivacyAutosave");
+    case "send":
+      return t("common.attachmentPrivacySend");
+    case "personal":
+      return t("common.attachmentPrivacyPersonal");
+    case "create":
+      return t("common.attachmentPrivacyCreate");
+    case "feedback":
+      return t("common.attachmentPrivacyFeedback");
+  }
+}
+
+function localizedSelectionSummary(input: {
+  count: number;
+  queuedCount: number;
+  uploaded: AttachmentSummary[];
+  limitsState: LimitsState;
+  sizeRestrictions: string;
+}): string {
+  if (!input.count) {
+    return input.queuedCount
+      ? t("common.attachmentReadyToAttach", { count: input.queuedCount })
+      : input.sizeRestrictions.replace(/^ · /, "");
+  }
+  const bytes = input.uploaded.reduce((sum, file) => sum + file.bytes, 0);
+  const maximum = input.limitsState.kind === "ready" ? input.limitsState.limits : undefined;
+  const details =
+    input.uploaded.length < input.count
+      ? t("common.attachmentLoadingDetails")
+      : maximum
+        ? formatFileUsage(bytes, maximum.messageBytes)
+        : formatFileSize(bytes);
+  const countLabel = formatPlural(input.count, {
+    one: "common.attachmentFileOne",
+    other: "common.attachmentFileOther",
+  });
+  return input.queuedCount
+    ? t("common.attachmentSummaryWithQueued", {
+        countLabel,
+        details,
+        queuedCount: input.queuedCount,
+      })
+    : t("common.attachmentSummary", { countLabel, details });
+}
 
 export type AttachmentPickerHandle = {
   choose(imagesOnly?: boolean): void;
@@ -72,10 +146,10 @@ export function AttachmentPicker(props: {
   const [dragging, setDragging] = createSignal(false);
 
   const isMessage = () => ["send", "personal", "feedback"].includes(props.privacy ?? "save");
-  const sizeRestrictions = () => formatSizeRestrictions(limitsState(), isMessage());
-  const privacy = () => formatPrivacyNotice(props.privacy, props.draftId);
+  const sizeRestrictions = () => localizedSizeRestrictions(limitsState(), isMessage());
+  const privacy = () => localizedPrivacyNotice(props.privacy, props.draftId);
   const selectionSummary = () =>
-    formatSelectionSummary({
+    localizedSelectionSummary({
       count: ids().length,
       queuedCount: draft().queued.length,
       uploaded: uploaded(),
@@ -84,13 +158,25 @@ export function AttachmentPicker(props: {
     });
 
   let input: HTMLInputElement | undefined;
+  let rootEl: HTMLDivElement | undefined;
   let disposed = false;
   let pickerIdentity: string | undefined;
   let submittedIdentity: string | undefined;
   let unbindEvents: (() => void) | undefined;
 
+  const DROP_OUTLINE_CLASSES = ["outline-2", "outline-dashed", "outline-focus", "outline-offset-1"];
+  createEffect(dragging, (active) => {
+    const host = rootEl?.closest("form, .rich-editor-host");
+    if (!host) return;
+    if (active) host.classList.add(...DROP_OUTLINE_CLASSES);
+    else host.classList.remove(...DROP_OUTLINE_CLASSES);
+    return () => {
+      host.classList.remove(...DROP_OUTLINE_CLASSES);
+    };
+  });
+
   function declineWhileBusy() {
-    if (!props.disabled && busy()) drafts.setError(identity(), BUSY_UPLOAD_MESSAGE);
+    if (!props.disabled && busy()) drafts.setError(identity(), t("common.attachmentBusyUpload"));
   }
 
   createEffect(
@@ -121,7 +207,7 @@ export function AttachmentPicker(props: {
     const projectId = project();
     const key = identity();
     if (!projectId) {
-      drafts.setError(key, "Select a Project before adding a file.");
+      drafts.setError(key, t("common.attachmentSelectProjectFirst"));
       return;
     }
     await executeAttachmentUpload({
@@ -176,10 +262,7 @@ export function AttachmentPicker(props: {
               drafts.update(key, { files: [...current.files, file] });
           })
           .catch(() => {
-            drafts.setError(
-              key,
-              "File details are unavailable. The original reference is retained.",
-            );
+            drafts.setError(key, t("common.attachmentDetailsUnavailable"));
           });
       }
     },
@@ -207,8 +290,9 @@ export function AttachmentPicker(props: {
 
   return (
     <div
-      class={`attachment-insert${props.compact ? " attachment-insert-compact" : ""}${props.horizontal ? " attachment-insert-strip" : ""}${dragging() ? " attachment-insert-drop" : ""}`}
+      class={`attachment-insert flex flex-wrap items-center gap-2 text-ink min-w-0 font-sans text-sm font-normal leading-[var(--leading-label)] normal-case tracking-normal [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_small]:text-sm [&_small]:font-normal [&_small]:normal-case [&_small]:tracking-normal [&_small]:leading-[var(--leading-label)] ${props.horizontal ? "attachment-insert-strip p-0" : "py-2"}${props.compact ? " attachment-insert-compact has-[>input:only-child]:p-0 [&:has(>.attachment-toolbar:empty):not(:has(.attachment-files,.inline-error,.attachment-transfer-list,.attachment-drop-hint))]:p-0" : ""}${dragging() ? " attachment-insert-drop" : ""}`}
       ref={(element) => {
+        rootEl = element;
         queueMicrotask(() => {
           if (disposed) return;
           unbindEvents?.();
@@ -221,7 +305,7 @@ export function AttachmentPicker(props: {
               if (busy()) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                drafts.setError(identity(), "Wait for the file upload to finish before sending.");
+                drafts.setError(identity(), t("common.attachmentWaitBeforeSending"));
               } else {
                 submittedIdentity = identity();
               }
@@ -242,15 +326,12 @@ export function AttachmentPicker(props: {
         accept={ACCEPTED_ATTACHMENTS}
         multiple
         ref={input}
-        aria-label="Choose attachments"
+        aria-label={t("common.attachmentChooseAria")}
         onChange={(event) => {
           if (pickerIdentity !== undefined && pickerIdentity !== identity()) {
             pickerIdentity = undefined;
             event.currentTarget.value = "";
-            drafts.setError(
-              identity(),
-              "The upload destination changed. Choose the file again in the intended document.",
-            );
+            drafts.setError(identity(), t("common.attachmentDestinationChanged"));
             return;
           }
           pickerIdentity = undefined;
@@ -268,7 +349,9 @@ export function AttachmentPicker(props: {
         onAttach={attachQueuedFile}
         onRemove={removeFile}
       />
-      <span class="attachment-text-entry">{props.textEntry}</span>
+      <span class="attachment-text-entry block min-w-0 w-full basis-full empty:hidden">
+        {props.textEntry}
+      </span>
       <AttachmentPickerToolbar
         helpID={helpID}
         showButton={props.showButton !== false}
@@ -287,7 +370,10 @@ export function AttachmentPicker(props: {
         onChoose={() => choose()}
         onRetry={() => void upload(draftRetryFiles(draft()), true)}
       />
-      <AttachmentTransferList transfers={draft().transfers} />
+      <AttachmentTransferList
+        transfers={draft().transfers}
+        horizontal={Boolean(props.horizontal)}
+      />
     </div>
   );
 }

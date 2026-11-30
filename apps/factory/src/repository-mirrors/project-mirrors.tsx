@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import type { RepositoryMirror, RepositoryMirrorView } from "#project-domain/repository-mirror";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import {
   acknowledgeRepositoryMirrorOperation,
   createRepositoryMirror,
@@ -59,7 +60,7 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
           error:
             cause instanceof Error
               ? plainErrorMessage(cause.message)
-              : "Mirror status is unavailable.",
+              : t("settingsOps.mirrorStatusUnavailable"),
         });
     }
   }
@@ -97,7 +98,7 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
         const messageText =
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "Mirror operation is unconfirmed.";
+            : t("settingsOps.mirrorOperationUnconfirmed");
         setAction(
           pendingState.kind === "removing"
             ? {
@@ -135,7 +136,7 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
             ],
           }),
         ),
-      "Mirror configured. Use Sync now to confirm the first transfer.",
+      t("settingsOps.mirrorConfiguredNotice"),
       () => {
         setDraft(emptyMirrorDraft(false));
         queueMicrotask(() => syncButton?.focus());
@@ -159,13 +160,13 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
             ],
           }),
         ),
-      "Mirror removed. The external repository was not deleted.",
+      t("settingsOps.mirrorRemovedNotice"),
     );
   }
 
   return (
     <>
-      <WorkspaceActionBar label="Repository mirror actions">
+      <WorkspaceActionBar label={t("settingsOps.mirrorActionsAria")}>
         <Show when={view()?.mirrors.length && !draft().open}>
           <button
             ref={addButton}
@@ -177,7 +178,7 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
               queueMicrotask(() => targetInput?.focus());
             }}
           >
-            Add mirror
+            {t("settingsOps.mirrorAddBtn")}
           </button>
         </Show>
         <button
@@ -186,7 +187,7 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
           disabled={busy()}
           onClick={() => void load()}
         >
-          Refresh status
+          {t("settingsOps.mcpRefreshStatus")}
         </button>
         <button
           ref={syncButton}
@@ -203,11 +204,13 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
                     data: [props.projectID, { commandID: crypto.randomUUID() }],
                   }),
                 ),
-              "Git server confirmed synchronization of this project's mirror targets.",
+              t("settingsOps.mirrorSyncedNotice"),
             )
           }
         >
-          {action().kind === "syncing" ? "Syncing…" : "Sync now"}
+          {action().kind === "syncing"
+            ? t("settingsOps.mirrorSyncing")
+            : t("settingsOps.mirrorSyncNowBtn")}
         </button>
       </WorkspaceActionBar>
       <Show when={error()}>
@@ -219,7 +222,9 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
       <Show
         when={view()}
         fallback={
-          <p role="status">{busy() ? "Loading mirrors…" : "Refresh to load mirror status."}</p>
+          <p role="status">
+            {busy() ? t("settingsOps.mirrorLoading") : t("settingsOps.mirrorRefreshToLoad")}
+          </p>
         }
       >
         {(current) => (
@@ -227,14 +232,8 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
             <Show when={current().pending}>
               {(pending) => (
                 <div>
-                  <p role="status">
-                    A mirror operation is unconfirmed. Refresh to observe its result. Factory will
-                    not repeat it automatically.
-                  </p>
-                  <p>
-                    After checking Forgejo, keep the observed configuration and dismiss this
-                    uncertainty. This does not retry the operation.
-                  </p>
+                  <p role="status">{t("settingsOps.mirrorPendingStatus")}</p>
+                  <p>{t("settingsOps.mirrorPendingHelp")}</p>
                   <button
                     type="button"
                     class="quiet-button"
@@ -248,20 +247,20 @@ export function ProjectMirrors(props: { projectID: string; active: boolean }) {
                               data: [props.projectID, { commandID: pending().commandID }],
                             }),
                           ),
-                        "Uncertainty acknowledged. The operation was not repeated.",
+                        t("settingsOps.mirrorAcknowledgedNotice"),
                       )
                     }
                   >
-                    Keep observed configuration
+                    {t("settingsOps.mirrorKeepObservedBtn")}
                   </button>
                 </div>
               )}
             </Show>
             <Show
               when={current().mirrors.length}
-              fallback={<p>No external mirror configured for this Project.</p>}
+              fallback={<p>{t("settingsOps.mirrorNoneConfigured")}</p>}
             >
-              <div class="repository-mirror-list">
+              <div class="repository-mirror-list grid gap-3 min-w-0">
                 <For each={current().mirrors}>
                   {(mirror) => (
                     <MirrorTargetCard

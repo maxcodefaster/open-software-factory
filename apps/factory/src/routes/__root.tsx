@@ -5,11 +5,10 @@ import "@fontsource/sansita/400-italic.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import { Factory } from "../factory-entry";
+import { PREPAINT_LOCALE_SCRIPT } from "../i18n/client";
 import { FactoryNavigationProvider } from "../navigation/router";
 import { PREPAINT_THEME_SCRIPT } from "../theme";
 import "../tokens.css";
-import "../knowledge/knowledge-workspace.css";
-import "../runtime-workspace.css";
 import "../style.css";
 
 export const Route = createRootRoute({
@@ -41,6 +40,7 @@ function Document(props: { children: JSX.Element }) {
     <html lang="en">
       <head>
         <HeadContent />
+        <script innerHTML={PREPAINT_LOCALE_SCRIPT} />
         <script innerHTML={PREPAINT_BACKGROUND_SCRIPT} />
         <script innerHTML={PREPAINT_THEME_SCRIPT} />
       </head>

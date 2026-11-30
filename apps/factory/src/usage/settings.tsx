@@ -2,31 +2,62 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 import { type ExecutionPolicy, executionPolicy } from "#conversation-domain/execution-policy";
 import type { currentComputeView, UsageSettingsView } from "#conversation-domain/usage-view";
 import { plainErrorMessage } from "../command-error";
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatPlural,
+  formatTime,
+  type TranslationKey,
+  t,
+} from "../i18n/client";
 import { serverCall } from "../server-functions/result";
 import { getCurrentCompute, getUsage, saveUsage } from "../server-functions/usage";
 import {
   SettingsAuthorityBadge,
   SettingsCard,
+  SettingsCardSkeleton,
   type SettingsScopeOption,
   SettingsScopeTabs,
 } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
-import "./settings.css";
 import { ContractPrices } from "./contract-prices";
 
-const fields = [
-  { key: "codingUSD", label: "Monthly Coding allowance", unit: "USD", step: "0.01" },
-  { key: "sandboxes", label: "Execution Sandboxes", unit: "simultaneous", step: "1" },
-  { key: "cpuMilli", label: "Reserved CPU", unit: "millicores", step: "1" },
-  { key: "memoryMiB", label: "Reserved memory", unit: "MiB", step: "1" },
-] as const;
+const fields: ReadonlyArray<{
+  readonly key: "codingUSD" | "sandboxes" | "cpuMilli" | "memoryMiB";
+  readonly labelKey: TranslationKey;
+  readonly unitKey: TranslationKey;
+  readonly step: string;
+}> = [
+  {
+    key: "codingUSD",
+    labelKey: "settingsCore.usageFieldCodingUsd",
+    unitKey: "settingsCore.usageUnitUsd",
+    step: "0.01",
+  },
+  {
+    key: "sandboxes",
+    labelKey: "settingsCore.usageFieldSandboxes",
+    unitKey: "settingsCore.usageUnitSimultaneous",
+    step: "1",
+  },
+  {
+    key: "cpuMilli",
+    labelKey: "settingsCore.usageFieldCpu",
+    unitKey: "settingsCore.usageUnitMillicores",
+    step: "1",
+  },
+  {
+    key: "memoryMiB",
+    labelKey: "settingsCore.usageFieldMemory",
+    unitKey: "settingsCore.usageUnitMib",
+    step: "1",
+  },
+];
 const usd = (nano: string) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 4,
-  }).format(Number(nano) / 1_000_000_000);
-const tokens = (count: string) => new Intl.NumberFormat("en-US").format(Number(count));
+  formatCurrency(Number(nano) / 1_000_000_000, "USD", { maximumFractionDigits: 4 });
+const tokens = (count: string) => formatNumber(Number(count));
 
 export function UsageSettings(props: {
   projectID?: string | undefined;
@@ -71,7 +102,10 @@ export function UsageSettings(props: {
       (cause: unknown) => ({
         target,
         ok: false as const,
-        message: cause instanceof Error ? plainErrorMessage(cause.message) : "Usage is unavailable",
+        message:
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("settingsCore.usageUnavailable"),
       }),
     );
   });
@@ -149,7 +183,7 @@ export function UsageSettings(props: {
       setHasRetry(false);
       publish(value);
       setLimitsOpen(false);
-      setNotice("Saved. Existing work is retained.");
+      setNotice(t("settingsCore.usageSaved"));
     } catch (cause) {
       if (generation === epoch) {
         const status =
@@ -163,7 +197,7 @@ export function UsageSettings(props: {
         setError(
           cause instanceof Error
             ? plainErrorMessage(cause.message)
-            : "Could not save Usage & limits",
+            : t("settingsCore.usageSaveFailed"),
         );
       }
     } finally {
@@ -175,21 +209,35 @@ export function UsageSettings(props: {
   const limitsSummary = (value: UsageSettingsView) => {
     const parts: string[] = [];
     if (value.effective.codingUSD !== null)
-      parts.push(`Coding allowance ${usd(String(Math.round(value.effective.codingUSD * 1e9)))}`);
-    if (value.effective.sandboxes !== null) parts.push(`${value.effective.sandboxes} Sandboxes`);
-    if (value.effective.cpuMilli !== null) parts.push(`${value.effective.cpuMilli} mCPU`);
-    if (value.effective.memoryMiB !== null) parts.push(`${value.effective.memoryMiB} MiB`);
-    parts.push(`${value.effective.finishPercent}% finish reserve`);
+      parts.push(
+        t("settingsCore.usageSummaryCodingAllowance", {
+          amount: usd(String(Math.round(value.effective.codingUSD * 1e9))),
+        }),
+      );
+    if (value.effective.sandboxes !== null)
+      parts.push(t("settingsCore.usageSummarySandboxes", { count: value.effective.sandboxes }));
+    if (value.effective.cpuMilli !== null)
+      parts.push(t("settingsCore.usageSummaryCpu", { count: value.effective.cpuMilli }));
+    if (value.effective.memoryMiB !== null)
+      parts.push(t("settingsCore.usageSummaryMemory", { count: value.effective.memoryMiB }));
+    parts.push(
+      t("settingsCore.usageSummaryFinishReserve", { percent: value.effective.finishPercent }),
+    );
     return parts.join(" · ");
   };
 
   const scopeOptions = createMemo((): SettingsScopeOption<"project" | "system">[] => {
     const items: SettingsScopeOption<"project" | "system">[] = [];
     if (effectiveProjectID()) {
-      items.push({ id: "project", label: `Project · ${props.project?.name ?? "Active project"}` });
+      items.push({
+        id: "project",
+        label: t("settingsCore.navGroupProject", {
+          name: props.project?.name ?? t("settingsCore.usageActiveProjectFallback"),
+        }),
+      });
     }
     if (props.systemManager || !effectiveProjectID()) {
-      items.push({ id: "system", label: "Factory" });
+      items.push({ id: "system", label: t("settingsCore.usageScopeFactory") });
     }
     return items;
   });
@@ -198,38 +246,41 @@ export function UsageSettings(props: {
     const current = view();
     if (!activeProjectID()) {
       return {
-        label: "Factory admin",
+        label: t("settingsCore.authorityFactoryAdmin"),
         tone: "system" as const,
-        detail: "Installation-wide usage, allowances, and contract prices.",
+        detail: t("settingsCore.usageAuthorityFactoryDetail"),
       };
     }
     if (!current) {
       return {
-        label: "Loading…",
+        label: t("common.loading"),
         tone: "readonly" as const,
-        detail: "Loading usage scope…",
+        detail: t("settingsCore.usageAuthorityLoadingDetail"),
       };
     }
     if (!current.canEdit) {
       return {
-        label: "Your usage · View only",
+        label: t("settingsCore.usageAuthorityViewOnlyLabel"),
         tone: "readonly" as const,
-        detail: "Project Manager access required to edit limits.",
+        detail: t("settingsCore.usageAuthorityViewOnlyDetail"),
       };
     }
     return {
-      label: "Project limits",
+      label: t("settingsCore.usageAuthorityProjectLabel"),
       tone: "project" as const,
-      detail: "View team usage and edit optional Project limits.",
+      detail: t("settingsCore.usageAuthorityProjectDetail"),
     };
   };
 
   return (
-    <section class="usage-settings" aria-label="Usage & limits">
+    <section
+      class="usage-settings grid gap-4 min-w-0 max-[760px]:px-4 [&>section]:min-w-0 [&_small]:text-xs [&_small]:text-ink-muted [&_button]:justify-self-start"
+      aria-label={t("settingsCore.navUsageLimits")}
+    >
       <div class="settings-scope-bar">
         <Show when={canSwitchScope()}>
           <SettingsScopeTabs
-            label="Usage scope"
+            label={t("settingsCore.usageScopeLabel")}
             options={scopeOptions()}
             value={selectedScope()}
             onChange={(next) => setSelectedScope(next)}
@@ -245,17 +296,17 @@ export function UsageSettings(props: {
       </div>
 
       <Show when={error() && !view()}>
-        <div class="usage-load-error">
+        <div class="usage-load-error grid gap-2 justify-items-start [&_p]:m-0">
           <p role="alert">{error()}</p>
           <button
             type="button"
-            class="quiet-button"
+            class="quiet-button justify-self-start"
             onClick={() => {
               setError("");
               setAttempt((count) => count + 1);
             }}
           >
-            Reload usage
+            {t("settingsCore.usageReloadButton")}
           </button>
         </div>
       </Show>
@@ -263,7 +314,10 @@ export function UsageSettings(props: {
         <p role="alert">{error()}</p>
       </Show>
       <Show when={notice()}>
-        <p role="status" class="usage-note">
+        <p
+          role="status"
+          class="usage-note text-ink-muted text-xs leading-[var(--leading-body)] m-0"
+        >
           {notice()}
         </p>
       </Show>
@@ -272,18 +326,18 @@ export function UsageSettings(props: {
         when={view()}
         fallback={
           <Show when={!error()}>
-            <div class="settings-loading-skeleton" role="status">
-              Loading usage…
-            </div>
+            <SettingsCardSkeleton rows={3} hasFooter label={t("settingsCore.usageLoading")} />
           </Show>
         }
       >
         {(value) => (
           <>
             <SettingsCard
-              title="Monthly consumption"
-              description={`This calendar month · ${value().timezone}. Estimated from observed tokens and saved rates.`}
-              footerHint="Start thresholds are estimates, not invoice caps. Limits never stop IDE access or ongoing calls."
+              title={t("settingsCore.usageMonthlyTitle")}
+              description={t("settingsCore.usageMonthlyDescription", {
+                timezone: value().timezone,
+              })}
+              footerHint={t("settingsCore.usageMonthlyFooterHint")}
               footer={
                 <>
                   <Show when={value().canEdit}>
@@ -295,29 +349,41 @@ export function UsageSettings(props: {
                         setLimitsOpen(true);
                       }}
                     >
-                      Edit limits
+                      {t("settingsCore.usageEditLimits")}
                     </button>
                   </Show>
                   <Show when={!activeProjectID() && value().canEdit}>
                     <button type="button" class="quiet-button" onClick={() => setPricesOpen(true)}>
-                      Contract prices
+                      {t("settingsCore.usageContractPrices")}
                     </button>
                   </Show>
                 </>
               }
             >
-              <div class="usage-totals">
-                <section>
-                  <span>Coding</span>
-                  <strong>{usd(coding()?.knownNanoUSD ?? "0")}</strong>
-                  <small>
-                    {coding()?.warning ? "Allowance needs attention" : "Implementation runs"}
+              <div class="usage-totals grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 max-[760px]:grid-cols-[minmax(0,1fr)]">
+                <section class="grid gap-1 px-4 py-3 border border-line-subtle rounded-sm bg-[color-mix(in_srgb,var(--material-panel)_50%,transparent)]">
+                  <span class="text-xs font-medium text-ink-muted">
+                    {t("settingsCore.modelsRoleCoding")}
+                  </span>
+                  <strong class="text-xl font-semibold tabular-nums tracking-[var(--tracking-tight)]">
+                    {usd(coding()?.knownNanoUSD ?? "0")}
+                  </strong>
+                  <small class="text-xs text-ink-muted">
+                    {coding()?.warning
+                      ? t("settingsCore.usageAllowanceWarning")
+                      : t("settingsCore.usageImplementationRuns")}
                   </small>
                 </section>
-                <section>
-                  <span>Project agent</span>
-                  <strong>{usd(value().projectAgentTotal.knownNanoUSD)}</strong>
-                  <small>Research, Requirements &amp; Wiki</small>
+                <section class="grid gap-1 px-4 py-3 border border-line-subtle rounded-sm bg-[color-mix(in_srgb,var(--material-panel)_50%,transparent)]">
+                  <span class="text-xs font-medium text-ink-muted">
+                    {t("settingsCore.usageProjectAgent")}
+                  </span>
+                  <strong class="text-xl font-semibold tabular-nums tracking-[var(--tracking-tight)]">
+                    {usd(value().projectAgentTotal.knownNanoUSD)}
+                  </strong>
+                  <small class="text-xs text-ink-muted">
+                    {t("settingsCore.usageProjectAgentSubtitle")}
+                  </small>
                 </section>
               </div>
               <Show
@@ -327,29 +393,35 @@ export function UsageSettings(props: {
                   value().projectAgentTotal.incomplete
                 }
               >
-                <p class="usage-note" role="status">
-                  Partial estimate. Missing counters or prices are unknown, not free.
+                <p
+                  class="usage-note text-ink-muted text-xs leading-[var(--leading-body)] m-0"
+                  role="status"
+                >
+                  {t("settingsCore.usagePartialEstimate")}
                 </p>
               </Show>
               <Show when={!value().allowed}>
-                <p role="status" class="usage-note">
+                <p
+                  role="status"
+                  class="usage-note text-ink-muted text-xs leading-[var(--leading-body)] m-0"
+                >
                   {value().reason === "accounting-incomplete"
-                    ? "New Coding work waits for complete accounting."
-                    : "Coding start allowance reached; existing work uses its finish reserve."}
+                    ? t("settingsCore.usageBlockedAccounting")
+                    : t("settingsCore.usageBlockedAllowance")}
                 </p>
               </Show>
-              <div class="settings-rows usage-limits-summary">
+              <div class="settings-rows usage-limits-summary shadow-none! bg-[color-mix(in_srgb,var(--material-panel)_40%,transparent)]!">
                 <div class="settings-row">
                   <div class="settings-row-copy">
-                    <strong>Active limits</strong>
+                    <strong>{t("settingsCore.usageActiveLimits")}</strong>
                     <small>{limitsSummary(value())}</small>
                     <Show when={value().effective.codingUSD !== null}>
                       <small>
-                        Resets{" "}
-                        {coding()?.reset
-                          ? new Date(coding()?.reset ?? "").toLocaleDateString()
-                          : "next calendar month"}
-                        .
+                        {t("settingsCore.usageResets", {
+                          when: coding()?.reset
+                            ? formatDate(coding()?.reset ?? "")
+                            : t("settingsCore.usageNextCalendarMonth"),
+                        })}
                       </small>
                     </Show>
                   </div>
@@ -359,21 +431,29 @@ export function UsageSettings(props: {
 
             <Show when={value().summary.length}>
               <SettingsCard
-                title={value().detailScope === "own" ? "Your model usage" : "Model usage"}
-                description="Observed token usage and estimated spend by model."
-                class="usage-breakdown"
+                title={
+                  value().detailScope === "own"
+                    ? t("settingsCore.usageYourModelUsage")
+                    : t("settingsCore.usageModelUsage")
+                }
+                description={t("settingsCore.usageModelUsageDescription")}
+                class="usage-breakdown min-w-0"
               >
-                <section class="usage-table" aria-label="Model usage table" tabindex="0">
-                  <table>
-                    <thead>
+                <section
+                  class="usage-table overflow-auto mt-2 border border-line-subtle rounded-md bg-card shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  aria-label={t("settingsCore.usageModelTableAria")}
+                  tabindex="0"
+                >
+                  <table class="w-full border-collapse text-sm">
+                    <thead class="[&_th]:text-left [&_th]:px-4 [&_th]:py-2 [&_th]:border-b [&_th]:border-line-subtle [&_th]:align-top [&_th]:text-xs [&_th]:font-semibold [&_th]:text-ink-muted [&_th]:bg-[color-mix(in_srgb,var(--material-panel)_50%,transparent)]">
                       <tr>
-                        <th>Model</th>
-                        <th>Work</th>
-                        <th>Input / output</th>
-                        <th>Estimate</th>
+                        <th>{t("settingsCore.modelsModelLabel")}</th>
+                        <th>{t("settingsCore.usageColWork")}</th>
+                        <th>{t("settingsCore.usageColInputOutput")}</th>
+                        <th>{t("settingsCore.usageColEstimate")}</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody class="[&_td]:text-left [&_td]:px-4 [&_td]:py-2 [&_td]:border-b [&_td]:border-line-subtle [&_td]:align-top [&_td:first-child]:whitespace-nowrap [&_tr:last-child_td]:border-b-0 [&_small]:block [&_small]:mt-1 [&_small]:text-xs [&_small]:text-ink-muted">
                       <For each={value().summary}>
                         {(row) => (
                           <tr>
@@ -381,16 +461,22 @@ export function UsageSettings(props: {
                               {row.model}
                               <small>{row.provider}</small>
                             </td>
-                            <td class="usage-label">{row.purpose}</td>
+                            <td class="usage-label capitalize">{row.purpose}</td>
                             <td>
                               {tokens(row.input)} / {tokens(row.output)}
                               <small>
-                                Cache {tokens(row.cacheRead)} read · {tokens(row.cacheWrite)} write
+                                {t("settingsCore.usageCacheDetail", {
+                                  read: tokens(row.cacheRead),
+                                  write: tokens(row.cacheWrite),
+                                })}
                               </small>
                             </td>
                             <td>
-                              {usd(row.knownNanoUSD)}
-                              {row.incomplete ? " + unknown" : ""}
+                              {row.incomplete
+                                ? t("settingsCore.usageEstimateWithUnknown", {
+                                    amount: usd(row.knownNanoUSD),
+                                  })
+                                : usd(row.knownNanoUSD)}
                             </td>
                           </tr>
                         )}
@@ -402,42 +488,68 @@ export function UsageSettings(props: {
             </Show>
 
             <SettingsCard
-              title="Compute allocation"
-              description={`${value().allocation.sandboxes} execution ${value().allocation.sandboxes === 1 ? "Sandbox" : "Sandboxes"} · ${value().allocation.cpuMilli} millicores · ${value().allocation.memoryMiB} MiB reserved.`}
+              title={t("settingsCore.usageComputeTitle")}
+              description={formatPlural(
+                value().allocation.sandboxes,
+                {
+                  one: "settingsCore.usageComputeDescriptionOne",
+                  other: "settingsCore.usageComputeDescriptionOther",
+                },
+                {
+                  cpuMilli: value().allocation.cpuMilli,
+                  memoryMiB: value().allocation.memoryMiB,
+                },
+              )}
             >
               <Show
                 when={compute()}
-                fallback={<p class="usage-note">Current CPU and memory are unavailable.</p>}
+                fallback={
+                  <p class="usage-note text-ink-muted text-xs leading-[var(--leading-body)] m-0">
+                    {t("settingsCore.usageComputeUnavailable")}
+                  </p>
+                }
               >
                 {(current) => (
                   <>
                     <Show
                       when={current().observations.length}
-                      fallback={<p class="usage-note">No execution Sandboxes are running.</p>}
+                      fallback={
+                        <p class="usage-note text-ink-muted text-xs leading-[var(--leading-body)] m-0">
+                          {t("settingsCore.usageNoSandboxesRunning")}
+                        </p>
+                      }
                     >
-                      <ul class="usage-observations">
+                      <ul class="usage-observations list-none mt-2 mb-0 mx-0 p-0 grid border border-line-subtle rounded-md bg-card shadow-card [&>li+li]:border-t [&>li+li]:border-line-subtle">
                         <For each={current().observations}>
                           {(observation) => (
-                            <li>
-                              <span class="usage-label">{observation.kind}</span>
+                            <li class="flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 text-sm">
+                              <span class="usage-label capitalize">{observation.kind}</span>
                               <span>
                                 {observation.status === "available" ||
                                 observation.status === "stale"
-                                  ? `${Math.round(observation.cpuMilli ?? 0)} mCPU · ${Math.round(observation.memoryMiB ?? 0)} MiB`
-                                  : "Current usage unavailable"}
+                                  ? t("settingsCore.usageObservationMetrics", {
+                                      cpu: Math.round(observation.cpuMilli ?? 0),
+                                      memory: Math.round(observation.memoryMiB ?? 0),
+                                    })
+                                  : t("settingsCore.usageObservationUnavailable")}
                               </span>
-                              <small>
-                                {observation.timestamp
-                                  ? `${observation.status === "stale" ? "Stale · " : ""}${new Date(observation.timestamp).toLocaleTimeString()}`
-                                  : observation.status === "forbidden"
-                                    ? "Cluster access denied"
-                                    : "No current observation"}{" "}
-                                · Since{" "}
-                                {new Date(observation.startedAt).toLocaleString(undefined, {
-                                  month: "short",
-                                  day: "numeric",
-                                  hour: "numeric",
-                                  minute: "2-digit",
+                              <small class="basis-full text-xs text-ink-muted">
+                                {t("settingsCore.usageObservationFooter", {
+                                  status: observation.timestamp
+                                    ? observation.status === "stale"
+                                      ? t("settingsCore.usageObservationStale", {
+                                          time: formatTime(observation.timestamp),
+                                        })
+                                      : formatTime(observation.timestamp)
+                                    : observation.status === "forbidden"
+                                      ? t("settingsCore.usageObservationForbidden")
+                                      : t("settingsCore.usageObservationNone"),
+                                  since: formatDateTime(observation.startedAt, {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  }),
                                 })}
                               </small>
                             </li>
@@ -446,7 +558,9 @@ export function UsageSettings(props: {
                       </ul>
                     </Show>
                     <Show when={current().hasMore}>
-                      <p class="usage-note">Showing the first sixteen current Sandboxes.</p>
+                      <p class="usage-note text-ink-muted text-xs leading-[var(--leading-body)] m-0">
+                        {t("settingsCore.usageShowingFirstSixteen")}
+                      </p>
                     </Show>
                   </>
                 )}
@@ -455,8 +569,12 @@ export function UsageSettings(props: {
 
             <SettingsDialog
               open={limitsOpen()}
-              title="Optional limits"
-              subtitle={`Empty values leave limits disabled${activeProjectID() ? " or inherited from Factory" : ""}. Lowering limits never removes allocated work.`}
+              title={t("settingsCore.usageOptionalLimitsTitle")}
+              subtitle={
+                activeProjectID()
+                  ? t("settingsCore.usageOptionalLimitsSubtitleProject")
+                  : t("settingsCore.usageOptionalLimitsSubtitleFactory")
+              }
               closeDisabled={busy()}
               onClose={() => {
                 if (hasRetry()) return;
@@ -464,25 +582,33 @@ export function UsageSettings(props: {
               }}
             >
               <form
+                class="grid grid-cols-[minmax(0,1fr)] min-w-0 gap-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void save(event);
                 }}
               >
-                <fieldset disabled={!value().canEdit || busy() || hasRetry()}>
-                  <legend class="sr-only">Optional limits</legend>
-                  <div class="usage-fields">
+                <fieldset
+                  class="m-0 p-0 border-0 min-w-0"
+                  disabled={!value().canEdit || busy() || hasRetry()}
+                >
+                  <legend class="sr-only">{t("settingsCore.usageOptionalLimitsTitle")}</legend>
+                  <div class="usage-fields grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 mt-3 max-[760px]:grid-cols-[minmax(0,1fr)]">
                     <For each={fields}>
                       {(field) => (
-                        <label>
-                          {field.label}
-                          <div>
+                        <label class="grid gap-2 text-sm min-w-0 [overflow-wrap:anywhere]">
+                          {t(field.labelKey)}
+                          <div class="flex items-center gap-2">
                             <input
                               type="number"
                               min="0"
                               step={field.step}
                               value={policy()[field.key] ?? ""}
-                              placeholder={activeProjectID() ? "Inherit" : "Disabled"}
+                              placeholder={
+                                activeProjectID()
+                                  ? t("settingsCore.usageInheritPlaceholder")
+                                  : t("common.disabled")
+                              }
                               onInput={(event) =>
                                 setPolicy((previous) => ({
                                   ...previous,
@@ -493,19 +619,24 @@ export function UsageSettings(props: {
                                 }))
                               }
                             />
-                            <small>{field.unit}</small>
+                            <small class="shrink-0 whitespace-nowrap tracking-normal normal-case text-xs text-ink-muted">
+                              {t(field.unitKey)}
+                            </small>
                           </div>
                           <Show when={activeProjectID() && value().effective[field.key] !== null}>
-                            <small>
-                              Effective: {value().effective[field.key]} {field.unit}
+                            <small class="text-xs text-ink-muted">
+                              {t("settingsCore.usageEffectiveValue", {
+                                value: value().effective[field.key],
+                                unit: t(field.unitKey),
+                              })}
                             </small>
                           </Show>
                         </label>
                       )}
                     </For>
-                    <label>
-                      Finish reserve
-                      <div>
+                    <label class="grid gap-2 text-sm min-w-0 [overflow-wrap:anywhere]">
+                      {t("settingsCore.usageFinishReserve")}
+                      <div class="flex items-center gap-2">
                         <input
                           type="number"
                           min="0"
@@ -519,12 +650,14 @@ export function UsageSettings(props: {
                             }))
                           }
                         />
-                        <small>%</small>
+                        <small class="shrink-0 whitespace-nowrap tracking-normal normal-case text-xs text-ink-muted">
+                          %
+                        </small>
                       </div>
                     </label>
                     <Show when={!activeProjectID()}>
-                      <label>
-                        Installation timezone
+                      <label class="grid gap-2 text-sm min-w-0 [overflow-wrap:anywhere]">
+                        {t("settingsCore.usageInstallationTimezone")}
                         <input
                           value={timezone()}
                           onInput={(event) => setTimezone(event.currentTarget.value)}
@@ -545,10 +678,14 @@ export function UsageSettings(props: {
                     disabled={busy() || hasRetry()}
                     onClick={() => setLimitsOpen(false)}
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   <button type="submit" class="primary-button" disabled={busy()}>
-                    {busy() ? "Saving…" : hasRetry() ? "Retry exact save" : "Save limits"}
+                    {busy()
+                      ? t("common.saving")
+                      : hasRetry()
+                        ? t("settingsCore.usageRetryExactSave")
+                        : t("settingsCore.usageSaveLimits")}
                   </button>
                 </div>
               </form>
@@ -556,8 +693,8 @@ export function UsageSettings(props: {
 
             <SettingsDialog
               open={pricesOpen() && !activeProjectID()}
-              title="Contract prices"
-              subtitle="Override negotiated provider model rates in USD per million tokens."
+              title={t("settingsCore.usageContractPrices")}
+              subtitle={t("settingsCore.usageContractPricesSubtitle")}
               wide
               onClose={() => setPricesOpen(false)}
             >

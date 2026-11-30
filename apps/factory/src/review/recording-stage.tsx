@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 import type { ReviewFeedback, VisualReview } from "#conversation-domain/visual-review";
+import { resolvedLocale, t } from "../i18n/client";
 import {
   initialMediaState,
   markMediaFailed,
@@ -14,7 +15,6 @@ import {
 import {
   buildWebVttCaptions,
   type PanelReviewCapture,
-  recordingEmptyMessage,
   shouldPreservePausedScenario,
 } from "./panel-state";
 import { scenarioAt } from "./playback";
@@ -25,6 +25,13 @@ import {
   restoreRetainedPlayhead,
 } from "./recording-capture";
 import { RecordingScenarioSummary, RecordingSurfaceOverlays } from "./recording-scenarios";
+
+function localizedRecordingEmptyMessage(recording: VisualReview["recording"] | undefined): string {
+  if (recording?.state === "deleted") return t("workspace.recordingEmptyDeleted");
+  if (["recording", "intended"].includes(recording?.state ?? ""))
+    return t("workspace.recordingEmptyCapturing");
+  return recording?.reason ?? t("workspace.recordingEmptyNone");
+}
 
 export type RecordingStageHandle = {
   pause(): void;
@@ -168,9 +175,7 @@ export function RecordingStage(props: {
     else {
       props.onSelectedScenario(scenarioAt(props.view.scenarios, video.currentTime)?.id ?? "");
       if (video.ended) seek(0);
-      void video
-        .play()
-        .catch(() => props.onError("Playback could not start. Press Play to try again."));
+      void video.play().catch(() => props.onError(t("workspace.recordingPlaybackFailed")));
     }
   };
 
@@ -179,34 +184,37 @@ export function RecordingStage(props: {
       if (document.fullscreenElement === player) await document.exitFullscreen();
       else await player?.requestFullscreen();
     } catch {
-      props.onError("Full screen is unavailable. You can still review the recording here.");
+      props.onError(t("workspace.recordingFullscreenUnavailable"));
     }
   };
 
   return (
-    <div class="review-recording">
+    <div class="review-recording @container/review-recording min-w-0 group-[.is-fullscreen]/stage:flex-auto group-[.is-fullscreen]/stage:flex group-[.is-fullscreen]/stage:flex-col group-[.is-fullscreen]/stage:min-h-0">
       <div
-        class="review-player"
+        class="review-player group/player min-w-0 [&:fullscreen]:flex [&:fullscreen]:flex-col [&:fullscreen]:justify-center [&:fullscreen]:p-4 [&:fullscreen]:bg-paper group-[.is-fullscreen]/stage:flex-auto group-[.is-fullscreen]/stage:flex group-[.is-fullscreen]/stage:flex-col group-[.is-fullscreen]/stage:min-h-0"
         ref={player}
         style={{ "--review-video-ratio": String(media().ratio) }}
       >
-        <div class={`review-recording-surface ${props.markingVideo ? "is-marking" : ""}`}>
+        <div
+          class={`review-recording-surface relative overflow-hidden border border-line-subtle rounded-md bg-card shadow-card group-[:fullscreen]/player:w-[min(100%,calc((100dvh-8rem)*var(--review-video-ratio,1.77778)))] group-[:fullscreen]/player:mx-auto group-[.is-fullscreen]/stage:w-[min(100%,calc((100dvh-11rem)*var(--review-video-ratio,1.77778)))] group-[.is-fullscreen]/stage:mx-auto ${props.markingVideo ? "is-marking" : ""}`}
+        >
           <Show
             when={props.view.recording?.state === "complete"}
             fallback={
-              <div class="review-video-empty">
-                <h4>QA recording</h4>
-                <p>{recordingEmptyMessage(props.view.recording)}</p>
-                <p>Video availability does not change the QA result.</p>
+              <div class="review-video-empty p-3 rounded-sm bg-panel [&>h4]:m-0 [&>h4]:font-medium [&>p]:mb-0">
+                <h4>{t("workspace.recordingTitle")}</h4>
+                <p>{localizedRecordingEmptyMessage(props.view.recording)}</p>
+                <p>{t("workspace.recordingAvailabilityNote")}</p>
               </div>
             }
           >
             <video
               ref={video}
+              class="block w-full h-auto bg-paper rounded-sm"
               preload="metadata"
               playsinline
               src={recordingSource()}
-              aria-label="QA recording"
+              aria-label={t("workspace.recordingTitle")}
               tabindex="0"
               onClick={togglePlayback}
               onKeyDown={(event) => {
@@ -252,10 +260,10 @@ export function RecordingStage(props: {
               <track
                 kind="captions"
                 src={captionsURL()}
-                srclang="en"
-                label="QA scenario descriptions"
+                srclang={resolvedLocale()}
+                label={t("workspace.recordingCaptionsLabel")}
               />
-              Your browser cannot play this QA recording.
+              {t("workspace.recordingUnsupported")}
             </video>
           </Show>
           <RecordingSurfaceOverlays
@@ -327,8 +335,8 @@ export function RecordingStage(props: {
         />
       </div>
       <Show when={videoFailed()}>
-        <p role="alert" class="review-error">
-          The QA video could not load. Saved frames and feedback remain available.{" "}
+        <p role="alert" class="review-error text-danger">
+          {t("workspace.recordingVideoFailed")}{" "}
           <button
             type="button"
             class="quiet-button"
@@ -337,7 +345,7 @@ export function RecordingStage(props: {
               video?.load();
             }}
           >
-            Retry video
+            {t("workspace.recordingRetryVideo")}
           </button>
         </p>
       </Show>

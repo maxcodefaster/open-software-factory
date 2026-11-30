@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { clampSplitRatio, MIN_SPLIT_PANE_PX, SPLIT_DIVIDER_PX } from "./desktop-space-state";
-import "./tiled-desktop-split.css";
 
 export interface TiledDesktopSplitProps {
   split: boolean;
@@ -90,7 +90,7 @@ export function TiledDesktopSplit(props: TiledDesktopSplitProps) {
   return (
     <div
       ref={container}
-      class="tiled-desktop-split"
+      class="tiled-desktop-split group/split flex size-full min-h-0 min-w-0 flex-col gap-2 [&[hidden]]:hidden data-[dragging=true]:cursor-col-resize data-[dragging=true]:select-none"
       hidden={props.hidden}
       data-split={desktopSplit() ? "true" : "false"}
       data-narrow={props.narrow ? "true" : "false"}
@@ -101,10 +101,13 @@ export function TiledDesktopSplit(props: TiledDesktopSplitProps) {
       }}
     >
       <Show when={props.split && props.narrow}>
-        <nav class="tiled-split-narrow-tabs" aria-label="Split panes">
+        <nav
+          class="tiled-split-narrow-tabs glass-chrome grid flex-none grid-cols-2 gap-1 rounded-md p-1"
+          aria-label={t("desktop.splitPanesAria")}
+        >
           <button
             type="button"
-            class="tiled-split-narrow-tab"
+            class="tiled-split-narrow-tab min-h-9 overflow-hidden text-ellipsis whitespace-nowrap rounded-sm px-3 py-1 text-center text-sm font-medium text-ink-muted aria-pressed:bg-accent-strong aria-pressed:font-semibold aria-pressed:text-river-deep aria-pressed:shadow-control-active pointer-coarse:min-h-[var(--touch-target)]"
             aria-pressed={props.activeNarrowPane === "primary" ? "true" : "false"}
             onClick={() => props.onNarrowPaneChange("primary")}
           >
@@ -112,7 +115,7 @@ export function TiledDesktopSplit(props: TiledDesktopSplitProps) {
           </button>
           <button
             type="button"
-            class="tiled-split-narrow-tab"
+            class="tiled-split-narrow-tab min-h-9 overflow-hidden text-ellipsis whitespace-nowrap rounded-sm px-3 py-1 text-center text-sm font-medium text-ink-muted aria-pressed:bg-accent-strong aria-pressed:font-semibold aria-pressed:text-river-deep aria-pressed:shadow-control-active pointer-coarse:min-h-[var(--touch-target)]"
             aria-pressed={props.activeNarrowPane === "secondary" ? "true" : "false"}
             onClick={() => props.onNarrowPaneChange("secondary")}
           >
@@ -120,14 +123,17 @@ export function TiledDesktopSplit(props: TiledDesktopSplitProps) {
           </button>
         </nav>
       </Show>
-      <div class="tiled-split-panes">
+      <div class="tiled-split-panes relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 group-data-[split=true]/split:grid-cols-[minmax(320px,var(--split-primary,55%))_10px_minmax(320px,1fr)] [&>.tiled-split-pane]:relative [&>.tiled-split-pane]:inset-auto [&>.tiled-split-pane]:m-0 [&>.tiled-split-pane]:flex [&>.tiled-split-pane]:size-full [&>.tiled-split-pane]:min-h-0 [&>.tiled-split-pane]:min-w-0 [&>.tiled-split-pane]:flex-col [&>.tiled-split-pane]:text-ink [&>.tiled-split-pane]:animate-[window-in_var(--duration-normal)_var(--ease-enter)] [&>.tiled-split-pane[hidden]]:hidden [&>.tiled-split-pane:not(.is-solo-board)]:overflow-hidden [&>.tiled-split-pane:not(.is-solo-board)]:glass-window [&>.tiled-split-pane.is-solo-board]:overflow-visible [&>.tiled-split-pane.is-solo-board]:rounded-none [&>.tiled-split-pane.is-solo-board]:border-0 [&>.tiled-split-pane.is-solo-board]:bg-transparent [&>.tiled-split-pane.is-solo-board]:shadow-none [&>.tiled-split-pane[data-slot=primary]]:col-start-1 [&>.tiled-split-pane[data-slot=primary]]:row-start-1 [&>.tiled-split-pane[data-slot=secondary]]:col-start-3 [&>.tiled-split-pane[data-slot=secondary]]:row-start-1 group-data-[split=false]/split:[&>.tiled-split-pane[data-slot=secondary]]:col-start-1">
         {props.children}
         <Show when={desktopSplit()}>
           <hr
-            class="tiled-split-divider"
+            class="tiled-split-divider relative col-start-2 row-start-1 m-0 grid h-full w-full cursor-col-resize touch-none place-items-center border-0 bg-transparent p-0 outline-none after:h-11 after:w-1 after:rounded-pill after:bg-[color-mix(in_srgb,var(--color-ink)_16%,transparent)] after:transition-[background-color,height,box-shadow] after:duration-150 after:ease-standard hover:after:h-[72px] hover:after:bg-river-deep focus-visible:after:h-[72px] focus-visible:after:bg-river-deep focus-visible:after:shadow-focus group-data-[dragging=true]/split:after:h-[72px] group-data-[dragging=true]/split:after:bg-river-deep"
             aria-orientation="vertical"
-            aria-label={`Resize ${props.primaryLabel} and ${props.secondaryLabel}`}
-            data-tip="Drag to resize · Double-click to reset"
+            aria-label={t("desktop.resizePanesAria", {
+              primary: props.primaryLabel,
+              secondary: props.secondaryLabel,
+            })}
+            data-tip={t("desktop.resizeDividerTip")}
             data-tip-speed="quick"
             aria-valuenow={Math.round(currentRatio())}
             aria-valuemin={20}

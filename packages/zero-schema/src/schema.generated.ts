@@ -57,12 +57,12 @@ const projectTable = {
       type: "string",
       optional: false,
       customType: null as unknown as
+        | "grand-canal-venice"
         | "gulf-of-marseille"
-        | "moonlit-landscape"
-        | "mountainous-landscape"
-        | "river-landscape"
-        | "scene-on-the-ice"
-        | "the-harvesters",
+        | "keelmen-by-moonlight"
+        | "seaport-at-sunrise"
+        | "the-harvesters"
+        | "vesuvius-from-portici",
       serverName: "desktop_background_key",
     },
   },
@@ -1477,4 +1477,4 @@ export const schema = {
  */
 export type Schema = typeof schema;
 
-export const zeroSchemaVersion = "612c6d6f5253eeb3";
+export const zeroSchemaVersion = "9a88cff4b10be07d";

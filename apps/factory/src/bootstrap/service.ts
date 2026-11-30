@@ -32,7 +32,7 @@ export function createBootstrapService(options: {
         identity: options.policy(),
         uiPreference: session
           ? await options.preference(session.user.id)
-          : { desktopBackgroundKey: "river-landscape" },
+          : { desktopBackgroundKey: "seaport-at-sunrise" },
         zeroCacheURL: options.planningCacheURL,
         planningCacheScope,
         forgeOrigins: options.forgeOrigins,

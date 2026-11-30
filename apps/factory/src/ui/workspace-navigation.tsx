@@ -1,7 +1,7 @@
 import { createEffect, createSignal } from "solid-js";
+import { resolvedLocale, t } from "../i18n/client";
 import { Icon } from "../icon";
 import { bindPopoverKeyboard } from "../popover-keyboard";
-import "./workspace-navigation.css";
 
 /** The same sidebar stays mounted when it becomes a compact navigation popover. */
 export function createWorkspaceNavigation(options: {
@@ -148,8 +148,14 @@ export function WorkspaceNavigationToggle(props: {
   return (
     <button
       type="button"
-      class="workspace-navigation-trigger"
-      aria-label={`${props.title}, ${props.label.charAt(0).toLowerCase()}${props.label.slice(1)}`}
+      class="workspace-navigation-trigger hidden min-h-[var(--control-height)] min-w-0 max-w-full items-center gap-1 rounded-xs border-0 bg-transparent py-1 text-left font-sans text-lg font-medium leading-[1.35] text-ink shadow-none hover:text-river-deep focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-focus pointer-coarse:min-h-11 [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap [&>svg]:size-4 [&>svg]:flex-none"
+      aria-label={t("common.navToggleAria", {
+        title: props.title,
+        label:
+          resolvedLocale() === "en"
+            ? `${props.label.charAt(0).toLowerCase()}${props.label.slice(1)}`
+            : props.label,
+      })}
       aria-controls={props.navigation.id}
       aria-expanded={props.navigation.open() ? "true" : "false"}
       onClick={(event) => props.navigation.toggle(event.currentTarget)}

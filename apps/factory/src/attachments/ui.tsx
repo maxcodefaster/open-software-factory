@@ -9,7 +9,6 @@ import {
   splitAttachmentContent,
 } from "./composer";
 import type { AttachmentPrivacy } from "./upload-state";
-import "./attachments.css";
 
 export type { AttachmentPickerHandle };
 export { AttachmentPicker, AttachmentProvider, useAttachmentPending, useAttachmentProject };
@@ -32,12 +31,13 @@ export function TextareaAttachments(props: {
   };
   createEffect(
     () => [props.scopeKey, props.content] as const,
-    () =>
+    () => {
       queueMicrotask(() => {
         if (textarea && props.content !== undefined)
           restoreAttachmentContent(textarea, props.content);
         sync();
-      }),
+      });
+    },
   );
   onCleanup(() => {
     textarea?.removeEventListener("input", sync);
@@ -46,7 +46,7 @@ export function TextareaAttachments(props: {
   });
   return (
     <span
-      class="attachment-composer"
+      class="attachment-composer block min-w-0 w-full basis-full"
       ref={(element) => {
         root = element;
         queueMicrotask(() => {

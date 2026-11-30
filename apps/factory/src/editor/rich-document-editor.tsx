@@ -29,11 +29,15 @@ export default function RichDocumentEditor(props: RichDocumentSurfaceProps) {
   const [block, setBlock] = createSignal<DocumentBlockState>();
   createEffect(
     () => ({ instance: editor(), value: props.value }),
-    ({ instance, value }) => instance?.value(value),
+    ({ instance, value }) => {
+      instance?.value(value);
+    },
   );
   createEffect(
     () => ({ instance: editor(), editable: props.editable }),
-    ({ instance, editable }) => instance?.editable(editable),
+    ({ instance, editable }) => {
+      instance?.editable(editable);
+    },
   );
   createEffect(
     () => ({
@@ -86,7 +90,10 @@ export default function RichDocumentEditor(props: RichDocumentSurfaceProps) {
     };
   });
   return (
-    <div class="rich-editor-host" ref={root}>
+    <div
+      class="rich-editor-host relative [&_.tiptap_table]:table! [&_.tiptap_table]:max-w-none! [&_.tiptap_table]:overflow-visible!"
+      ref={root}
+    >
       <div ref={host} />
       <DocumentBlockControls
         state={block()}

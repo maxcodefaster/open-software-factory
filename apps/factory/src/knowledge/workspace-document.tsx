@@ -4,6 +4,7 @@ import { withoutRepeatedTitle } from "#knowledge-domain/document-merge";
 import type { knowledgeIcons } from "#knowledge-domain/page-tree";
 import { MarkdownEditor } from "../editor/markdown-editor";
 import { MarkdownReader } from "../editor/markdown-reader";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { bindPopoverKeyboard } from "../popover-keyboard";
 import { SaveFeedback } from "../ui/feedback";
@@ -18,6 +19,9 @@ import type { KnowledgeDraft } from "./draft";
 import { PageOrganization } from "./page-organization";
 import type { PageMove } from "./page-tree";
 import { repositoryLink } from "./source-link";
+
+const PAGE_MENU_ITEM_CLASS =
+  "flex w-full items-center gap-2 rounded-menu-item px-2 py-1.5 text-left text-sm hover:bg-chrome-hover [&>svg]:size-4! [&>svg]:flex-none";
 
 function sentence(text: string) {
   const value = text.trim();
@@ -100,9 +104,7 @@ export function WorkspaceDocument(props: {
           setPageMenuOpen(false);
       };
       const menu = pageMenu?.querySelector<HTMLElement>(".knowledge-page-menu");
-      const opener = pageMenu?.querySelector<HTMLButtonElement>(
-        'button[aria-label="Page options"]',
-      );
+      const opener = pageMenu?.querySelector<HTMLButtonElement>("button.workspace-menu-trigger");
       const dispose = menu
         ? bindPopoverKeyboard(menu, opener ?? undefined, () => setPageMenuOpen(false))
         : undefined;
@@ -125,17 +127,17 @@ export function WorkspaceDocument(props: {
       const value = await props.onSources(page.id);
       if (request === sourceRequest && props.canDevelop) setSources(value);
     } catch {
-      if (request === sourceRequest) setSourcesError("Sources could not be loaded.");
+      if (request === sourceRequest) setSourcesError(t("knowledge.wikiSourcesLoadFailed"));
     } finally {
       if (request === sourceRequest) setSourcesLoading(false);
     }
   }
 
   return (
-    <div ref={documentRoot} class="knowledge-document" hidden={props.hidden}>
-      <header class="knowledge-heading workspace-heading">
+    <div ref={documentRoot} class="knowledge-document pt-4! pb-6!" hidden={props.hidden}>
+      <header class="knowledge-heading workspace-heading mb-3">
         <div
-          class="knowledge-title-row workspace-heading-title"
+          class="knowledge-title-row workspace-heading-title flex min-w-0 items-start gap-2 max-[761px]:data-[long=true]:basis-full [&>svg]:mt-0.5 [&>svg]:size-6! [&>svg]:flex-none"
           data-long={(props.openDocument?.title ?? draftTitle()).length > 20 ? "true" : undefined}
         >
           <Show when={!props.openDocument && props.selectedPage} fallback={<Icon name="ticket" />}>
@@ -151,13 +153,16 @@ export function WorkspaceDocument(props: {
           <Show
             when={props.editing && !props.openDocument}
             fallback={
-              <h2 aria-label={props.openDocument?.title ?? draftTitle()}>
+              <h2
+                class="m-0 min-w-0 flex-1 p-0 font-display text-2xl leading-[1.15] font-normal tracking-[var(--tracking-tight)] italic [overflow-wrap:anywhere]"
+                aria-label={props.openDocument?.title ?? draftTitle()}
+              >
                 <Show when={!props.openDocument} fallback={props.openDocument?.title}>
                   <button
                     type="button"
-                    class="knowledge-title-button"
-                    aria-label={`${draftTitle()}, edit Wiki title`}
-                    title="Edit Wiki title"
+                    class="knowledge-title-button block min-h-0 w-full rounded-xs bg-transparent p-0 text-left [font:inherit] tracking-[inherit] whitespace-normal [overflow-wrap:anywhere] hover:bg-transparent"
+                    aria-label={t("knowledge.wikiEditTitleAria", { title: draftTitle() })}
+                    title={t("knowledge.wikiEditTitle")}
                     onClick={props.onBeginEdit}
                   >
                     {draftTitle()}
@@ -167,7 +172,8 @@ export function WorkspaceDocument(props: {
             }
           >
             <textarea
-              aria-label="Wiki page title"
+              class="m-0 min-h-0 w-full min-w-0 flex-1 resize-none rounded-xs border-0 bg-transparent p-0 font-display text-2xl leading-[1.15] font-normal tracking-[var(--tracking-tight)] text-ink italic shadow-none [field-sizing:content] [overflow-wrap:anywhere]"
+              aria-label={t("knowledge.wikiPageTitle")}
               rows={1}
               maxlength={200}
               value={draftTitle()}
@@ -178,7 +184,7 @@ export function WorkspaceDocument(props: {
             />
           </Show>
         </div>
-        <WorkspaceActionBar label="Wiki actions" leading={props.leading}>
+        <WorkspaceActionBar label={t("knowledge.wikiActions")} leading={props.leading}>
           <Show when={props.editing && !props.openDocument}>
             <button
               type="button"
@@ -186,7 +192,7 @@ export function WorkspaceDocument(props: {
               data-primary="true"
               onClick={props.onStopEdit}
             >
-              Done editing
+              {t("knowledge.wikiDoneEditing")}
             </button>
           </Show>
           <Show when={props.draft?.conflict}>
@@ -195,7 +201,7 @@ export function WorkspaceDocument(props: {
               class="workspace-action"
               onClick={() => setCompareOpen((open) => !open)}
             >
-              Compare changes
+              {t("knowledge.wikiCompareChanges")}
             </button>
           </Show>
           <Show
@@ -210,7 +216,7 @@ export function WorkspaceDocument(props: {
           >
             {(href) => (
               <a class="workspace-action" href={href()} target="_blank" rel="noopener noreferrer">
-                View in Git
+                {t("knowledge.wikiViewInGit")}
               </a>
             )}
           </Show>
@@ -221,11 +227,11 @@ export function WorkspaceDocument(props: {
               data-primary="true"
               onClick={props.onOpenIDE}
             >
-              Open Project IDE
+              {t("knowledge.wikiOpenProjectIde")}
             </button>
           </Show>
           <div
-            class="knowledge-page-actions"
+            class="knowledge-page-actions relative"
             ref={(element) => {
               pageMenu = element;
               props.onPageMenuRef(element);
@@ -235,8 +241,8 @@ export function WorkspaceDocument(props: {
               <button
                 type="button"
                 class="workspace-action workspace-menu-trigger"
-                aria-label="Page options"
-                title="Page options"
+                aria-label={t("knowledge.wikiPageOptions")}
+                title={t("knowledge.wikiPageOptions")}
                 aria-haspopup="menu"
                 aria-expanded={pageMenuOpen() ? "true" : "false"}
                 onClick={() => setPageMenuOpen((open) => !open)}
@@ -244,29 +250,33 @@ export function WorkspaceDocument(props: {
                 <Icon name="more" />
               </button>
               <Show when={pageMenuOpen()}>
-                <div class="knowledge-page-menu" role="menu" aria-label="Page options">
+                <div
+                  class="knowledge-page-menu glass-document-popover absolute top-full right-0 z-[var(--layer-menu)] min-w-48 rounded-menu p-[var(--menu-padding)]"
+                  role="menu"
+                  aria-label={t("knowledge.wikiPageOptions")}
+                >
                   <Show when={!props.editing}>
                     <button
                       type="button"
+                      class={PAGE_MENU_ITEM_CLASS}
                       role="menuitem"
                       onClick={() => {
                         setPageMenuOpen(false);
                         props.onBeginEdit();
                         requestAnimationFrame(() =>
                           documentRoot
-                            ?.querySelector<HTMLTextAreaElement>(
-                              'textarea[aria-label="Wiki page title"]',
-                            )
+                            ?.querySelector<HTMLTextAreaElement>(".knowledge-title-row textarea")
                             ?.focus({ preventScroll: true }),
                         );
                       }}
                     >
                       <Icon name="file" />
-                      Edit page
+                      {t("knowledge.wikiEditPage")}
                     </button>
                   </Show>
                   <button
                     type="button"
+                    class={PAGE_MENU_ITEM_CLASS}
                     role="menuitem"
                     onClick={() => {
                       setPageMenuOpen(false);
@@ -274,27 +284,29 @@ export function WorkspaceDocument(props: {
                     }}
                   >
                     <Icon name="history" />
-                    History
+                    {t("knowledge.wikiHistory")}
                   </button>
                   <button
                     type="button"
+                    class={PAGE_MENU_ITEM_CLASS}
                     role="menuitem"
                     disabled={
                       props.pending ||
                       ["pending", "running"].includes(props.generation?.state ?? "")
                     }
-                    title="Updates this Project's Wiki from its current source. Keeps saved pages and human edits."
+                    title={t("knowledge.wikiUpdateTooltip")}
                     onClick={() => {
                       setPageMenuOpen(false);
                       props.onGenerate();
                     }}
                   >
                     <Icon name="refresh" />
-                    Update Project Wiki
+                    {t("knowledge.wikiUpdateProject")}
                   </button>
                   <Show when={props.editing}>
                     <button
                       type="button"
+                      class={PAGE_MENU_ITEM_CLASS}
                       role="menuitem"
                       onClick={() => {
                         setPageMenuOpen(false);
@@ -302,25 +314,32 @@ export function WorkspaceDocument(props: {
                       }}
                     >
                       <Icon name="knowledge" />
-                      Read page
+                      {t("knowledge.wikiReadPage")}
                     </button>
                   </Show>
                   <Show when={props.canDevelop}>
                     <button
                       type="button"
+                      class={PAGE_MENU_ITEM_CLASS}
                       role="menuitem"
                       aria-disabled={sourcesLoading() ? "true" : undefined}
                       onClick={() => void loadSources()}
                     >
                       <Icon name="link" />
-                      {sourcesLoading() ? "Loading sources…" : "Sources"}
+                      {sourcesLoading()
+                        ? t("knowledge.wikiLoadingSources")
+                        : t("knowledge.wikiSources")}
                     </button>
                     <Show when={sources()}>
                       {(items) => (
-                        <fieldset class="knowledge-menu-sources" aria-label="Sources">
+                        <fieldset
+                          class="knowledge-menu-sources m-0 grid max-h-64 min-w-0 gap-2 overflow-auto border-0 p-2 text-xs"
+                          aria-label={t("knowledge.wikiSources")}
+                        >
                           <For each={items()}>
                             {(citation) => (
                               <a
+                                class="text-river-deep underline-offset-[0.16em] [overflow-wrap:anywhere] pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
                                 role="menuitem"
                                 href={repositoryLink(
                                   props.repositoryURL,
@@ -335,19 +354,23 @@ export function WorkspaceDocument(props: {
                             )}
                           </For>
                           <Show when={items().length === 0}>
-                            <small>No linked sources.</small>
+                            <small>{t("knowledge.wikiNoLinkedSources")}</small>
                           </Show>
                         </fieldset>
                       )}
                     </Show>
                     <Show when={sourcesError()}>
-                      <fieldset class="knowledge-menu-sources" aria-label="Sources">
+                      <fieldset
+                        class="knowledge-menu-sources m-0 grid max-h-64 min-w-0 gap-2 overflow-auto border-0 p-2 text-xs"
+                        aria-label={t("knowledge.wikiSources")}
+                      >
                         <p role="alert">{sourcesError()}</p>
                       </fieldset>
                     </Show>
                   </Show>
                   <button
                     type="button"
+                    class={PAGE_MENU_ITEM_CLASS}
                     role="menuitem"
                     disabled={props.pending || props.dirty}
                     onClick={() => {
@@ -356,7 +379,7 @@ export function WorkspaceDocument(props: {
                     }}
                   >
                     <Icon name="trash" />
-                    Archive page
+                    {t("knowledge.wikiArchivePage")}
                   </button>
                 </div>
               </Show>
@@ -364,9 +387,11 @@ export function WorkspaceDocument(props: {
           </div>
         </WorkspaceActionBar>
         <Show when={!props.openDocument}>
-          <div class="workspace-heading-meta knowledge-heading-meta">
+          <div class="workspace-heading-meta knowledge-heading-meta mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <Show when={props.editing}>
-              <span class="knowledge-editing-badge">Editing</span>
+              <span class="knowledge-editing-badge inline-flex items-center rounded-pill border border-line-accent bg-accent px-2 py-0.5 text-xs leading-[var(--leading-label)] font-medium text-river-deep">
+                {t("knowledge.wikiEditing")}
+              </span>
             </Show>
             <SaveFeedback
               state={
@@ -385,32 +410,35 @@ export function WorkspaceDocument(props: {
         </Show>
       </header>
       <Show when={props.saveState === "failed" || props.saveError}>
-        <div class="knowledge-save-error" role="alert">
-          <span>{sentence(props.saveError || "Your changes could not be saved.")}</span>
+        <div
+          class="knowledge-save-error mb-2 flex items-center gap-2 text-sm text-danger"
+          role="alert"
+        >
+          <span>{sentence(props.saveError || t("knowledge.wikiSaveFailed"))}</span>
           <button
             type="button"
             class="quiet-button"
             disabled={props.saveState === "saving"}
             onClick={props.onSave}
           >
-            Retry
+            {t("common.retry")}
           </button>
         </div>
       </Show>
       <Show when={compareOpen() && props.draft?.conflict}>
-        <section class="knowledge-compare" aria-label="Compare changes">
-          <p>
-            This passage changed while you were editing. Choose a starting point; your draft has not
-            been overwritten.
-          </p>
-          <div>
+        <section
+          class="knowledge-compare mb-2 rounded-sm border border-line-subtle p-3 text-sm"
+          aria-label={t("knowledge.wikiCompareChanges")}
+        >
+          <p class="m-0 mb-3">{t("knowledge.wikiConflictNotice")}</p>
+          <div class="grid grid-cols-2 gap-3 @max-[601px]/workspace:grid-cols-1">
             <article>
-              <h3>Your draft</h3>
-              <pre>{draftBody()}</pre>
+              <h3 class="m-0 mb-1.5 text-sm font-semibold">{t("knowledge.wikiYourDraft")}</h3>
+              <pre class="overflow-auto [font:inherit] whitespace-pre-wrap">{draftBody()}</pre>
             </article>
             <article>
-              <h3>Saved page</h3>
-              <pre>
+              <h3 class="m-0 mb-1.5 text-sm font-semibold">{t("knowledge.wikiSavedPage")}</h3>
+              <pre class="overflow-auto [font:inherit] whitespace-pre-wrap">
                 {withoutRepeatedTitle(
                   props.selectedPage?.currentBody ?? "",
                   props.selectedPage?.title ?? "",
@@ -426,7 +454,7 @@ export function WorkspaceDocument(props: {
               setCompareOpen(false);
             }}
           >
-            Keep my draft
+            {t("knowledge.wikiKeepDraft")}
           </button>
           <button
             type="button"
@@ -436,7 +464,7 @@ export function WorkspaceDocument(props: {
               setCompareOpen(false);
             }}
           >
-            Use saved page
+            {t("knowledge.wikiUseSavedPage")}
           </button>
         </section>
       </Show>
@@ -444,8 +472,12 @@ export function WorkspaceDocument(props: {
         when={props.editing}
         fallback={
           <MarkdownReader
-            class="knowledge-article markdown-body"
-            label={props.openDocument ? "Repository document" : "Edit Wiki body"}
+            class="knowledge-article markdown-body w-full p-0 text-md leading-[var(--leading-body)] text-ink [&>:first-child]:mt-0"
+            label={
+              props.openDocument
+                ? t("knowledge.wikiRepositoryDocument")
+                : t("knowledge.wikiEditBody")
+            }
             scopeKey={`${props.projectID}:${props.openDocument?.path ?? props.selectedPage?.id}`}
             onNavigate={props.openDocument ? undefined : props.onNavigate}
             wikiPages={

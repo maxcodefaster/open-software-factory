@@ -4,7 +4,8 @@ import {
   learningBatchSize,
   maxCalibrationGrades,
 } from "#conversation-domain/learning";
-import { plural, waitingDate } from "./work-chart";
+import { formatNumber, formatPlural, t } from "../i18n/client";
+import { waitingDate } from "./work-chart";
 
 export type LearningReviewNow = (request: { developerOnly: boolean; cases: number }) => void;
 
@@ -18,26 +19,32 @@ export function ReviewNow(props: {
   const calibration = () => props.view.calibration.state;
   const calls = () =>
     calibration() === "passed"
-      ? "1 review call"
+      ? t("knowledge.learningReviewCallsPassed")
       : calibration() === "running"
-        ? "1 review call after the running calibration passes"
-        : `1 calibration call first (up to ${maxCalibrationGrades} if the judge grades a fixed case wrongly), then 1 review call`;
+        ? t("knowledge.learningReviewCallsRunning")
+        : t("knowledge.learningReviewCallsDefault", { max: maxCalibrationGrades });
   const blocked = () => calibration() === "closed" || calibration() === "unconfirmed";
   return (
     <Show
       when={!props.view.reviewRunning && !props.view.reviewRequestedAt}
       fallback={
-        <p class="work-note" role="status" data-review-state>
+        <p
+          class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted"
+          role="status"
+          data-review-state
+        >
           {props.view.reviewRunning
-            ? "A review of this work is running."
-            : `Review requested ${waitingDate(props.view.reviewRequestedAt ?? "")} UTC. It starts within a minute, after the judge is calibrated. A request expires after an hour.`}
+            ? t("knowledge.learningReviewRunning")
+            : t("knowledge.learningReviewRequestedStatus", {
+                clock: `${waitingDate(props.view.reviewRequestedAt ?? "")} UTC`,
+              })}
         </p>
       }
     >
       <Show
         when={confirming()}
         fallback={
-          <div class="control-actions work-review-now-actions">
+          <div class="control-actions work-review-now-actions my-2 justify-start">
             <button
               type="button"
               class="quiet-button"
@@ -45,18 +52,27 @@ export function ReviewNow(props: {
               disabled={props.busy || blocked()}
               onClick={() => setConfirming(true)}
             >
-              Review now
+              {t("knowledge.learningReviewNow")}
             </button>
           </div>
         }
       >
-        <fieldset class="work-review-now" aria-label="Confirm review now">
-          <p class="work-note" data-review-now-confirmation>
-            Review {plural(cases(), "selected case")} now? This makes paid Planning-model calls:{" "}
-            {calls()}. It uses the configured Planning model after checking your current authority
-            and the pause setting, reads only the retained evidence of{" "}
-            {cases() === 1 ? "this case" : "these cases"}, and never repeats a call whose outcome is
-            lost.
+        <fieldset
+          class="work-review-now my-3 grid min-w-0 max-w-[72ch] gap-2 border-0 border-t border-line-subtle px-0 pt-3 pb-0"
+          aria-label={t("knowledge.learningConfirmReviewNowAria")}
+        >
+          <p
+            class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted"
+            data-review-now-confirmation
+          >
+            {formatPlural(
+              cases(),
+              {
+                one: "knowledge.learningReviewNowConfirmOne",
+                other: "knowledge.learningReviewNowConfirmOther",
+              },
+              { count: formatNumber(cases()), calls: calls() },
+            )}
           </p>
           <div class="control-actions">
             <button
@@ -65,7 +81,7 @@ export function ReviewNow(props: {
               disabled={props.busy}
               onClick={() => setConfirming(false)}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="button"
@@ -80,7 +96,7 @@ export function ReviewNow(props: {
                 });
               }}
             >
-              Start paid review
+              {t("knowledge.learningStartPaidReview")}
             </button>
           </div>
         </fieldset>

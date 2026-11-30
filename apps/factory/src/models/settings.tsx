@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { t } from "../i18n/client";
 import {
   SettingsAuthorityBadge,
   type SettingsScopeOption,
@@ -23,20 +24,20 @@ export function ModelSettings(props: {
     if (props.systemManager)
       items.push({
         id: "system",
-        label: "Factory defaults",
-        hint: "Installation-wide defaults and API connections",
+        label: t("settingsCore.modelsScopeFactoryDefaults"),
+        hint: t("settingsCore.modelsScopeFactoryDefaultsHint"),
       });
     if (props.project && props.projectManager)
       items.push({
         id: "project",
-        label: `Project · ${props.project.name}`,
-        hint: "Shared defaults for this Project",
+        label: t("settingsCore.navGroupProject", { name: props.project.name }),
+        hint: t("settingsCore.modelsScopeProjectHint"),
       });
     if (props.project && props.developer !== false)
       items.push({
         id: "personal",
-        label: "My overrides",
-        hint: `Your personal model overrides for ${props.project.name}`,
+        label: t("settingsCore.modelsScopePersonal"),
+        hint: t("settingsCore.modelsScopePersonalHint", { name: props.project.name }),
       });
     return items;
   });
@@ -66,29 +67,31 @@ export function ModelSettings(props: {
   const authority = () =>
     activeScope() === "system"
       ? {
-          label: "Factory admin",
+          label: t("settingsCore.authorityFactoryAdmin"),
           tone: "system" as const,
-          detail: "Changes apply to all Projects unless overridden.",
+          detail: t("settingsCore.modelsAuthorityFactoryDetail"),
         }
       : activeScope() === "project"
         ? {
-            label: "Project defaults",
+            label: t("settingsCore.modelsAuthorityProjectLabel"),
             tone: "project" as const,
-            detail: `Shared defaults for ${props.project?.name ?? "this Project"}.`,
+            detail: t("settingsCore.modelsAuthorityProjectDetail", {
+              name: props.project?.name ?? t("settingsCore.thisProjectFallback"),
+            }),
           }
         : {
-            label: "Personal overrides",
+            label: t("settingsCore.modelsAuthorityPersonalLabel"),
             tone: "personal" as const,
-            detail: "Only affects your own new work in this Project.",
+            detail: t("settingsCore.modelsAuthorityPersonalDetail"),
           };
 
   return (
-    <section class="settings-configuration" aria-label="Agent settings">
-      <div class="model-settings-scope-wrap">
-        <div class="settings-scope-bar">
+    <section class="settings-configuration" aria-label={t("settingsCore.modelsAgentSettingsAria")}>
+      <div class="model-settings-scope-wrap mx-auto w-full max-w-[calc(var(--settings-canvas-max,52rem)+2*var(--settings-canvas-inline,calc(var(--space-6)+var(--space-1))))] px-[var(--settings-canvas-inline,calc(var(--space-6)+var(--space-1)))] pt-1 pb-0 max-[760px]:px-4">
+        <div class="settings-scope-bar mb-0!">
           <Show when={scopes().length > 1}>
             <SettingsScopeTabs
-              label="Models scope"
+              label={t("settingsCore.modelsScopeLabel")}
               options={scopes()}
               value={activeScope()}
               onChange={(next) => setSelectedScope(next)}

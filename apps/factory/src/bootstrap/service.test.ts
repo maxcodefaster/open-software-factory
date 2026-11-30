@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { createBootstrapService } from "./service";
 
 test("Bootstrap projects only public session fields and reads private preferences only for the request's user", async () => {
-  const preference = mock(async () => ({ desktopBackgroundKey: "river-landscape" as const }));
+  const preference = mock(async () => ({ desktopBackgroundKey: "seaport-at-sunrise" as const }));
   const availability = mock(async () => true);
   const service = createBootstrapService({
     preference,
@@ -37,7 +37,7 @@ test("Bootstrap projects only public session fields and reads private preference
 
 test("offline planning is scoped to the retained installation key, not its origin or administrator", async () => {
   const options = {
-    preference: async () => ({ desktopBackgroundKey: "river-landscape" as const }),
+    preference: async () => ({ desktopBackgroundKey: "seaport-at-sunrise" as const }),
     policy: () => ({ companySignIn: false, sessionDays: 7 }),
     planningCacheURL: "https://factory.test/planning",
     forgeOrigins: { browser: "https://forge.test", transport: "http://forge.internal" },
@@ -61,7 +61,7 @@ test("offline planning is scoped to the retained installation key, not its origi
 
 test("a restored deployment gets a distinct offline replica while retaining its signing key", async () => {
   const options = {
-    preference: async () => ({ desktopBackgroundKey: "river-landscape" as const }),
+    preference: async () => ({ desktopBackgroundKey: "seaport-at-sunrise" as const }),
     policy: () => ({ companySignIn: false, sessionDays: 7 }),
     planningCacheURL: "https://factory.test/planning",
     forgeOrigins: { browser: "https://forge.test", transport: "http://forge.internal" },
@@ -93,7 +93,7 @@ test("a restored deployment gets a distinct offline replica while retaining its 
 
 test("planning cache epochs are opaque and a supplied empty epoch differs from absence", async () => {
   const options = {
-    preference: async () => ({ desktopBackgroundKey: "river-landscape" as const }),
+    preference: async () => ({ desktopBackgroundKey: "seaport-at-sunrise" as const }),
     policy: () => ({ companySignIn: false, sessionDays: 7 }),
     planningCacheURL: "https://factory.test/planning",
     forgeOrigins: { browser: "https://forge.test", transport: "http://forge.internal" },

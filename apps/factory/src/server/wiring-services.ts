@@ -23,6 +23,7 @@ import { createServerFunctionEndpoint } from "../server-functions/endpoint";
 import { createSetupService } from "../setup/service";
 import { createStaticAssets } from "../static-assets";
 import { createVoiceRoutes } from "../voice/routes";
+import { createVoiceStreamHandler } from "../voice/stream";
 import { createWorkspaceService } from "../workspace/service";
 import type { ServerConfig } from "./config";
 import { createPageHint } from "./page-hints";
@@ -63,6 +64,7 @@ export async function wireServices({
   } = config.forge;
 
   const voiceRoutes = createVoiceRoutes({ config: config.voiceTranscription });
+  const voiceStreamHandler = createVoiceStreamHandler({ config: config.voiceTranscription });
   const buildDirectory = factoryBuildDirectory();
   const externalMCP = createExternalFactoryMCP({
     database,
@@ -211,5 +213,6 @@ export async function wireServices({
     staticAssets,
     startFetch: serverFunctions.default.fetch,
     voiceRoutes,
+    voiceStreamHandler,
   };
 }

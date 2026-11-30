@@ -1,5 +1,6 @@
 import { For, Show, untrack } from "solid-js";
 import { type AttachmentSummary, attachmentURL } from "#conversation-domain/attachments";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { Feedback } from "../ui/feedback";
 import { AttachmentFiles } from "./controls";
@@ -16,32 +17,57 @@ function AttachmentPreviewCard(props: {
 }) {
   const isImage = () => props.file.mediaType.startsWith("image/");
   return (
-    <li class="attachment-file">
+    <li
+      class={`attachment-file grid items-center gap-x-2 gap-y-1 min-w-0 border border-line-default rounded-control bg-input ${
+        props.horizontal
+          ? props.queued
+            ? "flex-none basis-[17rem] grid-cols-[minmax(0,1fr)_auto_auto] p-1"
+            : "flex-none basis-[13rem] grid-cols-[minmax(0,1fr)_auto] p-1"
+          : "grid-cols-[minmax(0,1fr)_auto] p-2"
+      }`}
+    >
       <a
-        class="attachment-file-open"
+        class={`attachment-file-open group/file-open flex items-center ${props.horizontal ? "gap-2" : "gap-3"} min-w-0 text-ink no-underline rounded-xs focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-1`}
         href={attachmentURL(props.file.id)}
         target="_blank"
         rel="noopener noreferrer"
         download={!isImage()}
-        aria-label={`${isImage() ? "Open image" : "Download"} ${props.file.name}`}
+        aria-label={
+          isImage()
+            ? t("common.attachmentOpenImage", { name: props.file.name })
+            : t("common.attachmentDownloadFile", { name: props.file.name })
+        }
         title={props.file.name}
       >
-        <span class="attachment-file-preview">
+        <span
+          class={`attachment-file-preview grid place-items-center flex-none ${props.horizontal ? "basis-8 size-8" : "basis-12 size-12"} rounded-xs overflow-hidden text-river-deep bg-accent [&>img]:size-full [&>img]:object-cover [&>svg]:size-6`}
+        >
           <Show when={isImage()} fallback={<Icon name="file" />}>
             <img src={attachmentURL(props.file.id, 0)} alt="" width={48} height={48} />
           </Show>
         </span>
-        <span class="attachment-file-details">
-          <span class="attachment-file-name">{props.file.name}</span>
-          <small>
-            <span class="attachment-file-meta">
+        <span
+          class={`attachment-file-details grid grid-cols-[minmax(0,1fr)] ${props.horizontal ? "gap-0.5" : "gap-1"} min-w-0`}
+        >
+          <span class="attachment-file-name overflow-hidden text-ellipsis whitespace-nowrap font-medium group-hover/file-open:underline group-hover/file-open:underline-offset-[0.16em]">
+            {props.file.name}
+          </span>
+          <small
+            class={`flex min-w-0 items-center gap-2 text-ink-muted${props.horizontal ? " whitespace-nowrap" : ""}`}
+          >
+            <span class="attachment-file-meta min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
               {formatFileSize(props.file.bytes)} ·{" "}
-              {isImage() ? "Image" : props.file.name.split(".").at(-1)?.toUpperCase()}
+              {isImage()
+                ? t("common.attachmentTypeImage")
+                : props.file.name.split(".").at(-1)?.toUpperCase()}
             </span>
             <Show when={props.file.state === "ready"}>
-              <span class="attachment-file-ready" data-feedback="success">
+              <span
+                class="attachment-file-ready inline-flex flex-none text-success [&>svg]:size-[var(--control-icon-size)]"
+                data-feedback="success"
+              >
                 <Icon name="check" />
-                <span class="sr-only">Ready</span>
+                <span class="sr-only">{t("common.attachmentReady")}</span>
               </span>
             </Show>
           </small>
@@ -50,20 +76,20 @@ function AttachmentPreviewCard(props: {
       <Show when={props.queued}>
         <button
           type="button"
-          class="quiet-button attachment-file-attach"
+          class={`quiet-button attachment-file-attach ${props.horizontal ? "row-start-1" : "row-start-2"}`}
           disabled={props.blocked}
-          aria-label={`Attach prepared file ${props.file.name}`}
+          aria-label={t("common.attachmentAttachPreparedAria", { name: props.file.name })}
           onClick={props.onAttach}
         >
-          {props.horizontal ? "Attach" : "Attach to this draft"}
+          {props.horizontal ? t("common.attachmentAttach") : t("common.attachmentAttachToDraft")}
         </button>
       </Show>
       <Show when={props.canRemove}>
         <button
           type="button"
-          class="quiet-button attachment-file-remove"
+          class="quiet-button attachment-file-remove grid place-items-center min-w-[var(--control-height)] min-h-[var(--control-height)] p-1 max-[480px]:min-w-11 max-[480px]:min-h-11 pointer-coarse:min-w-11 pointer-coarse:min-h-11 [&>svg]:size-[var(--control-icon-size)]"
           disabled={props.blocked}
-          aria-label={`Remove attachment ${props.file.name}`}
+          aria-label={t("common.attachmentRemoveAria", { name: props.file.name })}
           onClick={props.onRemove}
         >
           <Icon name="close" />
@@ -127,26 +153,32 @@ export function AttachmentPickerToolbar(props: {
 }) {
   return (
     <>
-      <div class="attachment-toolbar">
+      <div class="attachment-toolbar relative flex flex-wrap items-center gap-2 basis-full min-w-0 empty:hidden">
         <Show when={props.showButton}>
           <button
             type="button"
-            class="quiet-button attachment-add"
+            class={`quiet-button attachment-add inline-flex items-center gap-2 [&>svg]:size-4 max-[480px]:min-w-11 max-[480px]:min-h-11 pointer-coarse:min-w-11 pointer-coarse:min-h-11${props.horizontal ? " justify-center min-w-[var(--control-height)] px-2" : ""}`}
             onClick={props.onChoose}
             disabled={props.blocked}
-            aria-label="Add image or file"
+            aria-label={t("common.attachmentAddAria")}
             aria-describedby={props.horizontal ? props.helpID : undefined}
-            title={`Add image or file. PNG, JPG, WebP, PDF, DOCX, TXT and Markdown${props.sizeRestrictions}. ${props.privacy}`}
+            title={t("common.attachmentAddTitle", {
+              sizeRestrictions: props.sizeRestrictions,
+              privacy: props.privacy,
+            })}
           >
             <Icon name="attachment" />
             <span class={props.horizontal ? "sr-only" : undefined}>
-              {props.busy ? "Preparing file…" : "Add file"}
+              {props.busy ? t("common.attachmentPreparingFile") : t("common.attachmentAddFile")}
             </span>
           </button>
         </Show>
         <Show when={props.dragging}>
-          <small class="attachment-drop-hint" role="status">
-            Drop files to attach
+          <small
+            class="attachment-drop-hint basis-full text-river-deep font-medium [overflow-wrap:anywhere]"
+            role="status"
+          >
+            {t("common.attachmentDropHint")}
           </small>
         </Show>
         <Show when={props.status}>
@@ -156,49 +188,70 @@ export function AttachmentPickerToolbar(props: {
         </Show>
         <Show when={props.horizontal}>
           <Show when={props.hasSelectedOrQueued}>
-            <small class="attachment-count" title={props.selectionSummary}>
+            <small
+              class="attachment-count flex-[1_0_11em] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink-muted tabular-nums"
+              title={props.selectionSummary}
+            >
               {props.selectionSummary}
             </small>
           </Show>
-          <span class="sr-only" id={props.helpID}>
-            PNG, JPG, WebP, PDF, DOCX, TXT and Markdown{props.sizeRestrictions}. {props.privacy}
-          </span>
+          <Show when={props.showButton}>
+            <span class="sr-only" id={props.helpID}>
+              {t("common.attachmentSupportedHelp", {
+                sizeRestrictions: props.sizeRestrictions,
+                privacy: props.privacy,
+              })}
+            </span>
+          </Show>
         </Show>
         <Show when={props.showButton && !props.horizontal}>
-          <small class="attachment-restrictions">
-            PNG, JPG, WebP, PDF, DOCX, TXT, MD
-            {props.sizeRestrictions}
+          <small class="attachment-restrictions basis-full [overflow-wrap:anywhere] text-ink-muted">
+            {t("common.attachmentSupportedFormats", {
+              sizeRestrictions: props.sizeRestrictions,
+            })}
           </small>
         </Show>
         <Show when={!props.horizontal && props.hasUploadedOrQueued}>
-          <small class="attachment-privacy" title={props.privacy}>
+          <small
+            class="attachment-privacy basis-full order-4 [overflow-wrap:anywhere] text-ink-muted"
+            title={props.privacy}
+          >
             {props.privacy}
           </small>
         </Show>
       </div>
       <Show when={props.error}>
-        <p class="inline-error" role="alert">
+        <p class="inline-error basis-full m-0" role="alert">
           {props.error}
         </p>
       </Show>
       <Show when={props.retryCount > 0}>
         <button type="button" class="quiet-button" disabled={props.blocked} onClick={props.onRetry}>
-          Retry file upload
+          {t("common.attachmentRetryUpload")}
         </button>
       </Show>
     </>
   );
 }
 
-const transferMessages: Record<FileTransferState["kind"], string> = {
-  queued: "Queued",
-  preparing: "Preparing upload…",
-  uploading: "Uploading…",
-  processing: "Preparing file…",
-  ready: "Ready",
-  failed: "Not attached",
-  waiting: "Waiting for retry",
-};
+function transferMessage(kind: FileTransferState["kind"]): string {
+  switch (kind) {
+    case "queued":
+      return t("common.attachmentTransferQueued");
+    case "preparing":
+      return t("common.attachmentTransferPreparing");
+    case "uploading":
+      return t("common.attachmentTransferUploading");
+    case "processing":
+      return t("common.attachmentPreparingFile");
+    case "ready":
+      return t("common.attachmentReady");
+    case "failed":
+      return t("common.attachmentTransferFailed");
+    case "waiting":
+      return t("common.attachmentTransferWaiting");
+  }
+}
 
 function transferFeedbackState(kind: FileTransferState["kind"]): "error" | "idle" | "pending" {
   if (kind === "failed") return "error";
@@ -206,12 +259,19 @@ function transferFeedbackState(kind: FileTransferState["kind"]): "error" | "idle
   return "pending";
 }
 
-export function AttachmentTransferList(props: { transfers: FileTransfer[] }) {
+export function AttachmentTransferList(props: { transfers: FileTransfer[]; horizontal?: boolean }) {
   const activeKeys = () =>
     props.transfers.filter((file) => file.state.kind !== "ready").map((file) => file.key);
   return (
     <Show when={activeKeys().length > 0}>
-      <ul class="attachment-transfer-list" aria-label="File uploads">
+      <ul
+        class={`attachment-transfer-list basis-full gap-2 m-0 p-0 list-none ${
+          props.horizontal
+            ? "flex flex-nowrap min-w-0 overflow-x-auto [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent]"
+            : "grid"
+        }`}
+        aria-label={t("common.attachmentUploadsAria")}
+      >
         <For each={activeKeys()}>
           {(key) => {
             const initial = untrack(() => props.transfers.find((file) => file.key === key));
@@ -222,17 +282,33 @@ export function AttachmentTransferList(props: { transfers: FileTransfer[] }) {
               return state.kind === "uploading" && state.total ? state : undefined;
             };
             return (
-              <li>
-                <span class="attachment-transfer-name">{file().name}</span>
+              <li
+                class={`grid items-center gap-x-3 gap-y-1 max-w-[32rem] ${
+                  props.horizontal
+                    ? "flex-none basis-[13rem] grid-cols-[minmax(0,1fr)]"
+                    : "grid-cols-[minmax(0,1fr)_auto] max-[480px]:grid-cols-[minmax(0,1fr)]"
+                }`}
+              >
+                <span
+                  class={`attachment-transfer-name min-w-0 ${
+                    props.horizontal
+                      ? "overflow-hidden text-ellipsis whitespace-nowrap"
+                      : "[overflow-wrap:anywhere]"
+                  }`}
+                >
+                  {file().name}
+                </span>
                 <Feedback
+                  class="max-w-[12rem] normal-case tracking-normal"
                   announce={false}
                   state={transferFeedbackState(file().state.kind)}
-                  message={transferMessages[file().state.kind]}
+                  message={transferMessage(file().state.kind)}
                 />
                 <Show when={uploadingProgress()}>
                   {(progress) => (
                     <progress
-                      aria-label={`Upload progress for ${file().name}`}
+                      class="col-span-full w-full h-1 accent-river-deep"
+                      aria-label={t("common.attachmentUploadProgressAria", { name: file().name })}
                       max={progress().total}
                       value={progress().loaded ?? 0}
                     />

@@ -1,13 +1,16 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { ticketBoardStatus } from "#interface-domain/ticket-board";
 import type { Ticket } from "../change/contracts";
+import { formatPlural, t } from "../i18n/client";
 import { Icon } from "../icon";
 import type { InboxItem } from "../inbox/contracts";
 import type { ConversationView } from "../project-agent/contracts";
 import { ticketReference } from "../projects/ticket-content";
 import type { AssistantPanelModel } from "./assistant-panel-model";
 import { writeDockDragPayload } from "./top-dock";
-import "./orchestrator-objects.css";
+
+const STAGE_DOT_CLASS =
+  "orchestrator-stage-dot size-[7px] flex-none rounded-full bg-moss data-[stage=review]:bg-warning data-[stage=review]:shadow-[0_0_0_3px_var(--color-warning-soft)] data-[stage=building]:bg-river-deep data-[stage=building]:shadow-[var(--shadow-accent-ring)] data-[stage=spec]:bg-river data-[stage=ideas]:bg-moss data-[stage=done]:bg-success data-[stage=done]:shadow-[var(--shadow-success-ring)] data-[stage=cancelled]:bg-ink-faint";
 
 export type OrchestratorTicketStage =
   | "review"
@@ -63,56 +66,65 @@ export function buildContextualStarters(
 
   if (reviewGroup?.tickets[0]) {
     const ticket = reviewGroup.tickets[0];
+    const ref = ticketReference(ticket.id);
     starters.push({
-      label: `Review ${ticketReference(ticket.id)}`,
-      prompt: `Summarize the changes and verification status for ${ticketReference(ticket.id)} (${ticket.title}).`,
+      label: t("desktop.starterReviewLabel", { ref }),
+      prompt: t("desktop.starterReviewPrompt", { ref, title: ticket.title }),
     });
   }
   if (buildingGroup && buildingGroup.count > 0) {
     starters.push({
-      label: `Check ${buildingGroup.count === 1 ? "active build" : `${buildingGroup.count} active builds`}`,
-      prompt: "Give me a quick status check on our active builds and anything blocking delivery.",
+      label: formatPlural(buildingGroup.count, {
+        one: "desktop.starterCheckBuildsOne",
+        other: "desktop.starterCheckBuildsOther",
+      }),
+      prompt: t("desktop.starterCheckBuildsPrompt"),
     });
   }
   if (specGroup?.tickets[0]) {
     const ticket = specGroup.tickets[0];
+    const ref = ticketReference(ticket.id);
     starters.push({
-      label: `Refine ${ticketReference(ticket.id)} spec`,
-      prompt: `Review the specification for ${ticketReference(ticket.id)} (${ticket.title}) and flag any edge cases.`,
+      label: t("desktop.starterRefineSpecLabel", { ref }),
+      prompt: t("desktop.starterRefineSpecPrompt", { ref, title: ticket.title }),
     });
   }
   if (ideasGroup && ideasGroup.count > 0) {
     starters.push({
-      label: `Prioritize ${ideasGroup.count} ${ideasGroup.count === 1 ? "Idea" : "Ideas"}`,
-      prompt: "Help me prioritize our current Ideas and decide which Ticket to refine next.",
+      label: formatPlural(ideasGroup.count, {
+        one: "desktop.starterPrioritizeIdeasOne",
+        other: "desktop.starterPrioritizeIdeasOther",
+      }),
+      prompt: t("desktop.starterPrioritizeIdeasPrompt"),
     });
   }
   if (pulse.activeCount === 0 && pulse.doneCount > 0) {
     starters.push(
       {
-        label: "Plan what's next",
-        prompt: `What should we build next in ${projectName ?? "this project"}?`,
+        label: t("desktop.starterPlanNextLabel"),
+        prompt: t("desktop.starterPlanNextPrompt", {
+          project: projectName ?? t("desktop.thisProject"),
+        }),
       },
       {
-        label: "Summarize recent deliveries",
-        prompt:
-          "Summarize what we recently delivered and any follow-up improvements worth tracking.",
+        label: t("desktop.starterSummarizeDeliveriesLabel"),
+        prompt: t("desktop.starterSummarizeDeliveriesPrompt"),
       },
     );
   }
   if (starters.length < 4) {
     for (const fallback of [
       {
-        label: "Plan a new feature",
-        prompt: "Let's plan a new feature: ",
+        label: t("desktop.starterNewFeatureLabel"),
+        prompt: t("desktop.starterNewFeaturePrompt"),
       },
       {
-        label: "Fix a bug or UI tweak",
-        prompt: "I'd like to fix an issue where ",
+        label: t("desktop.starterFixBugLabel"),
+        prompt: t("desktop.starterFixBugPrompt"),
       },
       {
-        label: "Explain how something works",
-        prompt: "Explain how ",
+        label: t("desktop.starterExplainLabel"),
+        prompt: t("desktop.starterExplainPrompt"),
       },
     ]) {
       if (starters.length >= 4) break;
@@ -129,23 +141,43 @@ export function resolveOrchestratorTicketStage(
   reviewTicketID?: string,
 ): OrchestratorTicketStageInfo {
   if (ticket.state === "done") {
-    return { stage: "done", label: "Delivered", status: "Delivered" };
+    return {
+      stage: "done",
+      label: t("desktop.statusDelivered"),
+      status: t("desktop.statusDelivered"),
+    };
   }
   if (ticket.state === "cancelled") {
-    return { stage: "cancelled", label: "Cancelled", status: "Cancelled" };
+    return {
+      stage: "cancelled",
+      label: t("desktop.stageCancelled"),
+      status: t("desktop.stageCancelled"),
+    };
   }
   if (reviewTicketID && ticket.id === reviewTicketID) {
-    return { stage: "review", label: "Review", status: "Ready for review" };
+    return {
+      stage: "review",
+      label: t("desktop.stageReview"),
+      status: t("desktop.statusReadyForReview"),
+    };
   }
   if (ticket.state === "in-progress") {
-    return { stage: "building", label: "Building", status: "Building" };
+    return {
+      stage: "building",
+      label: t("desktop.stageBuilding"),
+      status: t("desktop.stageBuilding"),
+    };
   }
   if (ticket.state === "ready") {
-    return { stage: "spec", label: "Spec", status: "Ready for build" };
+    return {
+      stage: "spec",
+      label: t("desktop.stageSpec"),
+      status: t("desktop.stageReadyForBuild"),
+    };
   }
   return {
     stage: "ideas",
-    label: "Ideas",
+    label: t("desktop.stageIdeas"),
     status: ticketBoardStatus({ ticketState: ticket.state }),
   };
 }
@@ -294,28 +326,42 @@ export function summarizeProjectPulse(
   }
 
   const allGroups: OrchestratorPulseGroup[] = [
-    { stage: "review", label: "Review", count: review.length, tickets: review },
-    { stage: "building", label: "Building", count: building.length, tickets: building },
-    { stage: "spec", label: "Spec", count: spec.length, tickets: spec },
-    { stage: "ideas", label: "Ideas", count: ideas.length, tickets: ideas },
+    { stage: "review", label: t("desktop.stageReview"), count: review.length, tickets: review },
+    {
+      stage: "building",
+      label: t("desktop.stageBuilding"),
+      count: building.length,
+      tickets: building,
+    },
+    { stage: "spec", label: t("desktop.stageSpec"), count: spec.length, tickets: spec },
+    { stage: "ideas", label: t("desktop.stageIdeas"), count: ideas.length, tickets: ideas },
   ];
   const groups = allGroups.filter((group) => group.count > 0);
   const activeCount = review.length + building.length + spec.length + ideas.length;
 
   const countFragments: string[] = [];
-  if (review.length > 0) countFragments.push(`${review.length} in Review`);
-  if (building.length > 0) countFragments.push(`${building.length} Building`);
-  if (spec.length > 0) countFragments.push(`${spec.length} in Spec`);
+  if (review.length > 0) countFragments.push(t("desktop.pulseInReview", { count: review.length }));
+  if (building.length > 0)
+    countFragments.push(t("desktop.pulseBuilding", { count: building.length }));
+  if (spec.length > 0) countFragments.push(t("desktop.pulseInSpec", { count: spec.length }));
   if (ideas.length > 0) {
-    countFragments.push(`${ideas.length} ${ideas.length === 1 ? "Idea" : "Ideas"}`);
+    countFragments.push(
+      formatPlural(ideas.length, {
+        one: "desktop.pulseIdeasOne",
+        other: "desktop.pulseIdeasOther",
+      }),
+    );
   }
 
   const pulseLine =
     countFragments.length > 0
       ? countFragments.join(" · ")
       : doneCount > 0
-        ? `${doneCount} ${doneCount === 1 ? "Ticket" : "Tickets"} delivered · ready for what's next`
-        : "Ask about the Project, or describe a change you want to work on.";
+        ? formatPlural(doneCount, {
+            one: "desktop.pulseDeliveredOne",
+            other: "desktop.pulseDeliveredOther",
+          })
+        : t("desktop.emptyProjectChat");
 
   const spotlightTickets = [...review, ...building, ...spec, ...ideas].slice(0, 3);
 
@@ -345,20 +391,33 @@ export function OrchestratorTicketCard(props: {
   return (
     <button
       type="button"
-      class={`orchestrator-ticket-card orchestrator-ticket-chip${props.selected ? " is-selected" : ""}${props.compact ? " is-compact" : ""}`}
+      class={`orchestrator-ticket-card orchestrator-ticket-chip relative inline-flex items-center gap-1.5 max-w-full min-w-0 py-1.5 px-2.5 border rounded-pill text-ink text-left cursor-pointer transition-[border-color,background-color] duration-[var(--duration-fast)] ease-standard hover:border-line-accent hover:bg-chrome-hover focus-visible:border-line-accent focus-visible:bg-chrome-hover focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 motion-reduce:hover:translate-none ${
+        props.selected
+          ? "is-selected border-line-accent bg-chrome-hover"
+          : "border-line-subtle bg-[color-mix(in_srgb,var(--material-card)_84%,transparent)]"
+      }${props.compact ? " is-compact" : ""}`}
       data-stage={stageInfo().stage}
       draggable="true"
-      title={`${refCode()} · ${props.ticket.title} (click to open, drag to split)`}
+      title={t("desktop.ticketCardTitleTip", { ref: refCode(), title: props.ticket.title })}
       onDragStart={(event) =>
         writeDockDragPayload(event, { kind: "ticket", ticketID: props.ticket.id })
       }
       onClick={(event) => props.onOpen(props.ticket.id, event.altKey)}
     >
-      <span class="orchestrator-stage-dot" data-stage={stageInfo().stage} aria-hidden="true" />
-      <span class="orchestrator-ticket-ref">{refCode()}</span>
-      <span class="orchestrator-ticket-title">{props.ticket.title}</span>
-      <span class="orchestrator-ticket-stage">{stageInfo().label}</span>
-      <span class="orchestrator-ticket-arrow" aria-hidden="true">
+      <span class={STAGE_DOT_CLASS} data-stage={stageInfo().stage} aria-hidden="true" />
+      <span class="orchestrator-ticket-ref flex-none text-river-deep font-mono text-[11px] font-semibold leading-[1.2] tracking-[0.01em]">
+        {refCode()}
+      </span>
+      <span class="orchestrator-ticket-title flex-auto min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink font-sans text-xs font-medium leading-[1.3]">
+        {props.ticket.title}
+      </span>
+      <span class="orchestrator-ticket-stage flex-none text-ink-faint font-sans text-[10.5px] font-medium leading-[1.2]">
+        {stageInfo().label}
+      </span>
+      <span
+        class="orchestrator-ticket-arrow flex-none text-ink-faint text-[11px] leading-none"
+        aria-hidden="true"
+      >
         ↗
       </span>
     </button>
@@ -374,7 +433,10 @@ export function OrchestratorTicketCardRow(props: {
 }) {
   return (
     <Show when={props.tickets.length > 0}>
-      <section class="orchestrator-ticket-row" aria-label="Referenced Tickets">
+      <section
+        class="orchestrator-ticket-row flex flex-col items-start gap-1 w-full max-w-[84%] self-start my-0.5"
+        aria-label={t("desktop.referencedTicketsAria")}
+      >
         <For each={props.tickets} keyed={(ticket) => ticket.id}>
           {(ticket) => (
             <OrchestratorTicketCard
@@ -407,27 +469,40 @@ export function OrchestratorPulseWelcome(props: { model: AssistantPanelModel }) 
   );
 
   return (
-    <div class="orchestrator-welcome">
-      <div class="orchestrator-welcome-header">
-        <span class="orchestrator-welcome-emblem" aria-hidden="true">
+    <div class="orchestrator-welcome flex-1 flex flex-col items-center justify-center gap-5 w-full pt-5 px-2 pb-4 text-center @max-[520px]:gap-4 @max-[520px]:pt-4 @max-[520px]:px-1 @max-[520px]:pb-3">
+      <div class="orchestrator-welcome-header grid justify-items-center gap-1.5 max-w-[34rem]">
+        <span
+          class="orchestrator-welcome-emblem inline-grid place-items-center size-10 border border-line-accent rounded-pill text-river-deep bg-accent shadow-card [&_svg]:size-[1.15rem]"
+          aria-hidden="true"
+        >
           <Icon name="agent" />
         </span>
-        <h2 class="orchestrator-welcome-title">
-          {props.model.selectedProject()?.name ?? "Factory Assistant"}
+        <h2 class="orchestrator-welcome-title mt-1 mb-0 mx-0 text-ink font-sans text-xl font-semibold tracking-[-0.02em] leading-[1.2]">
+          {props.model.selectedProject()?.name ?? t("desktop.factoryAssistant")}
         </h2>
         <Show when={allCaughtUp()}>
-          <span class="orchestrator-all-caught-up" role="status">
+          <span
+            class="orchestrator-all-caught-up inline-flex items-center gap-1 py-0.5 px-2 rounded-pill bg-[color-mix(in_srgb,var(--color-success)_14%,transparent)] text-success font-sans text-xs font-semibold leading-[1.3] [&_svg]:size-3"
+            role="status"
+          >
             <Icon name="check" />
-            <span>All caught up</span>
+            <span>{t("desktop.allCaughtUp")}</span>
           </span>
         </Show>
-        <p class="orchestrator-welcome-pulse">{pulse().pulseLine}</p>
+        <p class="orchestrator-welcome-pulse m-0 text-ink-muted text-sm leading-[1.45]">
+          {pulse().pulseLine}
+        </p>
       </div>
 
       <Show when={pulse().spotlightTickets.length > 0}>
-        <section class="orchestrator-welcome-active" aria-label="Active Tickets">
-          <div class="orchestrator-welcome-section-label">Active work</div>
-          <div class="orchestrator-welcome-cards">
+        <section
+          class="orchestrator-welcome-active grid gap-2 w-full max-w-[40rem] text-left"
+          aria-label={t("desktop.activeTicketsAria")}
+        >
+          <div class="orchestrator-welcome-section-label py-0 px-0.5 text-ink-faint font-mono text-[10.5px] font-medium leading-[1.2] tracking-[var(--tracking-label)] uppercase">
+            {t("desktop.activeWork")}
+          </div>
+          <div class="orchestrator-welcome-cards grid grid-cols-[repeat(auto-fit,minmax(min(190px,100%),1fr))] gap-2">
             <For each={pulse().spotlightTickets} keyed={(ticket) => ticket.id}>
               {(ticket) => (
                 <OrchestratorTicketCard
@@ -439,7 +514,10 @@ export function OrchestratorPulseWelcome(props: { model: AssistantPanelModel }) 
                   onAsk={(target) =>
                     prefillOrchestratorComposer(
                       props.model.agentPanelElement,
-                      `About ${ticketReference(target.id)} (${target.title}): `,
+                      t("desktop.aboutTicketPrefill", {
+                        ref: ticketReference(target.id),
+                        title: target.title,
+                      }),
                     )
                   }
                 />
@@ -449,12 +527,15 @@ export function OrchestratorPulseWelcome(props: { model: AssistantPanelModel }) 
         </section>
       </Show>
 
-      <fieldset class="chat-starter-chips" aria-label="Next work prompts">
+      <fieldset
+        class="chat-starter-chips flex flex-wrap justify-center gap-2 max-w-[34rem] m-0 p-0 border-0"
+        aria-label={t("desktop.nextWorkPromptsAria")}
+      >
         <For each={starters()}>
           {(starter) => (
             <button
               type="button"
-              class="chat-starter-chip"
+              class="chat-starter-chip min-h-[34px] pointer-coarse:min-h-11 py-0 px-3 border border-line-subtle rounded-pill text-ink bg-card shadow-control text-sm font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-[var(--duration-fast)] ease-standard hover:border-line-accent hover:text-river-deep hover:bg-accent hover:-translate-y-px hover:shadow-control-active motion-reduce:hover:transform-none"
               onClick={() =>
                 prefillOrchestratorComposer(props.model.agentPanelElement, starter.prompt)
               }
@@ -683,7 +764,7 @@ export function ChatObjectPicker(props: {
 
   return (
     <span
-      class="chat-object-invoker"
+      class="chat-object-invoker contents"
       ref={(element) =>
         queueMicrotask(() => {
           if (disposed) return;
@@ -701,9 +782,9 @@ export function ChatObjectPicker(props: {
       <div
         ref={popup}
         id={id}
-        class="chat-object-picker"
+        class="chat-object-picker glass-menu fixed inset-auto box-border m-0 overflow-y-auto font-sans text-sm leading-[var(--leading-label)] motion-reduce:animate-none"
         role="listbox"
-        aria-label="Mention a Ticket"
+        aria-label={t("desktop.mentionTicketAria")}
         popover="auto"
         style={position()}
         onToggle={(event) => {
@@ -712,21 +793,24 @@ export function ChatObjectPicker(props: {
           if (visible) setActive(0);
         }}
       >
-        <div class="chat-object-picker-head">
-          <span>Tickets</span>
-          <span class="chat-object-picker-hint">↑↓ · ↵</span>
+        <div class="chat-object-picker-head flex items-center justify-between pt-1 px-2 pb-1.5 border-b border-line-subtle text-ink-faint font-mono text-[10.5px] font-medium leading-[1.2] tracking-[0.06em] uppercase">
+          <span>{t("common.tickets")}</span>
+          <span class="chat-object-picker-hint tracking-normal normal-case">↑↓ · ↵</span>
         </div>
         <Show
           when={matches().length > 0}
           fallback={
-            <p class="chat-object-picker-empty">
+            <p class="chat-object-picker-empty m-0 py-2.5 px-2 text-ink-muted text-xs">
               {props.tickets.length
-                ? `No Tickets matching “${query()}”.`
-                : "No Tickets in this Project yet."}
+                ? t("desktop.noTicketsMatching", { query: query() })
+                : t("desktop.noTicketsInProject")}
             </p>
           }
         >
-          <ul role="presentation" class="chat-object-picker-list">
+          <ul
+            role="presentation"
+            class="chat-object-picker-list grid gap-0.5 mt-1 mb-0 mx-0 p-0 list-none"
+          >
             <For each={matches()}>
               {(ticket, index) => {
                 const stageInfo = () =>
@@ -738,20 +822,26 @@ export function ChatObjectPicker(props: {
                       role="option"
                       tabindex="-1"
                       id={`${id}-${ticket.id}`}
-                      class="chat-object-option"
+                      class="chat-object-option grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-1.5 w-full min-h-9 max-[760px]:min-h-11 pointer-coarse:min-h-11 py-1.5 px-2 border-0 rounded-menu-item text-ink bg-transparent text-left font-[inherit] cursor-pointer hover:bg-accent aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2"
                       aria-selected={active() === index() ? "true" : "false"}
                       onPointerDown={(event) => event.preventDefault()}
                       onPointerMove={() => setActive(index())}
                       onClick={() => choose(ticket)}
                     >
                       <span
-                        class="orchestrator-stage-dot"
+                        class={STAGE_DOT_CLASS}
                         data-stage={stageInfo().stage}
                         aria-hidden="true"
                       />
-                      <span class="orchestrator-ticket-ref">{ticketReference(ticket.id)}</span>
-                      <span class="chat-object-option-title">{ticket.title}</span>
-                      <span class="chat-object-option-stage">{stageInfo().label}</span>
+                      <span class="orchestrator-ticket-ref flex-none text-river-deep font-mono text-[11px] font-semibold leading-[1.2] tracking-[0.01em]">
+                        {ticketReference(ticket.id)}
+                      </span>
+                      <span class="chat-object-option-title min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium">
+                        {ticket.title}
+                      </span>
+                      <span class="chat-object-option-stage text-ink-faint text-[11px] whitespace-nowrap">
+                        {stageInfo().label}
+                      </span>
                     </button>
                   </li>
                 );

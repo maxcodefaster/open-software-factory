@@ -1,3 +1,5 @@
+import { t } from "../i18n/client";
+
 // The header and dock come first in reading order. This control is the first Tab stop and
 // moves keyboard focus past them to the first Ticket card, or to the board itself when empty.
 export function focusBoard(root: ParentNode = document) {
@@ -13,7 +15,7 @@ export function focusBoard(root: ParentNode = document) {
 export function SkipToBoard() {
   return (
     <button type="button" class="skip-to-board quiet-button" onClick={() => focusBoard()}>
-      Skip to board
+      {t("desktop.skipToBoard")}
     </button>
   );
 }

@@ -29,7 +29,7 @@ export const project = factorySchema.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
     desktopBackgroundKey: text("desktop_background_key")
       .$type<DesktopBackgroundKey>()
-      .default("river-landscape")
+      .default("seaport-at-sunrise")
       .notNull(),
   },
   (table): PgTableExtraConfigValue[] => [
@@ -45,7 +45,7 @@ export const project = factorySchema.table(
     ),
     check(
       "project_desktop_background_key_check",
-      sql`${table.desktopBackgroundKey} = ANY (ARRAY['river-landscape'::text, 'the-harvesters'::text, 'mountainous-landscape'::text, 'gulf-of-marseille'::text, 'scene-on-the-ice'::text, 'moonlit-landscape'::text])`,
+      sql`${table.desktopBackgroundKey} = ANY (ARRAY['seaport-at-sunrise'::text, 'the-harvesters'::text, 'vesuvius-from-portici'::text, 'gulf-of-marseille'::text, 'grand-canal-venice'::text, 'keelmen-by-moonlight'::text])`,
     ),
     check(
       "project_actor_template_path_check",

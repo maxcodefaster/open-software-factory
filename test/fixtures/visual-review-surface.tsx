@@ -15,7 +15,6 @@ import {
 } from "../../apps/factory/src/workspace-tabs";
 import "../../apps/factory/src/tokens.css";
 import "../../apps/factory/src/style.css";
-import "../../apps/factory/src/runtime-workspace.css";
 import "@fontsource-variable/inter";
 import "@fontsource/sansita/400-italic.css";
 import "@fontsource/ibm-plex-mono/400.css";
@@ -50,7 +49,7 @@ function Surface() {
     setVisible(true);
   };
   return (
-    <main class="factory-desktop" data-background="river-landscape">
+    <main class="factory-desktop" data-background="seaport-at-sunrise">
       <header class="factory-topbar">
         <div class="topbar-start">
           <span class="context-button">Review UI · scripted fixture</span>

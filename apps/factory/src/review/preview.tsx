@@ -1,4 +1,5 @@
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { ReviewPanel } from "./panel";
 import {
@@ -17,10 +18,21 @@ import {
   type PreviewPopoverState,
   type PreviewReviewData,
   parsePreviewBridgeMessage,
-  previewHintMessage,
-  previewToggleLabel,
   readPreviewTheme,
 } from "./preview-state";
+
+function localizedToggleLabel(mode: PreviewBridgeMode, draft: PreviewDraftState): string {
+  if (mode.kind !== "idle") return t("workspace.previewDoneCommenting");
+  return hasPreviewDraft(draft)
+    ? t("workspace.previewContinueFeedback")
+    : t("workspace.recordingComment");
+}
+
+function localizedHintMessage(mode: PreviewBridgeMode): string {
+  return mode.kind === "selecting"
+    ? t("workspace.previewHintSelecting")
+    : t("workspace.previewHintOpening");
+}
 
 export function PreviewReview(props: {
   projectID?: string | undefined;
@@ -80,9 +92,7 @@ export function PreviewReview(props: {
     });
     clearTimeout(readiness);
     readiness = setTimeout(() => {
-      setError(
-        "This App did not enable element selection. You can still add general feedback here.",
-      );
+      setError(t("workspace.previewSelectionUnavailable"));
       setPopover({ kind: "composer" });
       setBridgeMode({ kind: "idle" });
     }, 3_000);
@@ -91,7 +101,7 @@ export function PreviewReview(props: {
 
   function openFeedback(id: string) {
     if (hasPreviewDraft(draft())) {
-      setError("Finish or cancel your current feedback first. Your draft is kept.");
+      setError(t("workspace.previewFinishDraftFirst"));
       return;
     }
     if (!reviewData().feedback.some((candidate) => candidate.id === id)) return;
@@ -199,19 +209,25 @@ export function PreviewReview(props: {
   });
 
   return (
-    <div class={`preview-review ${commenting() ? "is-commenting" : ""}`}>
-      <div class="preview-review-toolbar">
+    <div
+      class={`preview-review ${commenting() ? "is-commenting" : ""} absolute inset-0 z-10 pointer-events-none pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_.bare-icon]:size-[var(--touch-target)] [&_button>svg]:size-[var(--control-icon-size)] [&_button>svg]:fill-none [&_button>svg]:stroke-current [&_button>svg]:[stroke-width:1.6] [&_button>svg]:[stroke-linecap:round] [&_button>svg]:[stroke-linejoin:round] [&_button>svg]:flex-none [&_.quiet-button]:inline-flex [&_.quiet-button]:items-center [&_.quiet-button]:gap-2`}
+    >
+      <div class="preview-review-toolbar flex items-center flex-wrap gap-2 absolute end-4 bottom-4 pointer-events-auto">
         <Show when={props.onOpenTicket}>
-          <button type="button" class="quiet-button" onClick={props.onOpenTicket}>
+          <button
+            type="button"
+            class="quiet-button bg-popover rounded-sm shadow-float"
+            onClick={props.onOpenTicket}
+          >
             <Icon name="ticket" />
-            Feedback in Ticket
+            {t("workspace.previewFeedbackInTicket")}
           </button>
         </Show>
         <Show when={!reviewData().readOnly}>
           <button
             ref={toggle}
             type="button"
-            class="quiet-button preview-comment-toggle"
+            class="quiet-button preview-comment-toggle bg-popover rounded-sm shadow-float aria-pressed:bg-river-deep aria-pressed:text-ink-inverse"
             aria-pressed={commenting() ? "true" : "false"}
             onClick={() => {
               if (commenting()) stop();
@@ -220,24 +236,30 @@ export function PreviewReview(props: {
             }}
           >
             <Icon name="comment" />
-            {previewToggleLabel(bridgeMode(), draft())}
+            {localizedToggleLabel(bridgeMode(), draft())}
           </button>
         </Show>
       </div>
       <Show when={commenting() && !popup()}>
-        <p class="preview-comment-hint" role="status">
-          {previewHintMessage(bridgeMode())}
+        <p
+          class="preview-comment-hint absolute start-3 top-3 max-w-[calc(100%-var(--space-6))] m-0 px-3 py-2 rounded-xs bg-popover text-ink-muted text-xs"
+          role="status"
+        >
+          {localizedHintMessage(bridgeMode())}
         </p>
       </Show>
       <Show when={error()}>
-        <p class="preview-comment-error" role="status">
+        <p
+          class="preview-comment-error absolute start-3 top-auto bottom-[4.5rem] max-w-[calc(100%-var(--space-6))] m-0 px-3 py-2 rounded-xs bg-popover text-ink-muted text-xs"
+          role="status"
+        >
           {error()}
         </p>
       </Show>
       <Show when={props.active || isPopoverMounted(popover())}>
         <section
-          class="preview-comment-popover"
-          aria-label="Preview feedback"
+          class="preview-comment-popover absolute left-[var(--review-popover-x)] top-[var(--review-popover-y)] w-80 max-w-[calc(100%-var(--space-6))] max-h-[calc(100%-5rem)] overflow-auto pointer-events-auto rounded-md bg-popover shadow-float max-[780px]:top-auto max-[780px]:bottom-[4.5rem] max-[780px]:left-3 max-[780px]:right-3 max-[780px]:w-auto max-[780px]:max-w-none max-[780px]:max-h-[65%]"
+          aria-label={t("workspace.previewFeedbackAria")}
           tabindex="-1"
           hidden={!popup()}
           style={{
@@ -252,15 +274,19 @@ export function PreviewReview(props: {
           }}
         >
           <Show when={feedbackID()}>
-            <header class="preview-feedback-heading">
-              <h3 ref={feedbackHeading} tabindex="-1">
-                Feedback
+            <header class="preview-feedback-heading flex items-center justify-between gap-2 px-3 pt-3 pb-0 text-ink font-sans text-sm font-medium leading-[1.5]">
+              <h3
+                ref={feedbackHeading}
+                class="m-0 [font:inherit] focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]"
+                tabindex="-1"
+              >
+                {t("workspace.reviewFeedbackHeading")}
               </h3>
               <button
                 type="button"
                 class="quiet-button icon-button"
-                aria-label="Close feedback"
-                title="Close feedback"
+                aria-label={t("workspace.previewCloseFeedback")}
+                title={t("workspace.previewCloseFeedback")}
                 onClick={closeFeedback}
               >
                 <Icon name="close" />
@@ -277,7 +303,9 @@ export function PreviewReview(props: {
             active={props.active && popup()}
             compact
             viewID={`${props.attemptID}:${props.frame()?.src ?? "preview"}`}
-            onDraftChange={(dirty) => setDraft((prev) => ({ ...prev, dirty }))}
+            onDraftChange={(dirty) => {
+              setDraft((prev) => ({ ...prev, dirty }));
+            }}
             onFeedback={(items, closed) => {
               setReviewData({ feedback: items, readOnly: closed });
               if (closed) stop();

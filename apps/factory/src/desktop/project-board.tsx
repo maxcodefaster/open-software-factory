@@ -5,6 +5,7 @@ import type { BoardStage } from "#interface-domain/ticket-board";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
 import type { DesktopBackground } from "../artworks";
 import type { Change, PersonalTicketDraft, Ticket } from "../change/contracts";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import type { InboxItem } from "../inbox/contracts";
 import type { Epic } from "../projects/contracts";
@@ -148,18 +149,20 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
       )
     )
       return;
-    contextMenu.open(event, "Home actions", [
+    contextMenu.open(event, t("desktop.homeActionsAria"), [
       {
         kind: "action",
         id: "toggle-history",
-        label: model.boardHistoryOpen() ? "Show active work" : "Show history",
+        label: model.boardHistoryOpen()
+          ? t("desktop.paletteShowActiveWork")
+          : t("desktop.showHistory"),
         icon: "history",
         onSelect: () => model.setBoardHistoryOpen((open) => !open),
       },
       {
         kind: "action",
         id: "wallpaper",
-        label: "Change wallpaper",
+        label: t("desktop.paletteChangeWallpaper"),
         icon: "preview",
         onSelect: () => model.setActiveMenu("wallpaper-menu"),
       },
@@ -167,9 +170,10 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
       {
         kind: "action",
         id: "trash",
-        label: "Open Trash",
+        label: t("desktop.paletteOpenTrash"),
         icon: "trash",
-        onSelect: () => model.openWorkspaceTab({ id: "trash", view: "trash", label: "Trash" }),
+        onSelect: () =>
+          model.openWorkspaceTab({ id: "trash", view: "trash", label: t("common.trash") }),
       },
     ]);
   }
@@ -181,21 +185,21 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
       {
         kind: "action",
         id: "open-spec",
-        label: "Open ticket",
+        label: t("desktop.openTicket"),
         icon: "ticket",
         onSelect: () => model.selectTicket(ticket.id, false, true, true, "document"),
       },
       {
         kind: "action",
         id: "open-beside",
-        label: "Open side by side",
+        label: t("desktop.openSideBySide"),
         icon: "ticket",
         onSelect: () => model.openTicketBeside(ticket.id),
       },
       {
         kind: "action",
         id: "open-chat",
-        label: "Open ticket chat",
+        label: t("desktop.openTicketChat"),
         icon: "agent",
         onSelect: () => {
           if (model.openTicketThread) model.openTicketThread(ticket.id);
@@ -206,7 +210,7 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
       {
         kind: "action",
         id: "copy-ref",
-        label: `Copy ${ref}`,
+        label: t("desktop.copyRef", { ref }),
         icon: "ticket",
         onSelect: () => void navigator.clipboard?.writeText(ref),
       },
@@ -215,7 +219,7 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
       items.push({
         kind: "action",
         id: "copy-link",
-        label: "Copy link",
+        label: t("desktop.copyLink"),
         icon: "link",
         onSelect: () =>
           void navigator.clipboard?.writeText(
@@ -229,20 +233,20 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
         {
           kind: "action",
           id: "move-to-trash",
-          label: "Move to Trash",
+          label: t("desktop.moveToTrash"),
           icon: "trash",
           danger: true,
           onSelect: () => void model.trashTicket(ticket),
         },
       );
     }
-    contextMenu.open(event, `${ref} actions`, items);
+    contextMenu.open(event, t("desktop.ticketActionsAria", { ref }), items);
   }
 
   return (
     <section
-      class="kanban-desktop"
-      aria-label="Ticket board"
+      class="kanban-desktop relative flex min-h-0 min-w-0 flex-1 flex-col border-0 bg-transparent shadow-none transition-[opacity,filter] duration-[var(--duration-normal)] ease-standard focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus [&[hidden]]:hidden [&.obscured]:opacity-55 [&.obscured]:[filter:saturate(0.7)_blur(var(--blur-obscured))]"
+      aria-label={t("desktop.ticketBoardAria")}
       tabindex="-1"
       hidden={!isVisible()}
       inert={!isVisible()}
@@ -258,7 +262,7 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
       >
         {/* Popover anchor for WallpaperPicker triggered from canvas right-click or ⌘K */}
         <div
-          class="home-wallpaper-anchor"
+          class="home-wallpaper-anchor pointer-events-none absolute top-1 right-2 z-[calc(var(--layer-modal)+2)] size-0 [&>.floating-menu]:pointer-events-auto"
           ref={(element) => {
             model.wallpaperControlElement = element;
           }}
@@ -283,19 +287,22 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
 
         {/* Whisper-quiet History Pill Bar (only when viewing History) */}
         <Show when={model.boardHistoryOpen()}>
-          <div class="home-history-bar-wrap">
-            <div class="home-history-bar" role="status">
+          <div class="home-history-bar-wrap flex justify-center px-4 pt-2">
+            <div
+              class="home-history-bar glass-chrome inline-flex items-center gap-2 rounded-pill bg-window px-3 py-1 text-xs text-ink-muted"
+              role="status"
+            >
               <Icon name="history" />
-              <span>Viewing History</span>
+              <span>{t("desktop.viewingHistory")}</span>
               <span class="home-history-sep" aria-hidden="true">
                 ·
               </span>
               <button
                 type="button"
-                class="home-history-return"
+                class="home-history-return cursor-pointer border-0 bg-transparent p-0 font-semibold text-river-deep shadow-none"
                 onClick={() => model.setBoardHistoryOpen(false)}
               >
-                Return to Active work
+                {t("desktop.returnToActiveWork")}
               </button>
             </div>
           </div>
@@ -343,7 +350,7 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
 
         {/* 2. Bottom-Center Floating Composer (NEVER rendered when Chat is open — zero double inputs) */}
         <Show when={!model.chatOpen()}>
-          <div class="home-bottom-composer-dock">
+          <div class="home-bottom-composer-dock pointer-events-none fixed bottom-4 left-1/2 z-12 w-[min(600px,calc(100vw-var(--space-8)))] -translate-x-1/2 animate-[window-in_var(--duration-normal)_var(--ease-spring)] max-[720px]:bottom-3 max-[720px]:w-[calc(100vw-var(--space-4))]">
             <HomeBrainDump
               projectID={model.selectedProjectID()}
               projectName={model.selectedProject()?.name}
@@ -367,10 +374,10 @@ export function ProjectBoard(props: { model: ProjectBoardModel; visible?: boolea
 
         {/* Subtle Load-More Footer (only when boardHasMore is true) */}
         <Show when={model.boardHasMore()}>
-          <div class="home-board-more">
+          <div class="home-board-more flex justify-center pt-2 pb-4">
             <button
               type="button"
-              class="home-board-more-button"
+              class="home-board-more-button quiet-button"
               disabled={model.boardPageLoading()}
               onClick={() => {
                 if (model.boardHistoryOpen()) model.setHistoryLimit((limit) => limit + 50);

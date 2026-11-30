@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { PrerequisiteView } from "#ticket-domain/dependency";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 
 export type TicketDependenciesProps = {
@@ -24,37 +25,42 @@ export function TicketDependencies(props: TicketDependenciesProps) {
   const blockers = () => props.prerequisites.filter((prerequisite) => !prerequisite.delivered);
   return (
     <Show when={props.prerequisites.length}>
-      <section class="ticket-dependencies" aria-label="Blocked by">
-        <header>
-          <span>Blocked by</span>
+      <section
+        class="ticket-dependencies grid gap-1.5 border-b border-line-subtle py-2 text-sm"
+        aria-label={t("tickets.blockedBy")}
+      >
+        <header class="flex flex-wrap justify-between gap-2">
+          <span>{t("tickets.blockedBy")}</span>
           <Show when={blockers().length}>
-            <small role="status">Awaiting linked work</small>
+            <small class="text-xs text-ink-muted" role="status">
+              {t("tickets.depsAwaitingLinked")}
+            </small>
           </Show>
         </header>
-        <ul>
+        <ul class="m-0 grid list-none gap-1.5 p-0">
           <For each={props.prerequisites}>
             {(prerequisite) => (
-              <li>
-                <div>
+              <li class="flex items-center justify-between gap-2">
+                <div class="grid min-w-0 gap-1">
                   <button
                     type="button"
-                    class="dependency-link"
+                    class="dependency-link min-h-0 min-w-0 border-0 bg-transparent p-0 text-left text-ink [overflow-wrap:anywhere] hover:bg-transparent hover:underline"
                     onClick={() => props.onOpen(prerequisite.id)}
                   >
                     {prerequisite.title}
                   </button>
-                  <small>
+                  <small class="text-xs text-ink-muted">
                     {prerequisite.delivered
-                      ? "Delivered"
+                      ? t("tickets.statusDelivered")
                       : prerequisite.state === "cancelled"
-                        ? "Cancelled · still blocking"
-                        : "Awaiting delivery"}
+                        ? t("tickets.depsCancelledBlocking")
+                        : t("tickets.depsAwaitingDelivery")}
                   </small>
                 </div>
                 <button
                   type="button"
                   class="bare-icon"
-                  aria-label={`Remove prerequisite ${prerequisite.title}`}
+                  aria-label={t("tickets.depsRemoveAria", { title: prerequisite.title })}
                   disabled={props.pending}
                   onClick={() => props.onRemove(prerequisite.id)}
                 >

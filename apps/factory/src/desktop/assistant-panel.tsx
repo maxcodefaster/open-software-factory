@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { ticketReference } from "../projects/ticket-content";
 import { ChangeWriterStatus } from "../writer-status";
@@ -65,46 +66,56 @@ export function AssistantPanel(props: {
 
   return (
     <section
-      class={`agent-panel chat-surface${threadTicketID() ? " chat-surface-ticket" : " chat-surface-full"}`}
-      aria-label={threadTicketID() ? `${threadTicketRef()} thread` : "Orchestrator chat"}
+      class={`agent-panel chat-surface ${threadTicketID() ? "chat-surface-ticket" : "chat-surface-full"} @container relative z-auto inset-auto flex size-full min-w-0 min-h-0 m-0 flex-col p-0 border-0 rounded-none text-ink bg-transparent shadow-none [backdrop-filter:none] transform-none animate-none selection:text-ink selection:bg-accent-strong data-[closing=true]:animate-[panel-out_var(--duration-fast)_var(--ease-exit)_both] data-[closing=true]:pointer-events-none`}
+      aria-label={
+        threadTicketID()
+          ? t("desktop.ticketThreadAria", { ref: threadTicketRef() ?? "" })
+          : t("desktop.orchestratorChatAria")
+      }
       ref={(element) => {
         model.agentPanelElement = element;
       }}
     >
       {/* Zone 1: Ultra-Minimal Single-Line Header */}
       <div
-        class="desktop-pane-header chat-unified-header"
+        class="desktop-pane-header chat-unified-header relative flex items-center justify-between gap-2 min-h-[44px] py-1.5 px-2.5 border-b border-line-subtle"
         role="toolbar"
-        aria-label="Chat controls"
+        aria-label={t("desktop.chatControlsAria")}
         draggable="false"
         onContextMenu={props.onHeaderContextMenu}
       >
-        <div class="chat-header-left chat-header-switcher-anchor">
+        <div class="chat-header-left chat-header-switcher-anchor inline-flex items-center gap-1.5 min-w-0">
           <Show
             when={threadTicketID()}
             fallback={
               <button
                 type="button"
-                class="chat-header-switcher-trigger"
+                class="chat-header-switcher-trigger inline-flex items-center gap-1.5 h-[30px] min-h-[30px] pointer-coarse:min-h-11 px-2 border border-transparent rounded-sm bg-transparent text-ink font-sans text-sm font-semibold leading-none cursor-pointer transition-[background-color,border-color] duration-[var(--duration-fast)] ease-standard hover:bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] hover:border-line-subtle aria-expanded:bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] aria-expanded:border-line-subtle"
                 aria-expanded={switcherOpen() ? "true" : "false"}
                 aria-haspopup="dialog"
                 onClick={() => setSwitcherOpen((open) => !open)}
               >
-                <span class="chat-header-sparkle" aria-hidden="true">
+                <span
+                  class="chat-header-sparkle inline-grid place-items-center text-river-deep [&_svg]:size-[15px]"
+                  aria-hidden="true"
+                >
                   <Icon name="agent" />
                 </span>
-                <span class="chat-header-title">Orchestrator</span>
+                <span class="chat-header-title">{t("desktop.orchestrator")}</span>
                 <Show when={model.needsYouItems().length > 0}>
                   <span
-                    class={`chat-thread-dot ${
+                    class={`chat-thread-dot flex-none size-[7px] rounded-full ${
                       model.needsYouItems().some((item) => item.target !== "review")
-                        ? "is-amber"
-                        : "is-ready"
+                        ? "is-amber bg-warning"
+                        : "is-ready bg-success"
                     }`}
                     aria-hidden="true"
                   />
                 </Show>
-                <span class="chat-header-chevron" aria-hidden="true">
+                <span
+                  class="chat-header-chevron [&_svg]:size-3 [&_svg]:text-ink-faint"
+                  aria-hidden="true"
+                >
                   <Icon name="chevron" />
                 </span>
               </button>
@@ -114,8 +125,8 @@ export function AssistantPanel(props: {
               <>
                 <button
                   type="button"
-                  class="chat-header-back"
-                  data-tip="Back to Orchestrator"
+                  class="chat-header-back inline-flex items-center gap-1.5 h-[30px] min-h-[30px] pointer-coarse:min-h-11 px-2 border border-transparent rounded-sm bg-transparent text-ink font-sans text-sm font-semibold leading-none cursor-pointer hover:bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)]"
+                  data-tip={t("desktop.backToOrchestrator")}
                   data-tip-speed="quick"
                   onClick={() => {
                     setSwitcherOpen(false);
@@ -123,16 +134,18 @@ export function AssistantPanel(props: {
                   }}
                 >
                   <span aria-hidden="true">←</span>
-                  <span class="chat-header-back-ref">{threadTicketRef()}</span>
+                  <span class="chat-header-back-ref font-mono text-xs text-river-deep">
+                    {threadTicketRef()}
+                  </span>
                 </button>
                 <button
                   type="button"
-                  class="chat-header-spec-link"
-                  data-tip={threadTicket()?.title ?? "Open Ticket specification"}
+                  class="chat-header-spec-link inline-flex items-center gap-1 h-6 min-h-6 pointer-coarse:min-h-11 px-2 border border-line-subtle rounded-pill bg-glass-subtle text-ink-muted text-xs font-medium cursor-pointer hover:border-line-accent hover:text-ink"
+                  data-tip={threadTicket()?.title ?? t("desktop.openTicketSpec")}
                   data-tip-speed="quick"
                   onClick={() => model.selectTicket(id())}
                 >
-                  <span>Spec</span>
+                  <span>{t("desktop.specShort")}</span>
                   <span aria-hidden="true">↗</span>
                 </button>
               </>
@@ -140,14 +153,16 @@ export function AssistantPanel(props: {
           </Show>
         </div>
 
-        <div class="chat-header-right">
+        <div class="chat-header-right inline-flex items-center gap-1.5 min-w-0">
           <Show when={props.onToggleExpand}>
             {(onToggleExpand) => (
               <button
                 type="button"
                 class="bare-icon window-utility-button"
-                aria-label={props.split ? "Expand chat to full width" : "Dock chat as side panel"}
-                data-tip={props.split ? "Expand to full width" : "Dock as side panel"}
+                aria-label={props.split ? t("desktop.expandChatAria") : t("desktop.dockChatAria")}
+                data-tip={
+                  props.split ? t("desktop.expandToFullWidth") : t("desktop.dockAsSidePanel")
+                }
                 data-tip-speed="quick"
                 onClick={() => onToggleExpand()()}
               >
@@ -165,8 +180,8 @@ export function AssistantPanel(props: {
           <button
             type="button"
             class="bare-icon window-utility-button"
-            aria-label="Close Assistant"
-            data-tip="Close Assistant"
+            aria-label={t("desktop.closeAssistant")}
+            data-tip={t("desktop.closeAssistant")}
             data-tip-kbd="⌘J"
             onClick={() => {
               if (props.onCloseWindow) props.onCloseWindow();
@@ -198,7 +213,13 @@ export function AssistantPanel(props: {
       </Show>
 
       {/* Zone 2 & Zone 3: Clean Stream + ONE Pure Unified Composer */}
-      <div class="chat-reading-frame">
+      <div
+        class={`chat-reading-frame flex flex-1 flex-col min-w-0 min-h-0 ${
+          !threadTicketID() || !props.split
+            ? "w-full max-w-[48rem] mx-auto px-2 py-0 @max-[520px]:p-0"
+            : "p-0"
+        }`}
+      >
         <AssistantThread model={model} onRequestCustomReply={handleRequestCustomReply} />
 
         <AssistantComposer

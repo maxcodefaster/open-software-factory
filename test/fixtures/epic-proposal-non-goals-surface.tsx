@@ -19,7 +19,7 @@ function Surface() {
   const [submitted, setSubmitted] = createSignal<EpicProposal>();
   const [confirmations, setConfirmations] = createSignal(0);
   return (
-    <main class="factory-desktop" data-background="river-landscape">
+    <main class="factory-desktop" data-background="seaport-at-sunrise">
       <header class="factory-topbar">
         <span class="context-button">Proposed Epic · Isolated fixture</span>
       </header>

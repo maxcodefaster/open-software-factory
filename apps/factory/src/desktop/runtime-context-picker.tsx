@@ -1,7 +1,7 @@
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
-import "./runtime-context-picker.css";
 
 export type RuntimeContextGroup = "project" | "ticket" | "other";
 
@@ -58,21 +58,21 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
     if (project.length > 0) {
       grouped.push({
         key: "project",
-        label: props.projectGroupLabel ?? "Project (main)",
+        label: props.projectGroupLabel ?? t("desktop.runtimeGroupProject"),
         items: project,
       });
     }
     if (ticket.length > 0) {
       grouped.push({
         key: "ticket",
-        label: props.ticketGroupLabel ?? "Ticket Branches",
+        label: props.ticketGroupLabel ?? t("desktop.runtimeGroupTickets"),
         items: ticket,
       });
     }
     if (other.length > 0) {
       grouped.push({
         key: "other",
-        label: props.otherGroupLabel ?? "Other Workspaces",
+        label: props.otherGroupLabel ?? t("desktop.runtimeGroupOther"),
         items: other,
       });
     }
@@ -244,11 +244,11 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
   });
 
   return (
-    <div class="runtime-context-picker">
+    <div class="runtime-context-picker order-2 relative inline-flex max-w-[min(280px,100%)] min-w-0 flex-[0_1_auto] items-center max-[480px]:max-w-[min(210px,100%)]">
       <button
         ref={triggerRef}
         type="button"
-        class="runtime-context-trigger"
+        class="runtime-context-trigger group inline-flex h-7 min-h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-pill border border-line-subtle bg-[color-mix(in_srgb,var(--material-card)_82%,transparent)] pr-2 pl-2.5 text-left font-sans text-xs font-medium leading-none text-ink shadow-card [backdrop-filter:var(--backdrop-chrome)] transition-[background-color,border-color,color,box-shadow] duration-150 ease-standard hover:not-disabled:border-line-default hover:not-disabled:bg-card-hover data-[open=true]:border-line-accent data-[open=true]:bg-accent data-[open=true]:text-river-deep data-[open=true]:shadow-selection-ring pointer-coarse:h-auto pointer-coarse:min-h-9 pointer-coarse:py-1 pointer-coarse:pr-2.5 pointer-coarse:pl-3"
         draggable={false}
         aria-label={props.ariaLabel}
         aria-haspopup="listbox"
@@ -266,10 +266,19 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
         onKeyDown={onTriggerKeyDown}
       >
         <Show when={triggerBadge()}>
-          {(badge) => <span class="runtime-context-trigger-badge">{badge()}</span>}
+          {(badge) => (
+            <span class="runtime-context-trigger-badge flex-none rounded-xs bg-accent px-1 py-0.5 font-mono text-[10px] font-semibold leading-[1.1] tracking-[0.02em] text-river-deep group-data-[open=true]:bg-[color-mix(in_srgb,var(--color-river-deep)_16%,transparent)] max-[480px]:hidden">
+              {badge()}
+            </span>
+          )}
         </Show>
-        <span class="runtime-context-trigger-label">{triggerDisplayText()}</span>
-        <span class="runtime-context-trigger-chevron" aria-hidden="true">
+        <span class="runtime-context-trigger-label min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+          {triggerDisplayText()}
+        </span>
+        <span
+          class="runtime-context-trigger-chevron inline-grid size-3 flex-none place-items-center text-ink-muted transition-transform duration-150 ease-spring group-data-[open=true]:rotate-180 group-data-[open=true]:text-river-deep group-data-[single=true]:opacity-48 [&_svg]:size-3"
+          aria-hidden="true"
+        >
           <Icon name="chevron" />
         </span>
       </button>
@@ -277,7 +286,7 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
       <Show when={open()}>
         <Portal>
           <div
-            class="runtime-context-backdrop"
+            class="runtime-context-backdrop fixed inset-0 z-[calc(var(--layer-modal)+18)] bg-transparent"
             aria-hidden="true"
             onPointerDown={(event) => {
               event.preventDefault();
@@ -288,7 +297,7 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
           <div
             ref={popoverRef}
             id={menuID}
-            class="runtime-context-popover"
+            class="runtime-context-popover glass-menu fixed z-[calc(var(--layer-modal)+20)] grid max-h-[min(360px,calc(100dvh-24px))] min-w-[248px] max-w-[min(340px,calc(100vw-16px))] origin-top-left gap-0.5 overflow-y-auto data-[placement=top]:origin-bottom-left"
             role="listbox"
             aria-label={props.ariaLabel}
             data-placement={position().placement}
@@ -301,10 +310,12 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
               {(section, index) => (
                 <>
                   <Show when={index() > 0}>
-                    <hr class="runtime-context-separator" />
+                    <hr class="runtime-context-separator mx-1.5 my-1 h-px border-0 bg-line-subtle" />
                   </Show>
-                  <fieldset class="runtime-context-group">
-                    <legend class="runtime-context-group-label">{section().label}</legend>
+                  <fieldset class="runtime-context-group m-0 grid min-w-0 gap-0.5 border-0 p-0">
+                    <legend class="runtime-context-group-label block w-full px-2 py-1 font-mono text-[10px] font-semibold leading-[1.2] tracking-[0.08em] text-ink-faint uppercase">
+                      {section().label}
+                    </legend>
                     <For each={section().items} keyed={(item) => item.id}>
                       {(item) => {
                         const isSelected = () => item().id === props.selectedID;
@@ -312,30 +323,39 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
                           <button
                             type="button"
                             role="option"
-                            class="runtime-context-option"
+                            class="runtime-context-option group flex min-h-[34px] w-full cursor-pointer items-start gap-2 rounded-menu-item border-0 bg-transparent px-2 py-1.5 text-left font-sans text-sm font-medium leading-[1.25] text-ink shadow-none transition-[background-color,color] duration-150 ease-standard hover:bg-accent hover:text-river-deep focus-visible:bg-accent focus-visible:text-river-deep focus-visible:outline-none aria-selected:bg-[color-mix(in_srgb,var(--material-accent)_72%,transparent)] aria-selected:text-river-deep aria-selected:hover:bg-accent-strong aria-selected:focus-visible:bg-accent-strong pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:px-2.5 pointer-coarse:py-2"
                             aria-selected={isSelected() ? "true" : "false"}
                             title={
                               item().badge ? `${item().badge} · ${item().label}` : item().label
                             }
                             onClick={() => chooseOption(item().id)}
                           >
-                            <span class="runtime-context-option-check" aria-hidden="true">
+                            <span
+                              class="runtime-context-option-check mt-0.5 inline-grid h-4 w-3.5 flex-none place-items-center text-river-deep [&_svg]:size-[13px]"
+                              aria-hidden="true"
+                            >
                               <Show when={isSelected()}>
                                 <Icon name="check" />
                               </Show>
                             </span>
-                            <span class="runtime-context-option-copy">
-                              <span class="runtime-context-option-row">
+                            <span class="runtime-context-option-copy grid min-w-0 flex-1 gap-0.5">
+                              <span class="runtime-context-option-row flex min-w-0 items-center gap-1.5">
                                 <Show when={item().badge}>
                                   {(badge) => (
-                                    <span class="runtime-context-option-badge">{badge()}</span>
+                                    <span class="runtime-context-option-badge flex-none rounded-xs bg-accent px-1 py-0.5 font-mono text-[10px] font-semibold leading-[1.25] tracking-[0.02em] text-river-deep">
+                                      {badge()}
+                                    </span>
                                   )}
                                 </Show>
-                                <span class="runtime-context-option-title">{item().label}</span>
+                                <span class="runtime-context-option-title min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium group-aria-selected:font-semibold">
+                                  {item().label}
+                                </span>
                               </span>
                               <Show when={item().detail}>
                                 {(detail) => (
-                                  <span class="runtime-context-option-detail">{detail()}</span>
+                                  <span class="runtime-context-option-detail min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-[1.25] text-ink-faint">
+                                    {detail()}
+                                  </span>
                                 )}
                               </Show>
                             </span>
@@ -348,7 +368,11 @@ export function RuntimeContextPicker(props: RuntimeContextPickerProps) {
               )}
             </For>
             <Show when={isSingle() && props.singleOptionNote}>
-              {(note) => <p class="runtime-context-empty-note">{note()}</p>}
+              {(note) => (
+                <p class="runtime-context-empty-note m-0 mt-0.5 border-t border-line-subtle px-2 py-1 text-xs leading-[1.35] text-ink-faint">
+                  {note()}
+                </p>
+              )}
             </Show>
           </div>
         </Portal>

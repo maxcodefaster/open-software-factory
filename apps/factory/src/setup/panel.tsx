@@ -5,6 +5,7 @@ import {
   projectSetupFields,
 } from "#project-domain/setup";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { serverCall } from "../server-functions/result";
 import {
@@ -16,7 +17,6 @@ import {
   saveSetupDraft,
   startAnotherSetupDraft,
 } from "../server-functions/setup";
-import "./setup.css";
 import { SetupInspection } from "./inspection-panel";
 import { SetupReadiness } from "./readiness-panel";
 
@@ -48,7 +48,7 @@ export function createProjectSetupInteraction(userID: string, openPanel: () => v
       setError(
         error instanceof Error
           ? plainErrorMessage(error.message)
-          : "Setup is unavailable. Your draft is retained.",
+          : t("settingsCore.setupUnavailableDraftRetained"),
       );
     } finally {
       setPending(false);
@@ -115,7 +115,7 @@ export function createProjectSetupInteraction(userID: string, openPanel: () => v
   async function save(fields: ProjectSetupFields, setupID: string) {
     const value = draft();
     if (!value || value.id !== setupID || value.state !== "draft")
-      throw new Error("This setup has changed. Your draft is retained locally.");
+      throw new Error(t("settingsCore.setupChangedDraftRetained"));
     const next = await serverCall(
       saveSetupDraft({ data: [{ id: value.id, version: value.version, ...fields }] }),
     );
@@ -221,9 +221,7 @@ export function ProjectSetupPanel(props: {
               JSON.stringify(retained.baseFields) !== JSON.stringify(serverFields) &&
               JSON.stringify(parsed.data) !== JSON.stringify(serverFields)
             )
-              props.setup.setError(
-                "This setup was edited elsewhere. Your local draft is retained; review it before creating the project.",
-              );
+              props.setup.setError(t("settingsCore.setupEditedElsewhere"));
           }
         } catch {
           /* Server draft remains available. */
@@ -253,7 +251,9 @@ export function ProjectSetupPanel(props: {
       })
       .catch((error: unknown) => {
         setup.setError(
-          error instanceof Error ? plainErrorMessage(error.message) : "Draft could not be saved.",
+          error instanceof Error
+            ? plainErrorMessage(error.message)
+            : t("settingsCore.setupDraftSaveFailed"),
         );
       })
       .finally(() => {
@@ -308,51 +308,59 @@ export function ProjectSetupPanel(props: {
     if (props.setup.draft()?.commandID && tokenInput) tokenInput.value = "";
   }
   return (
-    <section class="project-setup-panel" aria-label="Project setup">
+    <section
+      class="project-setup-panel p-5 overflow-auto flex-1"
+      aria-label={t("settingsCore.setupPanelAria")}
+    >
       <Show when={props.setup.error()}>
         <p class="form-error" role="alert">
           {props.setup.error()}
         </p>
       </Show>
-      <Show when={props.setup.draft()} fallback={<p role="status">Opening your setup…</p>}>
+      <Show
+        when={props.setup.draft()}
+        fallback={<p role="status">{t("settingsCore.setupOpening")}</p>}
+      >
         {(draft) => (
           <>
             <Show when={draft().state === "draft"}>
-              <form class="setup-form" onSubmit={submit}>
+              <form class="setup-form grid gap-4 mt-5" onSubmit={submit}>
                 <fieldset
-                  class="setup-choice"
-                  aria-label="Project source"
+                  class="setup-choice grid grid-cols-2 gap-2 p-0 border-0 m-0"
+                  aria-label={t("settingsCore.setupProjectSourceAria")}
                   disabled={props.setup.pending()}
                 >
                   <For
                     each={[
                       {
                         kind: "starter" as const,
-                        label: "Starter",
-                        detail: "Solid · PostgreSQL · authentication",
+                        label: t("settingsCore.setupKindStarterLabel"),
+                        detail: t("settingsCore.setupKindStarterDetail"),
                       },
                       {
                         kind: "import" as const,
-                        label: "Import Git",
-                        detail: "Complete history, one-time transfer",
+                        label: t("settingsCore.setupKindImportLabel"),
+                        detail: t("settingsCore.setupKindImportDetail"),
                       },
                     ]}
                   >
                     {(choice) => (
                       <button
                         type="button"
+                        class="grid gap-2 text-left p-3 border border-line-default rounded-sm bg-input text-ink aria-pressed:border-river-deep aria-pressed:bg-accent"
                         aria-pressed={fields().kind === choice.kind ? "true" : "false"}
                         onClick={() => update({ kind: choice.kind })}
                       >
                         <strong>{choice.label}</strong>
-                        <span>{choice.detail}</span>
+                        <span class="text-xs text-ink-muted">{choice.detail}</span>
                       </button>
                     )}
                   </For>
                 </fieldset>
-                <label>
-                  Project name
+                <label class="grid gap-2 text-sm font-sans tracking-normal normal-case">
+                  {t("settingsCore.setupProjectNameLabel")}
                   <input
+                    class="w-full p-3 border border-line-default rounded-sm bg-input text-ink"
                     disabled={props.setup.pending()}
                     required
                     maxlength={200}
@@ -380,9 +388,10 @@ export function ProjectSetupPanel(props: {
                     }}
                   />
                 </label>
-                <label>
-                  Repository name
+                <label class="grid gap-2 text-sm font-sans tracking-normal normal-case">
+                  {t("settingsCore.setupRepoNameLabel")}
                   <input
+                    class="w-full p-3 border border-line-default rounded-sm bg-input text-ink"
                     disabled={props.setup.pending()}
                     required
                     pattern="[a-z](?:[a-z0-9]|-){1,62}"
@@ -391,9 +400,10 @@ export function ProjectSetupPanel(props: {
                   />
                 </label>
                 <Show when={fields().kind === "import"}>
-                  <label>
-                    Git URL
+                  <label class="grid gap-2 text-sm font-sans tracking-normal normal-case">
+                    {t("settingsCore.setupGitUrlLabel")}
                     <input
+                      class="w-full p-3 border border-line-default rounded-sm bg-input text-ink"
                       disabled={props.setup.pending()}
                       required
                       type="url"
@@ -402,47 +412,58 @@ export function ProjectSetupPanel(props: {
                       onInput={(event) => update({ sourceURL: event.currentTarget.value })}
                     />
                   </label>
-                  <label>
-                    Access token{" "}
-                    <span class="setup-optional">required for private repositories</span>
+                  <label class="grid gap-2 text-sm font-sans tracking-normal normal-case">
+                    {t("settingsCore.setupAccessTokenLabel")}{" "}
+                    <span class="setup-optional text-xs text-ink-muted">
+                      {t("settingsCore.setupAccessTokenHint")}
+                    </span>
                     <input
+                      class="w-full p-3 border border-line-default rounded-sm bg-input text-ink"
                       type="password"
                       autocomplete="off"
                       ref={tokenInput}
                       disabled={props.setup.pending()}
                     />
                   </label>
-                  <p class="setup-note">
-                    The original repository is not synchronized. The temporary token is protected
-                    and removed after import.
+                  <p class="setup-note text-ink-muted text-sm leading-[var(--leading-body)]">
+                    {t("settingsCore.setupImportNote")}
                   </p>
                 </Show>
                 <Show when={fields().kind === "starter"}>
-                  <p class="setup-note">
-                    A working sign-up, login and empty protected home. No demo features to remove.
+                  <p class="setup-note text-ink-muted text-sm leading-[var(--leading-body)]">
+                    {t("settingsCore.setupStarterNote")}
                   </p>
                 </Show>
-                <div class="setup-submit">
-                  <span role="status">
-                    {saving() ? "Saving draft…" : saved() ? "Draft retained" : "Unsaved changes"}
+                <div class="setup-submit flex justify-between items-center gap-2">
+                  <span class="text-xs text-ink-muted" role="status">
+                    {saving()
+                      ? t("settingsCore.setupSavingDraft")
+                      : saved()
+                        ? t("settingsCore.setupDraftRetained")
+                        : t("settingsCore.unsavedChanges")}
                   </span>
                   <button
                     class="primary-button"
                     type="submit"
                     disabled={props.setup.pending() || saving()}
                   >
-                    {fields().kind === "starter" ? "Create project" : "Import project"}
+                    {fields().kind === "starter"
+                      ? t("settingsCore.setupCreateProject")
+                      : t("settingsCore.setupImportProject")}
                   </button>
                 </div>
               </form>
             </Show>
             <Show when={draft().state !== "draft"}>
-              <div class="setup-progress" aria-live="polite">
+              <div
+                class="setup-progress grid gap-3 py-3 [&_p]:text-ink-muted [&_p]:text-sm [&_p]:leading-[var(--leading-body)]"
+                aria-live="polite"
+              >
                 <Show when={draft().state !== "created"}>
                   <strong>
                     {draft().state === "creating"
-                      ? "Creating your repository…"
-                      : "Repository setup"}
+                      ? t("settingsCore.setupCreatingRepo")
+                      : t("settingsCore.setupRepoSetup")}
                   </strong>
                 </Show>
                 <Show when={draft().failure}>
@@ -468,13 +489,14 @@ export function ProjectSetupPanel(props: {
                     disabled={props.setup.pending()}
                     onClick={() => void props.setup.check()}
                   >
-                    {draft().state === "failed" ? "Retry setup" : "Check setup"}
+                    {draft().state === "failed"
+                      ? t("settingsCore.setupRetrySetup")
+                      : t("settingsCore.setupCheckSetup")}
                   </button>
                 </Show>
                 <Show when={draft().state === "checking" || draft().state === "failed"}>
-                  <p class="setup-note">
-                    Your previous repository and setup are retained. Use a different repository name
-                    for the new setup.
+                  <p class="setup-note text-ink-muted text-sm leading-[var(--leading-body)]">
+                    {t("settingsCore.setupStartAnotherNote")}
                   </p>
                   <button
                     class="quiet-button"
@@ -482,7 +504,7 @@ export function ProjectSetupPanel(props: {
                     disabled={props.setup.pending()}
                     onClick={() => void props.setup.startAnother()}
                   >
-                    Start another setup
+                    {t("settingsCore.setupStartAnotherButton")}
                   </button>
                 </Show>
                 <Show when={draft().projectID}>
@@ -492,21 +514,21 @@ export function ProjectSetupPanel(props: {
                       type="button"
                       onClick={() => props.onProject(id())}
                     >
-                      Open project
+                      {t("settingsCore.setupOpenProject")}
                     </button>
                   )}
                 </Show>
               </div>
             </Show>
             <button
-              class="setup-settings-link"
+              class="setup-settings-link flex gap-2 items-center text-ink-muted bg-transparent border-0 mt-5 text-sm"
               type="button"
               onClick={() => {
                 void flush();
                 props.onSettings();
               }}
             >
-              <Icon name="settings" /> Models and protected settings
+              <Icon name="settings" /> {t("settingsCore.setupModelsAndProtectedSettings")}
             </button>
           </>
         )}

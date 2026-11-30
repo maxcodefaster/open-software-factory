@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import solid from "@solidjs/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { createServer, type ViteDevServer } from "vite";
 import { test } from "../fixtures/browser-test";
 
@@ -15,6 +16,7 @@ test.beforeAll(async () => {
     cacheDir: cache,
     optimizeDeps: { entries: ["workspace-sharing.html"] },
     plugins: [
+      tailwindcss(),
       {
         name: "owned-workspace-sharing-commands",
         enforce: "pre",

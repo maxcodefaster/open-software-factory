@@ -127,7 +127,7 @@ function Surface() {
     openTicketDocument: () => {},
     collapseTicketChat: () => {},
   };
-  return <main class="factory-desktop agent-is-open" data-background="river-landscape">
+  return <main class="factory-desktop agent-is-open" data-background="seaport-at-sunrise">
     <section class="workspace-window">
       <button onClick={() => setStopPending(true)}>Mark Stop unconfirmed</button>
       <button onClick={() => setWorking(true)}>Observe working Coding</button>

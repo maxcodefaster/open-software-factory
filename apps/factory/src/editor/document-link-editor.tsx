@@ -1,4 +1,5 @@
 import { createSignal, createUniqueId, onSettled, Show } from "solid-js";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 
 export function DocumentLinkEditor(props: {
@@ -8,9 +9,11 @@ export function DocumentLinkEditor(props: {
 }) {
   const id = createUniqueId();
   const [address, setAddress] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(false);
   let input: HTMLInputElement | undefined;
-  onSettled(() => input?.focus({ preventScroll: true }));
+  onSettled(() => {
+    input?.focus({ preventScroll: true });
+  });
 
   function insert() {
     const value = address().trim();
@@ -19,7 +22,7 @@ export function DocumentLinkEditor(props: {
     try {
       if (!["http:", "https:"].includes(new URL(href).protocol)) throw new Error("Unsupported URL");
     } catch {
-      setError("Enter a valid web address.");
+      setError(true);
       return;
     }
     props.onInsert(href);
@@ -27,33 +30,34 @@ export function DocumentLinkEditor(props: {
 
   return (
     <form
-      class="document-link-editor"
-      aria-label="Insert link"
+      class="document-link-editor grid w-full min-w-0 gap-2"
+      aria-label={t("tickets.editorLinkInsert")}
       onSubmit={(event) => {
         event.preventDefault();
         insert();
       }}
     >
-      <div class="document-link-heading">
-        <label for={id}>Link address</label>
+      <div class="document-link-heading flex min-w-0 items-center justify-between gap-2">
+        <label for={id}>{t("tickets.editorLinkAddress")}</label>
         <button
           type="button"
-          class="document-link-cancel"
-          aria-label="Cancel link"
-          title="Cancel link"
+          class="document-link-cancel bare-icon"
+          aria-label={t("tickets.editorLinkCancel")}
+          title={t("tickets.editorLinkCancel")}
           onClick={props.onCancel}
         >
           <Icon name="close" />
         </button>
       </div>
-      <div class="document-link-fields">
+      <div class="document-link-fields flex min-w-0 items-center gap-2">
         <input
           id={id}
           ref={input}
+          class="min-w-0 flex-1"
           aria-label={props.inputLabel}
           aria-invalid={error() ? "true" : undefined}
           aria-describedby={error() ? `${id}-error` : undefined}
-          placeholder="Paste or type a URL"
+          placeholder={t("tickets.editorLinkPlaceholder")}
           autocomplete="off"
           autocapitalize="off"
           spellcheck={false}
@@ -61,16 +65,24 @@ export function DocumentLinkEditor(props: {
           value={address()}
           onInput={(event) => {
             setAddress(event.currentTarget.value);
-            setError("");
+            setError(false);
           }}
         />
-        <button type="submit" class="document-link-insert" disabled={!address().trim()}>
-          Insert link
+        <button
+          type="submit"
+          class="document-link-insert primary-button flex-none whitespace-nowrap"
+          disabled={!address().trim()}
+        >
+          {t("tickets.editorLinkInsert")}
         </button>
       </div>
       <Show when={error()}>
-        <p id={`${id}-error`} class="document-link-error" role="alert">
-          {error()}
+        <p
+          id={`${id}-error`}
+          class="document-link-error m-0 text-sm leading-[1.6] text-danger"
+          role="alert"
+        >
+          {t("tickets.editorLinkInvalidUrl")}
         </p>
       </Show>
     </form>

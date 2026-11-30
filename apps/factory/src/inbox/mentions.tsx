@@ -1,10 +1,10 @@
 import { Portal } from "@solidjs/web";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { chooseMention, mentionEndingAt } from "../attachments/mention-text";
+import { t } from "../i18n/client";
 import { getAttentionPeople } from "../server-functions/inbox";
 import { serverCall } from "../server-functions/result";
 import type { AttentionPerson } from "./contracts";
-import "./inbox.css";
 
 // Delegated input support keeps native textarea refs, attachment serialization,
 // retained drafts, and each existing composer's submit behavior intact.
@@ -86,8 +86,7 @@ export function MentionSupport(props: {
         if (read !== generation || props.projectID !== projectID) return;
         people = result;
       } catch {
-        if (read === generation)
-          setError("Project members could not be loaded. Type @ again to retry.");
+        if (read === generation) setError(t("knowledge.inboxMembersLoadFailed"));
       } finally {
         if (read === generation) setLoading(false);
       }
@@ -180,8 +179,8 @@ export function MentionSupport(props: {
     <Show when={open()}>
       <Portal>
         <section
-          class="mention-picker"
-          aria-label="Project members"
+          class="mention-picker glass-menu fixed z-[2000] max-h-[232px] overflow-auto text-ink"
+          aria-label={t("knowledge.inboxProjectMembers")}
           ref={popup}
           style={{
             left: `${position().left}px`,
@@ -190,30 +189,41 @@ export function MentionSupport(props: {
           }}
         >
           <Show when={loading()}>
-            <p role="status">Loading Project members…</p>
+            <p class="m-0 px-2 py-1.5 text-ink-muted text-[0.75rem]" role="status">
+              {t("knowledge.inboxLoadingMembers")}
+            </p>
           </Show>
           <Show when={error()}>
-            <p role="alert">{error()}</p>
+            <p class="m-0 px-2 py-1.5 text-ink-muted text-[0.75rem]" role="alert">
+              {error()}
+            </p>
           </Show>
-          <div role="listbox" aria-label="Mention a Project member" id={listID}>
+          <div role="listbox" aria-label={t("knowledge.inboxMentionMember")} id={listID}>
             <For each={options()}>
               {(person, index) => (
                 <button
                   type="button"
                   role="option"
+                  class="flex w-full flex-col items-start gap-1 border-0 rounded-menu-item p-2 bg-transparent shadow-none text-inherit text-start [font:inherit] text-[0.875rem] aria-selected:bg-accent hover:bg-chrome-hover"
                   aria-selected={selected() === index() ? "true" : "false"}
                   id={`${listID}-${index()}`}
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={() => choose(person)}
                 >
                   <span>{person.name}</span>
-                  <small>{person.develop ? "Developer" : "Product Contributor"}</small>
+                  <small class="text-ink-muted text-[0.75rem]">
+                    {person.develop
+                      ? t("knowledge.inboxRoleDeveloper")
+                      : t("knowledge.inboxRoleContributor")}
+                  </small>
                 </button>
               )}
             </For>
           </div>
           <Show when={!loading() && !error() && !options().length}>
-            <p>No matching Project members.</p>
+            <p class="m-0 px-2 py-1.5 text-ink-muted text-[0.75rem]">
+              {t("knowledge.inboxNoMatchingMembers")}
+            </p>
           </Show>
         </section>
       </Portal>

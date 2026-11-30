@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import type { MCPDefinition, MCPLibraryView } from "#conversation-domain/mcp-library";
-import "../skills/library.css";
-import "./library.css";
+import { t } from "../i18n/client";
+import { SettingsScopeBarSkeleton } from "../ui/settings-controls";
 import { createMCPLibraryCommands } from "./library-commands";
 import { MCPLibraryDetail } from "./library-detail";
 import { MCPLibraryEditor } from "./library-editor";
@@ -17,6 +17,7 @@ export function MCPLibrary(props: {
   navigation?: JSX.Element;
   projectId?: string | undefined;
   projectName?: string | undefined;
+  canManageHint?: boolean | undefined;
   monitoringSetup?: MCPMonitoringSetup | undefined;
   onMonitoringReturn?: ((connectionId?: string) => void) | undefined;
 }) {
@@ -65,7 +66,6 @@ export function MCPLibrary(props: {
   let detailHeading: HTMLHeadingElement | undefined;
   let addButton: HTMLButtonElement | undefined;
   let gallery: HTMLDivElement | undefined;
-  let actionMenu: HTMLDetailsElement | undefined;
   let filterRoot: HTMLDivElement | undefined;
   let filterButton: HTMLButtonElement | undefined;
   let setupHeading: HTMLHeadingElement | undefined;
@@ -122,7 +122,6 @@ export function MCPLibrary(props: {
       const dismiss = (event: PointerEvent) => {
         if (!(event.target instanceof Node)) return;
         if (filters() && !filterRoot?.contains(event.target)) setFilters(false);
-        if (actionMenu?.open && !actionMenu.contains(event.target)) actionMenu.open = false;
       };
       document.addEventListener("pointerdown", dismiss);
       return () => document.removeEventListener("pointerdown", dismiss);
@@ -196,7 +195,7 @@ export function MCPLibrary(props: {
 
   return (
     <div
-      class="skill-library mcp-library"
+      class="skill-library mcp-library @container/skill-library flex h-full min-h-0 min-w-0 flex-col gap-0 bg-transparent px-[var(--settings-canvas-inline,28px)] py-6 text-sm leading-[var(--leading-body)] caret-focus max-[760px]:p-4 data-[monitoring=true]:block data-[monitoring=true]:overflow-auto data-[monitoring=true]:overscroll-contain data-[monitoring=true]:[scrollbar-color:var(--line-strong)_transparent] data-[monitoring=true]:[scrollbar-width:thin] data-[monitoring=true]:[&_.skill-gallery-scroll]:overflow-visible data-[monitoring=true]:[&_.skill-gallery-detail]:overflow-visible data-[monitoring=true]:[&_.skill-editor-screen]:overflow-visible data-[monitoring=true]:[&_.skill-library-title_h2]:text-lg data-[monitoring=true]:[&_.mcp-recommendations]:mt-5 [&_[hidden]]:hidden! [&::selection]:bg-accent-strong [&::selection]:text-ink [&_*::selection]:bg-accent-strong [&_*::selection]:text-ink [&_:is(button,input,select,summary,[tabindex])]:focus-visible:outline-2 [&_:is(button,input,select,summary,[tabindex])]:focus-visible:outline-offset-[3px] [&_:is(button,input,select,summary,[tabindex])]:focus-visible:outline-focus [&_:is(h2,h3,h4,p)]:m-0 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-[var(--tracking-tight)] [&_h3]:text-md [&_h3]:font-semibold [&_h3]:tracking-[-0.01em] [&_h4]:text-sm [&_h4]:font-semibold [&_summary]:cursor-pointer [&_summary]:font-medium [&_summary]:text-ink [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1 [&_label]:font-sans [&_label]:text-sm [&_label]:font-medium [&_label]:leading-[var(--leading-body)] [&_label]:tracking-normal [&_label]:normal-case [&_:is(input,select,textarea)]:min-w-0 [&_:is(input,select,textarea)]:max-w-full [&_:is(input:not([type=checkbox]),select)]:min-h-[38px] [&_input[type=checkbox]]:w-[18px] [&_input[type=checkbox]]:min-h-[18px]! [&_input[type=checkbox]]:flex-[0_0_18px] [&_input[type=checkbox]]:accent-river-deep [&_fieldset:not(.workspace-action-bar):not(.settings-segmented)]:grid [&_fieldset:not(.workspace-action-bar):not(.settings-segmented)]:min-w-0 [&_fieldset:not(.workspace-action-bar):not(.settings-segmented)]:gap-2 [&_fieldset:not(.workspace-action-bar):not(.settings-segmented)]:border-0 [&_fieldset:not(.workspace-action-bar):not(.settings-segmented)]:p-0 [&_legend]:mb-2 [&_legend]:font-medium [&_button.quiet-button]:min-h-[34px] [&_pre]:max-h-[28rem] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:rounded-sm [&_pre]:bg-code! [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-[var(--leading-body)] pointer-coarse:[&_:is(button.quiet-button,input:not([type=checkbox]),select)]:min-h-11 pointer-coarse:[&_.skill-action-menu>button]:min-h-11 pointer-coarse:[&_details>summary:not(.workspace-menu-trigger)]:py-[calc((var(--touch-target)-1lh)/2)]"
       data-detail={entry() ? "true" : "false"}
       data-monitoring={props.monitoringSetup ? "true" : undefined}
     >
@@ -217,9 +216,6 @@ export function MCPLibrary(props: {
         navigation={props.navigation}
         hasView={Boolean(view())}
         entryCount={entries().length}
-        canManageProject={Boolean(view()?.canManageProject)}
-        canManageSystem={Boolean(view()?.canManageSystem)}
-        scope={scope()}
         busy={busy()}
         setupBlocked={setupBlocked()}
         hasDraft={Boolean(draft())}
@@ -229,9 +225,6 @@ export function MCPLibrary(props: {
         filtersOpen={filters()}
         activeFilters={activeFilters()}
         filterID={filterID}
-        onActionMenuRef={(element) => {
-          actionMenu = element;
-        }}
         onAddButtonRef={(element) => {
           addButton = element;
         }}
@@ -241,21 +234,11 @@ export function MCPLibrary(props: {
         onFilterButtonRef={(element) => {
           filterButton = element;
         }}
-        onToggleManage={() => {
-          if (actionMenu) actionMenu.open = false;
-          setScope(
-            scope() === "personal" ? (view()?.canManageProject ? "project" : "system") : "personal",
-          );
-          setSelected(undefined);
-        }}
         onAdd={() => edit()}
         onQueryInput={setQuery}
         onOwnerChange={setOwner}
         onWorkTypeChange={setWorkType}
-        onToggleFilters={() => {
-          if (actionMenu) actionMenu.open = false;
-          setFilters((open) => !open);
-        }}
+        onToggleFilters={() => setFilters((open) => !open)}
         onDismissFilters={dismissFilters}
         onClearFilters={() => {
           clearFilters();
@@ -265,7 +248,7 @@ export function MCPLibrary(props: {
       <MCPLibraryFeedback
         readError={activity().readError}
         error={activity().error}
-        statusText={state.mcpStatusText(activity())}
+        statusText={loading() ? t("settingsOps.mcpLoadingConnections") : activity().message}
         disabled={loading() || busy()}
         onRetry={() => void commands.load(props.projectId)}
       />
@@ -299,12 +282,20 @@ export function MCPLibrary(props: {
           setActivity((prev) => ({ ...prev, error: "" }));
         }}
       />
-      <div class="skill-library-browser" hidden={editor()}>
+      <div
+        class="skill-library-browser flex min-h-0 flex-1 flex-col gap-0 [&[hidden]]:hidden!"
+        hidden={editor()}
+      >
         <Show
           when={
             !props.monitoringSetup &&
             !entry() &&
             (Boolean(view()?.canManageProject) || Boolean(view()?.canManageSystem))
+          }
+          fallback={
+            <Show when={!props.monitoringSetup && !entry() && !view() && props.canManageHint}>
+              <SettingsScopeBarSkeleton />
+            </Show>
           }
         >
           <MCPLibraryScopeContext
@@ -315,7 +306,7 @@ export function MCPLibrary(props: {
             onChangeScope={setScope}
           />
         </Show>
-        <div class="skill-library-layout">
+        <div class="skill-library-layout flex min-h-0 flex-1 flex-col">
           <MCPLibraryGallery
             hidden={Boolean(entry())}
             monitoringSetup={Boolean(props.monitoringSetup)}

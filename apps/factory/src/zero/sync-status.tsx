@@ -1,6 +1,7 @@
 import type { ErroredQuery, ResultType } from "@rocicorp/zero";
 import { createEffect, createSignal, Show } from "solid-js";
 import { useZeroConnection } from "#zero-solid";
+import { t } from "../i18n/client";
 import { useFactoryReadStatus } from "./reads";
 
 type QueryStatus = {
@@ -54,10 +55,10 @@ export function PlanningSyncStatus(props: {
   const progress = () => {
     const state = connection.state()?.name;
     if (connection.hiddenTabDisconnect()) return "";
-    if (connection.automaticRecovery()) return "Reconnecting to shared updates…";
-    if (state === "connecting") return "Connecting to shared updates…";
+    if (connection.automaticRecovery()) return t("settingsOps.syncReconnecting");
+    if (state === "connecting" || state === "disconnected") return t("settingsOps.syncConnecting");
     if (props.queries.some((query) => query.completeness() === "unknown"))
-      return "Loading shared work…";
+      return t("settingsOps.syncLoadingWork");
     return "";
   };
   // Routine startup & brief reconnects stay invisible unless they genuinely stall (>5s).
@@ -74,25 +75,25 @@ export function PlanningSyncStatus(props: {
   );
   const message = () => {
     const state = connection.state()?.name;
-    if (state === "needs-auth")
-      return "Your session expired. Your drafts are retained. Sign in again to sync shared work.";
+    if (state === "needs-auth") return t("settingsOps.syncSessionExpired");
     // Background-tab sleep reconnects transparently when the tab regains focus.
     if (connection.hiddenTabDisconnect()) return "";
     if (connection.automaticRecovery()) return waited() ? progress() : "";
-    if (state === "error" || state === "closed") return "Shared updates interrupted. Reconnecting…";
-    if (state === "disconnected" || !online())
-      return "You're offline. Showing cached work until connection returns.";
+    if (!online()) return t("settingsOps.syncOffline");
+    if (state === "disconnected") return waited() ? t("settingsOps.syncOffline") : "";
+    if (state === "error" || state === "closed")
+      return waited() ? t("settingsOps.syncInterrupted") : "";
     if (props.queries.some((query) => query.error()) || reads?.errors().length)
-      return "Some shared work is reconnecting. Your drafts are retained.";
-    if (props.readError) return "Updates paused. Reconnecting automatically…";
+      return waited() ? t("settingsOps.syncPartialReconnect") : "";
+    if (props.readError) return t("settingsOps.syncPaused");
     return waited() ? progress() : "";
   };
   return (
     <Show when={message()}>
       <div
-        class="sync-notice"
+        class="sync-notice glass-menu flex flex-wrap items-center gap-3 rounded-sm px-3 py-2 text-sm text-ink data-[automatic-recovery]:flex-nowrap data-[automatic-recovery]:[--notice-text-min-width:0px] data-[progress]:absolute data-[progress]:inset-x-0 data-[progress]:top-[calc(100dvh-var(--notices-top,0px)-var(--space-12)-var(--space-4))] [&>span]:min-w-0 [&>span]:flex-[1_1_var(--notice-text-min-width)] [&>button]:ml-auto [&>button]:shrink-0"
         role="status"
-        aria-label="Shared work sync"
+        aria-label={t("settingsOps.syncAriaLabel")}
         data-automatic-recovery={connection.automaticRecovery() || undefined}
         data-transient={message() === progress() || undefined}
         data-progress={message() === progress() || undefined}
@@ -100,7 +101,7 @@ export function PlanningSyncStatus(props: {
         <span>{message()}</span>
         <Show when={connection.state()?.name === "needs-auth"}>
           <button type="button" class="quiet-button" onClick={() => location.reload()}>
-            Sign in again
+            {t("settingsOps.syncSignInAgainBtn")}
           </button>
         </Show>
       </div>

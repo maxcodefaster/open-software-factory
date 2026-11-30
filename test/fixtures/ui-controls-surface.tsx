@@ -17,7 +17,7 @@ function Controls() {
   return (
     <main
       class={`control-catalog${parameters.has("desktop") ? " factory-desktop" : ""}`}
-      data-background={isDesktopBackgroundKey(requested) ? requested : "river-landscape"}
+      data-background={isDesktopBackgroundKey(requested) ? requested : "seaport-at-sunrise"}
     >
       <header>
         <h1>Factory controls</h1>

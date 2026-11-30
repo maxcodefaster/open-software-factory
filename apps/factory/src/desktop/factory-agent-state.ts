@@ -11,6 +11,7 @@ import { type AgentSnapshot, createAgentReadFence, retainAgentActivity } from ".
 import type { followConversation } from "../assistant-interaction";
 import type { Change, Ticket } from "../change/contracts";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import type { ActivityNavigationRequest } from "../ide-messages";
 import type { ConversationView } from "../project-agent/contracts";
 import { ticketReference } from "../projects/ticket-content";
@@ -158,7 +159,7 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
       dependencies.setError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Browser recovery is unavailable.",
+          : t("desktop.errBrowserRecoveryUnavailable"),
       );
     }
     lastAgentSnapshot = retainAgentActivity(lastAgentSnapshot, changeID, view, historyRequested);
@@ -274,8 +275,8 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
             : `change:${attempt.changeId}`,
         label:
           attempt.workspaceKind === "personal"
-            ? "My workspace"
-            : (ticket?.title ?? (change ? ticketReference(change.ticketId) : "Ticket")),
+            ? t("desktop.myWorkspaceLower")
+            : (ticket?.title ?? (change ? ticketReference(change.ticketId) : t("desktop.ticket"))),
         detail: runtimeStateLabel(attempt.state),
         attemptId: attempt.id,
         ...(attempt.changeId ? { changeId: attempt.changeId } : {}),
@@ -284,8 +285,8 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
     if (!liveAttempts.some((attempt) => attempt.workspaceKind === "personal")) {
       targets.unshift({
         id: `personal:${project.id}`,
-        label: "My workspace",
-        detail: "Starts or resumes compute",
+        label: t("desktop.myWorkspaceLower"),
+        detail: t("desktop.startsOrResumesCompute"),
         projectId: project.id,
       });
     }
@@ -303,7 +304,7 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
       targets.push({
         id: `change:${change.id}`,
         label: ticket?.title ?? ticketReference(change.ticketId),
-        detail: "Open source",
+        detail: t("desktop.openSource"),
         changeId: change.id,
       });
     }
@@ -327,7 +328,7 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
         ? [
             {
               id: `staging:${project.id}`,
-              label: "Staging",
+              label: t("desktop.staging"),
               detail: runtimeStateLabel(staging.state),
               attemptId: staging.id,
             },
@@ -335,8 +336,8 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
         : [
             {
               id: `staging:${project.id}`,
-              label: "Staging",
-              detail: "Opens when selected",
+              label: t("desktop.staging"),
+              detail: t("desktop.opensWhenSelected"),
               projectId: project.id,
             },
           ];
@@ -350,10 +351,10 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
           : `app:${preview.attemptID}:${preview.channel}`,
         label: preview.label,
         detail: !preview.attemptID
-          ? "Starts when selected"
+          ? t("desktop.startsWhenSelected")
           : staged
             ? runtimeStateLabel(staging?.state ?? preview.state)
-            : "Development",
+            : t("desktop.development"),
         ...(preview.attemptID ? { attemptId: preview.attemptID } : { projectId: project.id }),
         appChannel: preview.channel,
       });
@@ -363,8 +364,8 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
       : [
           {
             id: `staging:${project.id}`,
-            label: "Staging",
-            detail: "Opens when selected",
+            label: t("desktop.staging"),
+            detail: t("desktop.opensWhenSelected"),
             projectId: project.id,
           },
         ];

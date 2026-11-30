@@ -10,7 +10,6 @@ import { TicketWorkspace } from "../../apps/factory/src/tickets/ticket-workspace
 import { WorkspaceTabbar } from "../../apps/factory/src/workspace-tabbar";
 import "../../apps/factory/src/tokens.css";
 import "../../apps/factory/src/style.css";
-import "../../apps/factory/src/knowledge/knowledge-workspace.css";
 import "@fontsource-variable/inter";
 import "@fontsource/sansita/400-italic.css";
 import "@fontsource/ibm-plex-mono/400.css";
@@ -25,7 +24,7 @@ if (requestedTheme === "dark" || requestedTheme === "light") {
 const requestedBackground = parameters.get("background");
 const background = isDesktopBackgroundKey(requestedBackground)
   ? requestedBackground
-  : "river-landscape";
+  : "seaport-at-sunrise";
 const projectID = "10000000-0000-4000-8000-000000000001";
 const userID = "10000000-0000-4000-8000-000000000002";
 const noAction = () => {};

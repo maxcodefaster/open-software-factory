@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 import type { SkillRevision } from "#conversation-domain/skills";
 import { MarkdownReader } from "../editor/markdown-reader";
+import { t } from "../i18n/client";
 import { SettingsDialog } from "../ui/settings-dialog";
 
 type RevisionDetailsProps = {
@@ -16,23 +17,25 @@ export function SkillRevisionDetails(props: RevisionDetailsProps) {
     <Show
       when={props.reading}
       fallback={
-        <section class="skill-details">
-          <h4>Instructions &amp; source</h4>
+        <section class="skill-details mt-5 [&>:is(details,a,button)]:mt-3">
+          <h4 class="m-0! text-sm font-semibold!">
+            {t("settingsOps.skillsInstructionsAndSource")}
+          </h4>
           <MarkdownReader
             value={props.revision.content.instructions}
-            label="Skill instructions"
-            class="skill-instructions"
+            label={t("settingsOps.skillsInstructionsAria")}
+            class="skill-instructions mt-4 max-w-[65ch] leading-[var(--leading-body)] [&>*+*]:mt-3 [&_:is(h1,h2,h3,h4)]:mt-5 [&_:is(h1,h2,h3,h4)]:text-md [&_:is(h1,h2,h3,h4)]:font-semibold [&_:is(ul,ol)]:pl-5"
           />
           <SkillSource {...props} />
         </section>
       }
     >
-      <section class="skill-reading">
-        <h4>Instructions</h4>
+      <section class="skill-reading mx-auto w-full max-w-[65ch] [&>h4]:text-lg">
+        <h4>{t("settingsOps.skillsInstructionsTitle")}</h4>
         <MarkdownReader
           value={props.revision.content.instructions}
-          label="Skill instructions"
-          class="skill-instructions"
+          label={t("settingsOps.skillsInstructionsAria")}
+          class="skill-instructions mt-4 max-w-[65ch] leading-[1.8] [&>*+*]:mt-4 [&_:is(h1,h2,h3,h4)]:mt-5 [&_:is(h1,h2,h3,h4)]:text-md [&_:is(h1,h2,h3,h4)]:font-semibold [&_:is(ul,ol)]:pl-5"
         />
       </section>
     </Show>
@@ -42,31 +45,35 @@ export function SkillRevisionDetails(props: RevisionDetailsProps) {
 export function SkillRevisionSource(props: RevisionDetailsProps) {
   const [open, setOpen] = createSignal(false);
   return (
-    <section class="settings-section skill-details skill-revision-source">
+    <section class="settings-section skill-details skill-revision-source mx-auto mt-5 w-full max-w-[65ch] [&>:is(details,a,button)]:mt-3">
       <div class="settings-rows">
         <div class="settings-row">
           <div class="settings-row-copy">
-            <strong>Source, files &amp; version</strong>
+            <strong>{t("settingsOps.skillsSourceFilesVersionTitle")}</strong>
             <small>
-              Version {props.revision.revision} · <code>/{props.revision.content.key}</code>
+              {t("settingsOps.skillsVersionHeading", { version: props.revision.revision })} ·{" "}
+              <code>/{props.revision.content.key}</code>
             </small>
           </div>
           <div class="settings-row-control">
             <button type="button" class="quiet-button" onClick={() => setOpen(true)}>
-              Inspect source &amp; files
+              {t("settingsOps.skillsInspectSourceBtn")}
             </button>
           </div>
         </div>
       </div>
       <SettingsDialog
         open={open()}
-        title="Source, files & version"
-        subtitle={`Version ${props.revision.revision} · /${props.revision.content.key}`}
+        title={t("settingsOps.skillsSourceFilesVersionTitle")}
+        subtitle={t("settingsOps.skillsSourceFilesVersionSubtitle", {
+          version: props.revision.revision,
+          key: props.revision.content.key,
+        })}
         wide
         onClose={() => setOpen(false)}
         footer={
           <button type="button" class="primary-button" onClick={() => setOpen(false)}>
-            Done
+            {t("common.done")}
           </button>
         }
       >
@@ -94,7 +101,7 @@ function SkillSource(props: RevisionDetailsProps) {
             <pre>
               {file.encoding === "utf8"
                 ? file.body
-                : `Binary asset, ${file.body.length} base64 characters`}
+                : t("settingsOps.skillsBinaryAssetChars", { count: file.body.length })}
             </pre>
           </section>
         )}
@@ -102,12 +109,16 @@ function SkillSource(props: RevisionDetailsProps) {
       <Show when={props.revision.content.origin}>
         {(origin) => (
           <section>
-            <h4>Origin</h4>
+            <h4>{t("settingsOps.skillsOriginHeading")}</h4>
             <a href={origin().repository} target="_blank" rel="noopener noreferrer">
               {origin().repository}
             </a>
             <p>
-              Commit {origin().commit} · {origin().path} · {origin().licence}
+              {t("settingsOps.skillsOriginMeta", {
+                commit: origin().commit,
+                path: origin().path,
+                licence: origin().licence,
+              })}
             </p>
             <Show when={props.onCheckUpdate}>
               <button
@@ -116,10 +127,10 @@ function SkillSource(props: RevisionDetailsProps) {
                 disabled={props.busy}
                 onClick={() => props.onCheckUpdate?.()}
               >
-                Check source updates
+                {t("settingsOps.skillsCheckSourceUpdatesBtn")}
               </button>
             </Show>
-            <h4>Licence</h4>
+            <h4>{t("settingsOps.skillsLicenceHeading")}</h4>
             <pre>{origin().licenceText}</pre>
           </section>
         )}
@@ -129,7 +140,7 @@ function SkillSource(props: RevisionDetailsProps) {
       </Show>
       <Show when={props.revision.content.sourceSkill}>
         <section>
-          <h4>Original SKILL.md</h4>
+          <h4>{t("settingsOps.skillsOriginalSkillMd")}</h4>
           <pre>{props.revision.content.sourceSkill}</pre>
         </section>
       </Show>

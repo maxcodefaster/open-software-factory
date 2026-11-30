@@ -2,6 +2,7 @@ import { createMemo, createSignal, Loading, Show } from "solid-js";
 import { defaultDesktopBackgroundKey } from "#interface-domain/background";
 import { factoryIdentityClient } from "../auth-client";
 import { plainErrorFor } from "../command-error";
+import { t, tRich } from "../i18n/client";
 import { getMCPAuthorization } from "../server-functions/access";
 import { serverCall } from "../server-functions/result";
 
@@ -31,65 +32,80 @@ export function MCPAuthorization(props: { query: string; userName: string }) {
         scope: scopes,
         oauth_query: props.query,
       });
-      if (result.error)
-        throw new Error(
-          "Factory could not confirm this authorization. Nothing was granted by this page.",
-        );
+      if (result.error) throw new Error(t("settingsOps.mcpAuthConfirmError"));
       const data = result.data;
       if (!data || !("url" in data) || typeof data.url !== "string")
-        throw new Error("Authorization has no confirmed redirect.");
+        throw new Error(t("settingsOps.mcpAuthMissingRedirect"));
       window.location.assign(data.url);
     } catch (cause) {
-      setError(cause ? plainErrorFor(cause) : "MCP authorization could not complete.");
+      setError(cause ? plainErrorFor(cause) : t("settingsOps.mcpAuthGenericError"));
       setBusy(false);
     }
   }
   return (
     <main
-      class="signin"
+      class="signin relative isolate grid min-h-screen grid-cols-[minmax(0,1fr)_minmax(320px,440px)] items-end gap-[var(--auth-layout-gap)] overflow-hidden p-[var(--auth-layout-padding)] max-[760px]:grid-cols-1 max-[760px]:items-center max-[760px]:gap-6 max-[760px]:overflow-auto"
       data-background={defaultDesktopBackgroundKey}
       aria-labelledby="mcp-authorization-title"
     >
-      <section class="signin-brand">
-        <p class="brand-mark">Open Software Factory</p>
-        <h1 id="mcp-authorization-title">Your agent. Factory compute.</h1>
-        <p>Connect a local coding client to your authorized development Workspaces.</p>
+      <section class="signin-brand flex min-h-[70vh] flex-col justify-end pb-4 max-[760px]:min-h-[42vh]">
+        <p class="brand-mark absolute top-[clamp(28px,5vw,72px)] left-[clamp(28px,5vw,72px)] m-0 font-display text-xl font-normal italic">
+          Open Software Factory
+        </p>
+        <h1
+          id="mcp-authorization-title"
+          class="m-0 mb-6 max-w-[11ch] font-display text-[length:var(--text-display)] leading-[0.95] font-normal tracking-[var(--tracking-tight)] italic max-[760px]:text-[length:var(--text-title-mobile)]"
+        >
+          {t("settingsOps.mcpAuthHeroTitle")}
+        </h1>
+        <p class="m-0 max-w-[36rem] text-lg leading-[1.6] text-ink">
+          {t("settingsOps.mcpAuthHeroDesc")}
+        </p>
       </section>
-      <section class="signin-form">
+      <section class="signin-form glass-window flex min-h-0 flex-col justify-center rounded-xl border-glass-border-strong [background-image:var(--glass-sheen)] p-8">
         <form
+          class="grid w-full gap-3 [&_p]:m-0"
           onSubmit={(event) => {
             event.preventDefault();
             void decide(true);
           }}
         >
-          <h2>Connect to Factory</h2>
-          <p>Signed in as {props.userName}.</p>
-          <Loading fallback={<p role="status">Reading the requested access…</p>}>
+          <h2 class="mt-1 mb-0 font-display text-[length:var(--text-title)] leading-[1.05] font-normal italic">
+            {t("settingsOps.mcpAuthFormTitle")}
+          </h2>
+          <p class="text-sm text-ink-muted">
+            {t("settingsOps.mcpAuthSignedInAs", { user: props.userName })}
+          </p>
+          <Loading fallback={<p role="status">{t("settingsOps.mcpAuthLoading")}</p>}>
             <Show when={details()}>
               {(request) => (
                 <>
-                  <p>
-                    <strong>{request().name}</strong> requests access through Factory MCP.
+                  <p class="text-sm leading-[var(--leading-body)] text-ink">
+                    {tRich("settingsOps.mcpAuthRequesting", {
+                      name: <strong>{request().name}</strong>,
+                    })}
                   </p>
-                  <p>
-                    It can read the Projects and Workspaces your account can access. Project
-                    permissions still apply.
+                  <p class="text-sm leading-[var(--leading-body)] text-ink-muted">
+                    {t("settingsOps.mcpAuthReadAccessDesc")}
                   </p>
                   <Show when={request().scopes.includes("factory:work")}>
-                    <label class="control-check">
+                    <label class="control-check text-sm leading-[var(--leading-body)]">
                       <input
                         type="checkbox"
                         checked={work()}
                         disabled={busy()}
                         onChange={(event) => setWork(event.currentTarget.checked)}
                       />
-                      Allow development tools, including files, commands and shared compute
-                      controls.
+                      {t("settingsOps.mcpAuthAllowDevTools")}
                     </label>
                   </Show>
-                  <p>Your local browser sessions and credentials are not transferred.</p>
+                  <p class="text-xs leading-[var(--leading-body)] text-ink-muted">
+                    {t("settingsOps.mcpAuthNoSessionTransfer")}
+                  </p>
                   <Show when={error()}>
-                    <p role="alert">{error()}</p>
+                    <p role="alert" class="text-sm text-danger">
+                      {error()}
+                    </p>
                   </Show>
                   <div class="control-actions">
                     <button
@@ -98,10 +114,12 @@ export function MCPAuthorization(props: { query: string; userName: string }) {
                       disabled={busy()}
                       onClick={() => void decide(false)}
                     >
-                      Cancel
+                      {t("common.cancel")}
                     </button>
                     <button type="submit" class="primary-button" disabled={busy()}>
-                      {busy() ? "Connecting…" : "Connect client"}
+                      {busy()
+                        ? t("settingsOps.mcpAuthConnecting")
+                        : t("settingsOps.mcpAuthConnectBtn")}
                     </button>
                   </div>
                 </>

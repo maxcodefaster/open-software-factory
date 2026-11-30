@@ -53,6 +53,7 @@ const TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
 
 export interface VoiceTranscriptionConfig {
   readonly url: string;
+  readonly realtimeURL?: string;
   readonly model: string;
   readonly apiKey?: string;
   readonly mode: "cluster" | "external";
@@ -112,6 +113,7 @@ export function createVoiceRoutes(options: VoiceRoutesOptions) {
     if (pathname === "/api/voice/status" && request.method === "GET") {
       return json({
         available: Boolean(options.config),
+        streaming: Boolean(options.config),
         mode: options.config?.mode ?? "none",
         maxBytes: MAX_VOICE_BYTES,
         maxSeconds: MAX_VOICE_SECONDS,
@@ -125,6 +127,7 @@ export function createVoiceRoutes(options: VoiceRoutesOptions) {
     if (!config) {
       return json(
         {
+          code: "voice.not_configured",
           error:
             "Cluster voice transcription is not enabled on this installation. Configure voice in Helm or use browser dictation.",
         },
@@ -134,25 +137,31 @@ export function createVoiceRoutes(options: VoiceRoutesOptions) {
 
     const contentLength = Number(request.headers.get("content-length") ?? "0");
     if (Number.isFinite(contentLength) && contentLength > MAX_VOICE_BYTES + 64 * 1024) {
-      return json({ error: "Audio clip exceeds the 10 MiB limit." }, 413);
+      return json(
+        { code: "voice.clip_too_large", error: "Audio clip exceeds the 10 MiB limit." },
+        413,
+      );
     }
 
     let form: FormData;
     try {
       form = await request.formData();
     } catch {
-      return json({ error: "Invalid audio upload." }, 400);
+      return json({ code: "voice.invalid_audio", error: "Invalid audio upload." }, 400);
     }
 
     const file = form.get("file");
     if (!(file instanceof Blob)) {
-      return json({ error: "Audio file is required." }, 400);
+      return json({ code: "voice.invalid_audio", error: "Audio file is required." }, 400);
     }
     if (file.size < 1) {
-      return json({ error: "Audio clip is empty." }, 400);
+      return json({ code: "voice.invalid_audio", error: "Audio clip is empty." }, 400);
     }
     if (file.size > MAX_VOICE_BYTES) {
-      return json({ error: "Audio clip exceeds the 10 MiB limit." }, 413);
+      return json(
+        { code: "voice.clip_too_large", error: "Audio clip exceeds the 10 MiB limit." },
+        413,
+      );
     }
 
     const rawType = normalizeAudioType(file.type || "");
@@ -163,7 +172,7 @@ export function createVoiceRoutes(options: VoiceRoutesOptions) {
         ? rawType
         : (TYPE_BY_EXTENSION[fileExtension] ?? "");
     if (!ALLOWED_AUDIO_TYPES.has(mediaType)) {
-      return json({ error: "Unsupported audio format." }, 415);
+      return json({ code: "voice.invalid_audio", error: "Unsupported audio format." }, 415);
     }
 
     const rawLanguage = form.get("language");
@@ -182,10 +191,19 @@ export function createVoiceRoutes(options: VoiceRoutesOptions) {
     const acquired = await acquireSlot(deadline);
     if (!acquired) {
       if (deadline.aborted) {
-        return json({ error: "Voice transcription timed out while waiting in queue." }, 504);
+        return json(
+          {
+            code: "voice.queue_timeout",
+            error: "Voice transcription timed out while waiting in queue.",
+          },
+          504,
+        );
       }
       return json(
-        { error: "Voice transcription queue is full. Wait a moment and try again." },
+        {
+          code: "voice.queue_full",
+          error: "Voice transcription queue is full. Wait a moment and try again.",
+        },
         429,
         { "retry-after": "2" },
       );
@@ -215,17 +233,32 @@ export function createVoiceRoutes(options: VoiceRoutesOptions) {
       });
       if (!response.ok) {
         return json(
-          { error: "Voice transcription service could not process the audio clip." },
+          {
+            code: "voice.invalid_audio",
+            error: "Voice transcription service could not process the audio clip.",
+          },
           502,
         );
       }
       const payload = (await response.json().catch(() => null)) as { text?: unknown } | null;
       if (!payload || typeof payload.text !== "string") {
-        return json({ error: "Voice transcription service returned an invalid response." }, 502);
+        return json(
+          {
+            code: "voice.invalid_audio",
+            error: "Voice transcription service returned an invalid response.",
+          },
+          502,
+        );
       }
       return json({ text: payload.text.trim() });
     } catch {
-      return json({ error: "Voice transcription timed out or is unavailable." }, 504);
+      return json(
+        {
+          code: "voice.service_unreachable",
+          error: "Voice transcription timed out or is unavailable.",
+        },
+        504,
+      );
     } finally {
       releaseSlot();
     }

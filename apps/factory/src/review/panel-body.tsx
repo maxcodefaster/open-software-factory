@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { ReviewFeedback, VisualReview } from "#conversation-domain/visual-review";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { ReviewComposer } from "./composer";
 import { executeReviewCommand, type PanelCommandContext } from "./panel-commands";
@@ -106,14 +107,14 @@ export function ReviewPanelBody(props: {
       fallback={
         <Show
           when={props.state.loadState.kind === "failed"}
-          fallback={<p role="status">Loading review… Feedback is available once it loads.</p>}
+          fallback={<p role="status">{t("workspace.reviewLoading")}</p>}
         >
           <p role="status">
-            Review is unavailable. Reload review before adding feedback.
+            {t("workspace.reviewUnavailableReload")}
             <Show when={props.compact || props.hasExternalActions}>
               {" "}
               <button type="button" class="quiet-button" onClick={props.onReload}>
-                Reload review
+                {t("workspace.reviewReload")}
               </button>
             </Show>
           </p>
@@ -132,30 +133,44 @@ export function ReviewPanelBody(props: {
           !floatingPinnedComposerOpen() &&
           props.state.composerPhase.kind !== "marking";
         return (
-          <div class="review-layout">
+          <div
+            class={`review-layout ${
+              props.compact
+                ? "block pt-0 border-0"
+                : `flex flex-col gap-4 ${props.hasExternalActions ? "border-t-0 pt-0" : "pt-1"}`
+            }`}
+          >
             <Show when={!props.compact}>
               <div
                 ref={stageShell}
-                class={`review-stage-shell${pseudoFullscreen() ? " is-pseudo-fullscreen" : ""}${isFullscreen() ? " is-fullscreen" : ""}`}
+                class={`review-stage-shell group/stage relative flex flex-col gap-2 min-w-0 [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[var(--layer-modal,200)] [&:fullscreen]:flex [&:fullscreen]:flex-col [&:fullscreen]:gap-3 [&:fullscreen]:p-4 [&:fullscreen]:bg-paper [&:fullscreen]:overflow-auto${
+                  pseudoFullscreen()
+                    ? " is-pseudo-fullscreen fixed inset-0 z-[var(--layer-modal,200)] flex flex-col gap-3 p-4 bg-paper overflow-auto"
+                    : ""
+                }${isFullscreen() ? " is-fullscreen" : ""}`}
                 data-stage-mode={stageMode()}
               >
-                <div class="review-stage-bar">
-                  <div class="review-stage-switch" role="tablist" aria-label="QA view mode">
+                <div class="review-stage-bar flex items-center justify-between gap-2 flex-wrap">
+                  <div
+                    class="review-stage-switch inline-flex items-center gap-0.5 p-0.5 border border-line-subtle rounded-sm bg-panel"
+                    role="tablist"
+                    aria-label={t("workspace.reviewStageModeAria")}
+                  >
                     <button
                       type="button"
                       role="tab"
-                      class="review-stage-tab"
+                      class="review-stage-tab inline-flex items-center gap-1.5 min-h-[1.75rem] px-2.5 py-0 border-0 rounded-xs bg-transparent shadow-none text-ink-muted font-sans text-xs font-medium leading-none cursor-pointer hover:text-ink aria-selected:bg-card aria-selected:text-ink aria-selected:shadow-segment-active pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:min-w-[var(--touch-target)] [&>svg]:size-[0.85rem]"
                       aria-selected={stageMode() === "recording" ? "true" : "false"}
                       onClick={() => setStageMode("recording")}
                     >
                       <Icon name="play" />
-                      <span>Recording</span>
+                      <span>{t("workspace.reviewStageRecording")}</span>
                     </button>
                     <Show when={hasPreview()}>
                       <button
                         type="button"
                         role="tab"
-                        class="review-stage-tab"
+                        class="review-stage-tab inline-flex items-center gap-1.5 min-h-[1.75rem] px-2.5 py-0 border-0 rounded-xs bg-transparent shadow-none text-ink-muted font-sans text-xs font-medium leading-none cursor-pointer hover:text-ink aria-selected:bg-card aria-selected:text-ink aria-selected:shadow-segment-active pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:min-w-[var(--touch-target)] [&>svg]:size-[0.85rem]"
                         aria-selected={stageMode() === "preview" ? "true" : "false"}
                         onClick={() => {
                           if (props.livePreview) {
@@ -166,20 +181,32 @@ export function ReviewPanelBody(props: {
                         }}
                       >
                         <Icon name="preview" />
-                        <span>Live Preview</span>
+                        <span>{t("workspace.feedbackLivePreview")}</span>
                       </button>
                     </Show>
                   </div>
                   <div class="review-stage-bar-end">
                     <button
                       type="button"
-                      class="review-stage-fullscreen-btn"
-                      aria-label={isFullscreen() ? "Exit fullscreen" : "Fullscreen QA stage"}
-                      title={isFullscreen() ? "Exit fullscreen (Esc)" : "Fullscreen"}
+                      class="review-stage-fullscreen-btn inline-flex items-center gap-1.5 min-h-[1.75rem] px-2.5 py-0 border border-line-subtle rounded-sm bg-card shadow-none text-ink-muted font-sans text-xs font-medium leading-none cursor-pointer hover:text-ink hover:border-line-strong pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:min-w-[var(--touch-target)] [&>svg]:size-[0.85rem]"
+                      aria-label={
+                        isFullscreen()
+                          ? t("workspace.reviewStageExitFullscreenAria")
+                          : t("workspace.reviewStageFullscreenAria")
+                      }
+                      title={
+                        isFullscreen()
+                          ? t("workspace.reviewStageExitFullscreenTitle")
+                          : t("workspace.reviewStageFullscreen")
+                      }
                       onClick={() => void toggleStageFullscreen()}
                     >
                       <Icon name={isFullscreen() ? "close" : "fullscreen"} />
-                      <span>{isFullscreen() ? "Exit" : "Fullscreen"}</span>
+                      <span>
+                        {isFullscreen()
+                          ? t("workspace.reviewStageExit")
+                          : t("workspace.reviewStageFullscreen")}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -229,7 +256,7 @@ export function ReviewPanelBody(props: {
                 <Show when={props.livePreview}>
                   {(renderPreview) => (
                     <div
-                      class="review-live-preview-stage"
+                      class="review-live-preview-stage relative w-full h-[min(64vh,36rem)] min-h-[22rem] overflow-hidden border border-line-subtle rounded-md bg-card group-[.is-fullscreen]/stage:flex-auto group-[.is-fullscreen]/stage:h-auto group-[.is-fullscreen]/stage:min-h-0 [&>.runtime-workspace-tab]:h-full [&>.runtime-workspace]:h-full"
                       hidden={stageMode() !== "preview"}
                       inert={stageMode() !== "preview"}
                     >
@@ -240,7 +267,13 @@ export function ReviewPanelBody(props: {
               </div>
             </Show>
 
-            <div class="review-discussion">
+            <div
+              class={`review-discussion min-w-0 ${
+                props.compact
+                  ? "border-0 px-3 py-0"
+                  : "ps-4 border-s border-line-subtle max-[780px]:ps-0 max-[780px]:pt-3 max-[780px]:border-s-0 max-[780px]:border-t max-[780px]:border-line-subtle"
+              }`}
+            >
               <Show when={showInlineGeneralBar()}>
                 <ReviewComposer
                   attachmentScopeKey={`feedback:${props.changeID}:general`}
@@ -250,7 +283,7 @@ export function ReviewPanelBody(props: {
                   locked={Boolean(machine.pendingRetryCommand(props.state.commandState))}
                   active={props.state.showComposer && !floatingPinnedComposerOpen()}
                   inlineBar={true}
-                  placeholder="Add general feedback… (Enter to post)"
+                  placeholder={t("workspace.reviewInlineGeneralPlaceholder")}
                   onBody={(body) => props.setDraft((prev) => ({ ...prev, kind: "thread", body }))}
                   onKind={(kind) => props.setDraft((prev) => ({ ...prev, kind }))}
                   onSubmit={props.onSubmitGeneral}

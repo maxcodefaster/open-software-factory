@@ -236,7 +236,7 @@ async function server(mode: Mode) {
                   repository_url: project.repositoryUrl,
                   default_branch: project.defaultBranch,
                   actor_template_path: project.actorTemplatePath,
-                  desktop_background_key: "river-landscape",
+                  desktop_background_key: "seaport-at-sunrise",
                   created_at: 1,
                   updated_at: 1,
                 },

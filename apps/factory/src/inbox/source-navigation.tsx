@@ -1,6 +1,6 @@
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import type { InboxItem } from "./contracts";
-import "./inbox.css";
 
 export function InboxSourceNavigation(props: {
   next: InboxItem | undefined;
@@ -9,23 +9,26 @@ export function InboxSourceNavigation(props: {
   onNext(): void;
 }) {
   return (
-    <nav class="inbox-source-navigation" aria-label="Inbox queue">
-      <button type="button" class="workspace-action" onClick={props.onBack}>
+    <nav
+      class="inbox-source-navigation flex flex-none items-center justify-between gap-2 px-4 py-1 border-b border-line-subtle [&_svg]:size-4 [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.6] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]"
+      aria-label={t("knowledge.inboxQueue")}
+    >
+      <button type="button" class="workspace-action gap-1 [&>svg]:rotate-90" onClick={props.onBack}>
         <Icon name="chevron" />
-        Back to Inbox
+        {t("knowledge.inboxBackToInbox")}
       </button>
       <button
         type="button"
-        class="workspace-action"
+        class="workspace-action gap-1 [&>svg]:-rotate-90"
         disabled={props.busy || !props.next}
         title={
           props.next
             ? `${props.next.projectName} · ${props.next.ticketTitle}`
-            : "No more items in this queue"
+            : t("knowledge.inboxQueueEnd")
         }
         onClick={props.onNext}
       >
-        Next item
+        {t("knowledge.inboxNextItem")}
         <Icon name="chevron" />
       </button>
     </nav>

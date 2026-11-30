@@ -1,10 +1,10 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { TechnicalDesignContent } from "#requirement-domain/technical-design";
 import type { TechnicalDesignRevision } from "../change/contracts";
+import { t } from "../i18n/client";
 import { documentationLanguage } from "../knowledge/client";
 import { createClipboardFeedback, setCopyButtonState } from "../ui/client";
 import { formatTechnicalDesignHTML } from "./ticket-planning-markdown";
-import "../ui/feedback.css";
 
 function TechnicalProse(props: {
   value: string;
@@ -33,7 +33,7 @@ function TechnicalProse(props: {
     <>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Parsed copy-code and citation buttons handle keyboard activation; this container only delegates clicks. */}
       <article
-        class="markdown-body ticket-technical-prose"
+        class="markdown-body ticket-technical-prose text-md leading-[var(--leading-body)] [overflow-wrap:anywhere] [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_.inline-citation]:ms-[0.15em] [&_.inline-citation]:inline [&_.inline-citation]:min-h-0 [&_.inline-citation]:min-w-0 [&_.inline-citation]:rounded-pill [&_.inline-citation]:border-0 [&_.inline-citation]:bg-metadata [&_.inline-citation]:px-[0.25em] [&_.inline-citation]:py-0 [&_.inline-citation]:align-super [&_.inline-citation]:font-mono [&_.inline-citation]:text-[0.72em] [&_.inline-citation]:font-medium [&_.inline-citation]:leading-[1.3] [&_.inline-citation]:text-river-deep [&_.ticket-citation-ref]:ms-[0.15em] [&_.ticket-citation-ref]:inline-block [&_.ticket-citation-ref]:rounded-pill [&_.ticket-citation-ref]:bg-metadata [&_.ticket-citation-ref]:px-[0.25em] [&_.ticket-citation-ref]:py-0 [&_.ticket-citation-ref]:align-super [&_.ticket-citation-ref]:font-mono [&_.ticket-citation-ref]:text-[0.72em] [&_.ticket-citation-ref]:font-medium [&_.ticket-citation-ref]:leading-[1.3] [&_.ticket-citation-ref]:text-ink-muted"
         aria-label={props.label}
         lang={language()}
         innerHTML={rendered()}
@@ -55,11 +55,11 @@ function TechnicalProse(props: {
         }}
       />
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {clipboard.state() === "success" ? "Code copied" : ""}
+        {clipboard.state() === "success" ? t("tickets.editorCodeCopied") : ""}
       </span>
       <Show when={clipboard.state() === "error"}>
         <small class="copy-feedback-error" role="alert">
-          Could not copy. Select the code to copy manually.
+          {t("tickets.editorCopyCodeError")}
         </small>
       </Show>
     </>
@@ -84,36 +84,49 @@ export function ArchitectureFigure(props: {
     },
   );
   return (
-    <figure class="ticket-architecture-figure">
-      <figcaption>
-        <div class="ticket-architecture-heading">
+    <figure class="ticket-architecture-figure m-0 grid min-w-0 gap-2 [.ticket-architecture-figure+&]:mt-5 [.ticket-architecture-figure+&]:border-t [.ticket-architecture-figure+&]:border-line-subtle [.ticket-architecture-figure+&]:pt-4">
+      <figcaption class="grid gap-1">
+        <div class="ticket-architecture-heading flex flex-wrap items-baseline justify-between gap-3">
           <h3>{props.diagram.title}</h3>
           <Show when={url()}>
-            <a class="workspace-action" href={url()} target="_blank" rel="noopener noreferrer">
-              Open diagram
+            <a
+              class="workspace-action text-xs no-underline"
+              href={url()}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("tickets.designOpenDiagram")}
             </a>
           </Show>
         </div>
-        <p>{props.diagram.description}</p>
+        <p class="m-0 text-sm leading-[var(--leading-body)] text-ink-muted">
+          {props.diagram.description}
+        </p>
       </figcaption>
       <Show when={url()}>
         <a
+          class="block overflow-auto rounded-sm border border-line-subtle bg-document p-3 max-[760px]:p-2"
           href={url()}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Open ${props.diagram.title} diagram`}
+          aria-label={t("tickets.designOpenNamedDiagramAria", { title: props.diagram.title })}
         >
-          <img src={url()} alt={props.diagram.description} />
+          <img class="block h-auto w-full" src={url()} alt={props.diagram.description} />
         </a>
       </Show>
       <Show when={!props.svg}>
-        <p class="ticket-diagram-status" role="status">
-          Diagram not rendered. The technical design and diagram source are retained.
+        <p
+          class="ticket-diagram-status m-0 text-sm leading-[var(--leading-body)] text-ink-muted"
+          role="status"
+        >
+          {t("tickets.designDiagramNotRendered")}
         </p>
       </Show>
-      <details class="ticket-diagram-source" open={!props.svg}>
-        <summary>PlantUML source</summary>
-        <pre>
+      <details class="ticket-diagram-source mt-1 text-xs text-ink-muted" open={!props.svg}>
+        <summary class="w-fit cursor-pointer py-1.5 font-medium pointer-coarse:box-border pointer-coarse:min-h-[44px] pointer-coarse:py-3">
+          {t("tickets.designPlantUmlSource")}
+        </summary>
+        <pre class="mt-2 mb-0 max-h-80 overflow-auto rounded-sm bg-code p-3 font-mono text-xs leading-[1.6]">
           <code>{props.diagram.source}</code>
         </pre>
       </details>
@@ -130,44 +143,47 @@ export function TechnicalDesignReadView(props: { revision: TechnicalDesignRevisi
   };
   const groups = () =>
     [
-      { label: "Decisions", values: props.revision.content.decisions },
-      { label: "Assumptions", values: props.revision.content.assumptions },
-      { label: "Risks", values: props.revision.content.risks },
+      { label: t("tickets.designDecisions"), values: props.revision.content.decisions },
+      { label: t("tickets.designAssumptions"), values: props.revision.content.assumptions },
+      { label: t("tickets.designRisks"), values: props.revision.content.risks },
     ].filter((group) => group.values.length);
   return (
-    <div class="ticket-design-sections">
-      <div class="ticket-design-card">
-        <div class="specification-block-heading">
-          <h3>Current system</h3>
+    <div class="ticket-design-sections grid gap-3">
+      <div class="ticket-design-card grid gap-2 border-t border-line-subtle pt-3 first:border-t-0 first:pt-0">
+        <div class="specification-block-heading flex items-center justify-between gap-2">
+          <h3>{t("tickets.designCurrentSystem")}</h3>
         </div>
         <TechnicalProse
           value={props.revision.content.context}
-          label="Current system"
+          label={t("tickets.designCurrentSystem")}
           citations={props.revision.citations}
           onCitation={revealSources}
         />
       </div>
-      <div class="ticket-design-card">
-        <div class="specification-block-heading">
-          <h3>Proposed changes</h3>
+      <div class="ticket-design-card grid gap-2 border-t border-line-subtle pt-3 first:border-t-0 first:pt-0">
+        <div class="specification-block-heading flex items-center justify-between gap-2">
+          <h3>{t("tickets.designProposedChanges")}</h3>
         </div>
         <TechnicalProse
           value={props.revision.content.proposedChanges}
-          label="Proposed technical changes"
+          label={t("tickets.designProposedChangesAria")}
           citations={props.revision.citations}
           onCitation={revealSources}
         />
       </div>
       <For each={groups()}>
         {(group) => (
-          <div class="ticket-design-card ticket-design-list">
-            <div class="specification-block-heading">
+          <div class="ticket-design-card ticket-design-list grid gap-2 border-t border-line-subtle pt-3 first:border-t-0 first:pt-0">
+            <div class="specification-block-heading flex items-center justify-between gap-2">
               <h3>{group.label}</h3>
-              <span class="specification-block-count" aria-hidden="true">
+              <span
+                class="specification-block-count inline-flex min-w-5 items-center justify-center rounded-pill bg-code px-1.5 py-0.5 font-mono text-xs font-medium leading-[1.2] tabular-nums text-ink-muted"
+                aria-hidden="true"
+              >
                 {group.values.length}
               </span>
             </div>
-            <ul>
+            <ul class="m-0 ps-5 [&>li+li]:mt-1.5">
               <For each={group.values}>
                 {(value) => (
                   <li>
@@ -185,9 +201,11 @@ export function TechnicalDesignReadView(props: { revision: TechnicalDesignRevisi
         )}
       </For>
       <Show when={props.revision.citations.length}>
-        <details ref={sourcesDetails} class="ticket-design-sources">
-          <summary>Inspected sources · {props.revision.citations.length}</summary>
-          <ul>
+        <details ref={sourcesDetails} class="ticket-design-sources mt-1 text-xs text-ink-muted">
+          <summary class="w-fit cursor-pointer py-1.5 font-medium pointer-coarse:box-border pointer-coarse:min-h-[44px] pointer-coarse:py-3">
+            {t("tickets.designInspectedSources", { count: props.revision.citations.length })}
+          </summary>
+          <ul class="mt-2 mb-0 ps-4 [overflow-wrap:anywhere]">
             <For each={props.revision.citations}>
               {(citation) => (
                 <li>
@@ -213,12 +231,14 @@ export function TechnicalArchitectureSection(props: { revision: TechnicalDesignR
     <Show when={props.revision.content.diagrams.length}>
       <section
         id="ticket-architecture"
-        class="ticket-chapter"
-        aria-label="Architecture"
+        class="ticket-chapter min-w-0 scroll-mt-6 outline-none max-[760px]:scroll-mt-[calc(var(--space-12)+var(--space-5))] [.ticket-chapter+&]:mt-6 [.ticket-chapter+&]:border-t [.ticket-chapter+&]:border-line-subtle [.ticket-chapter+&]:pt-5 [&_h3]:m-0 [&_h3]:font-sans [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:leading-[var(--leading-label)] [&_h3]:text-ink"
+        aria-label={t("tickets.chapterArchitecture")}
         tabindex="-1"
       >
-        <div class="ticket-chapter-heading">
-          <h2>Architecture</h2>
+        <div class="ticket-chapter-heading mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <h2 class="m-0 font-display text-2xl font-normal italic leading-[1.2] text-ink">
+            {t("tickets.chapterArchitecture")}
+          </h2>
         </div>
         <For each={props.revision.content.diagrams} keyed={false}>
           {(diagram, index) => (
@@ -235,19 +255,32 @@ export function TechnicalArchitectureSection(props: { revision: TechnicalDesignR
 
 export function TechnicalValidationSection(props: { revision: TechnicalDesignRevision }) {
   return (
-    <section id="ticket-validation" class="ticket-chapter" aria-label="Validation" tabindex="-1">
-      <div class="ticket-chapter-heading">
-        <h2>Validation</h2>
+    <section
+      id="ticket-validation"
+      class="ticket-chapter min-w-0 scroll-mt-6 outline-none max-[760px]:scroll-mt-[calc(var(--space-12)+var(--space-5))] [.ticket-chapter+&]:mt-6 [.ticket-chapter+&]:border-t [.ticket-chapter+&]:border-line-subtle [.ticket-chapter+&]:pt-5 [&_h3]:m-0 [&_h3]:font-sans [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:leading-[var(--leading-label)] [&_h3]:text-ink"
+      aria-label={t("tickets.chapterValidation")}
+      tabindex="-1"
+    >
+      <div class="ticket-chapter-heading mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+        <h2 class="m-0 font-display text-2xl font-normal italic leading-[1.2] text-ink">
+          {t("tickets.chapterValidation")}
+        </h2>
       </div>
-      <p class="ticket-chapter-description">Checks against the product acceptance criteria.</p>
-      <ol class="ticket-validation-list">
+      <p class="ticket-chapter-description mt-0 mb-3 text-sm leading-[var(--leading-body)] text-ink-muted">
+        {t("tickets.designValidationDescription")}
+      </p>
+      <ol class="ticket-validation-list m-0 grid list-none gap-2 p-0">
         <For each={props.revision.content.validation} keyed={false}>
           {(item) => (
-            <li>
-              <span class="ticket-validation-reference">Criterion {item().criterion}</span>
+            <li class="grid gap-1.5 [&+li]:border-t [&+li]:border-line-subtle [&+li]:pt-2">
+              <span class="ticket-validation-reference inline-flex w-fit items-center rounded-pill bg-metadata px-2 py-0.5 font-mono text-xs font-medium leading-[var(--leading-label)] text-ink-muted">
+                {t("tickets.designCriterionBadge", { criterion: item().criterion })}
+              </span>
               <TechnicalProse
                 value={item().check}
-                label={`Validation for criterion ${item().criterion}`}
+                label={t("tickets.designValidationForCriterion", {
+                  criterion: item().criterion,
+                })}
                 citations={props.revision.citations}
               />
             </li>

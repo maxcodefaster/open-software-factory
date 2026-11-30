@@ -4,8 +4,8 @@ import {
   type LibraryCoverKey,
   libraryCoverCatalog,
 } from "#conversation-domain/library-covers";
+import { t } from "../i18n/client";
 import { libraryCoverURL } from "./catalog";
-import "./picker.css";
 
 export function LibraryCoverPicker(props: {
   kind: "skill" | "mcp";
@@ -31,13 +31,13 @@ export function LibraryCoverPicker(props: {
     if (!key || props.busy) return;
     setError("");
     if (await props.onSave(key, basis())) close();
-    else setError("Your cover choice is kept. Try again, or reload the library if it changed.");
+    else setError(t("knowledge.coverSaveFailed"));
   }
   return (
     <section
-      class="library-cover-picker"
+      class="library-cover-picker -mt-4 mb-6 min-w-0"
       data-kind={props.kind}
-      aria-label="Cover appearance"
+      aria-label={t("knowledge.coverAppearance")}
       onKeyDown={(event) => {
         if (event.key === "Escape" && open()) {
           event.preventDefault();
@@ -69,24 +69,25 @@ export function LibraryCoverPicker(props: {
           );
         }}
       >
-        Change cover
+        {t("knowledge.coverChange")}
       </button>
       <Show when={open()}>
         <section
           id={identity}
-          class="library-cover-panel"
-          aria-label="Cover selection"
+          class="library-cover-panel grid gap-3 mt-4 py-4 border-y border-line-subtle"
+          aria-label={t("knowledge.coverSelection")}
           ref={(element) => {
             panel = element;
           }}
         >
-          <fieldset disabled={props.busy}>
-            <legend>Choose a cover</legend>
-            <div class="library-cover-options">
+          <fieldset class="min-w-0 m-0 p-0 border-0" disabled={props.busy}>
+            <legend class="mb-3 font-medium">{t("knowledge.coverChoose")}</legend>
+            <div class="library-cover-options grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] items-start gap-4 max-h-96 overflow-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] p-1 @max-[440px]/skill-library:grid-cols-[repeat(3,minmax(0,1fr))] @max-[440px]/skill-library:gap-3">
               <For each={libraryCoverCatalog}>
                 {(cover) => (
-                  <label class="library-cover-option">
+                  <label class="library-cover-option group grid gap-2! cursor-pointer font-normal! has-[input:disabled]:cursor-default">
                     <img
+                      class={`block w-full h-auto object-cover rounded-xs ${props.kind === "mcp" ? "aspect-[3/2]" : "aspect-[3/4]"} group-hover:outline-1 group-hover:outline-ink-muted group-hover:outline-offset-2 group-has-[input:checked]:outline-2 group-has-[input:checked]:outline-river-deep group-has-[input:checked]:outline-offset-2 group-has-[input:focus-visible]:outline-2 group-has-[input:focus-visible]:outline-focus group-has-[input:focus-visible]:outline-offset-2`}
                       src={libraryCoverURL(cover.key, props.kind)}
                       width={props.kind === "skill" ? 384 : 768}
                       height="512"
@@ -94,8 +95,9 @@ export function LibraryCoverPicker(props: {
                       loading="lazy"
                       decoding="async"
                     />
-                    <span>
+                    <span class="flex items-baseline gap-1 text-xs [overflow-wrap:anywhere]">
                       <input
+                        class="flex-[0_0_14px] w-[14px] h-[14px] min-h-[14px]! m-0 accent-river-deep"
                         type="radio"
                         name={identity}
                         value={cover.key}
@@ -112,15 +114,17 @@ export function LibraryCoverPicker(props: {
               </For>
             </div>
           </fieldset>
-          <p class="library-cover-selection" aria-live="polite">
-            {selectedName() ? `${selectedName()} selected` : "Select an illustration."}
+          <p class="library-cover-selection text-ink-muted text-xs" aria-live="polite">
+            {selectedName()
+              ? t("knowledge.coverSelected", { name: selectedName() })
+              : t("knowledge.coverSelectHint")}
           </p>
           <Show when={error()}>
             <p role="alert">{error()}</p>
           </Show>
-          <div class="model-settings-actions">
+          <div class="model-settings-actions flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-4">
             <button type="button" class="quiet-button" disabled={props.busy} onClick={close}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="button"
@@ -128,7 +132,7 @@ export function LibraryCoverPicker(props: {
               disabled={props.busy || !selected() || selected() === props.cover?.key}
               onClick={() => void save()}
             >
-              {props.busy ? "Saving…" : "Save cover"}
+              {props.busy ? t("common.saving") : t("knowledge.coverSave")}
             </button>
           </div>
         </section>

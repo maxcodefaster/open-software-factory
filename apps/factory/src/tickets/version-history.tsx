@@ -1,4 +1,5 @@
 import { For, onCleanup } from "solid-js";
+import { formatDateTime, t } from "../i18n/client";
 import { Icon } from "../icon";
 
 export type DocumentVersion = {
@@ -43,41 +44,38 @@ export function VersionHistory(props: {
         queueMicrotask(() => element.isConnected && element.focus({ preventScroll: true }));
       }}
       tabindex="-1"
-      class="version-history"
+      class="version-history flex min-h-0 flex-col border-l border-line-subtle bg-panel"
       aria-label={props.label}
       aria-busy={props.loading ? "true" : "false"}
     >
-      <header>
-        <h3>History</h3>
+      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-3 py-2">
+        <h3 class="m-0 text-sm font-medium">{t("tickets.history")}</h3>
         <button
           type="button"
           class="icon-button"
-          aria-label="Close history"
-          title="Close history"
+          aria-label={t("tickets.closeHistoryAria")}
+          title={t("tickets.closeHistoryAria")}
           onClick={close}
         >
           <Icon name="close" />
         </button>
       </header>
-      <div class="version-history-list">
+      <div class="version-history-list min-h-0 overflow-auto p-2">
         <For each={props.versions}>
           {(version) => (
             <button
               type="button"
-              class="version-history-item"
+              class="version-history-item grid w-full gap-1 rounded-sm px-3 py-2 text-left text-xs text-ink-muted hover:bg-accent aria-pressed:bg-accent"
               aria-pressed={props.selectedID === version.id ? "true" : "false"}
               onClick={() => props.onSelect(version.id)}
             >
-              <strong>{version.label}</strong>
+              <strong class="font-medium text-ink">{version.label}</strong>
               <span>{version.state}</span>
-              <small>{version.author ?? "Author unavailable"}</small>
+              <small>{version.author ?? t("tickets.authorUnavailable")}</small>
               <time datetime={version.createdAt}>
                 {version.createdAt
-                  ? new Date(version.createdAt).toLocaleString([], {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })
-                  : "Date unavailable"}
+                  ? formatDateTime(version.createdAt)
+                  : t("tickets.dateUnavailable")}
               </time>
             </button>
           )}

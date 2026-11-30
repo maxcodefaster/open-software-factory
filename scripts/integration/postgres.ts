@@ -76,7 +76,7 @@ try {
         (
           ${crypto.randomUUID()}, 'user.ui_preference', 'user', ${otherUserID},
           ${`user.ui_preference:${otherUserID}`}, NULL, 'saved',
-          jsonb_build_object('userId', ${otherUserID}::text, 'desktopBackgroundKey', 'mountainous-landscape'),
+          jsonb_build_object('userId', ${otherUserID}::text, 'desktopBackgroundKey', 'vesuvius-from-portici'),
           ${otherUserID}
         )
       ON CONFLICT (idempotency_key) DO UPDATE SET
@@ -85,7 +85,7 @@ try {
     `;
     await transaction`
       UPDATE factory.operation
-      SET payload = jsonb_set(payload, '{desktopBackgroundKey}', '"river-landscape"'::jsonb, true),
+      SET payload = jsonb_set(payload, '{desktopBackgroundKey}', '"seaport-at-sunrise"'::jsonb, true),
         updated_at = now()
       WHERE kind = 'user.ui_preference' AND idempotency_key = ${`user.ui_preference:${userID}`}
     `;
@@ -99,7 +99,7 @@ try {
       ORDER BY scope_id
     `;
     const otherPreference = preferences.find((preference) => preference.userID === otherUserID);
-    if (otherPreference?.desktopBackgroundKey !== "mountainous-landscape") {
+    if (otherPreference?.desktopBackgroundKey !== "vesuvius-from-portici") {
       throw new Error("PostgreSQL did not isolate Desktop Background preferences by user");
     }
     await transaction`

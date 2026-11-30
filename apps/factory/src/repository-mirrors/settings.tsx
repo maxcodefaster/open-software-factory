@@ -1,10 +1,11 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { FreshAuthentication } from "../access/fresh-authentication";
+import { t } from "../i18n/client";
 import { getRepositoryMirrorProjects } from "../server-functions/repository-mirrors";
 import { serverCall } from "../server-functions/result";
+import { SettingsCardSkeleton } from "../ui/settings-controls";
 import type { ProjectsLoadState } from "./mirror-state";
 import { ProjectMirrors } from "./project-mirrors";
-import "./settings.css";
 
 export function RepositoryMirrorSettings(props: {
   active: boolean;
@@ -14,21 +15,27 @@ export function RepositoryMirrorSettings(props: {
   let disposed = false;
 
   function loadProjects() {
-    setProjectsState({ kind: "loading" });
+    if (projectsState().kind !== "loaded") setProjectsState({ kind: "loading" });
     void serverCall(getRepositoryMirrorProjects({ data: [] })).then(
       (value) => {
         if (disposed) return;
+        const previous = projectsState();
+        const existingSelected = previous.kind === "loaded" ? previous.selectedID : "";
         setProjectsState({
           kind: "loaded",
           projects: value,
-          selectedID: value.find((item) => item.id === props.projectID)?.id ?? value[0]?.id ?? "",
+          selectedID:
+            value.find((item) => item.id === existingSelected)?.id ??
+            value.find((item) => item.id === props.projectID)?.id ??
+            value[0]?.id ??
+            "",
         });
       },
       () => {
         if (!disposed)
           setProjectsState({
             kind: "error",
-            message: "Projects could not be loaded. Check your connection, then try again.",
+            message: t("settingsOps.mirrorProjectsLoadError"),
           });
       },
     );
@@ -56,37 +63,34 @@ export function RepositoryMirrorSettings(props: {
   };
 
   return (
-    <section class="repository-mirrors" aria-label="Repository mirrors">
-      <p>
-        Copy pushed branches, tags and history to an external Git repository. Synced automatically
-        after pushes and checked hourly.
-      </p>
-      <p>
-        Git only. Accounts, Tickets, secrets, uploads and unpushed work are not included. Changes
-        and deletions also reach the mirror.
-      </p>
+    <section
+      class="repository-mirrors grid content-start gap-4 min-w-0 text-sm leading-[var(--leading-body)] max-[760px]:px-4 [&_p]:m-0 [&_p]:[overflow-wrap:anywhere] [&_[role='alert']]:text-danger [&>button]:justify-self-start [&_h3]:m-0 [&_h3]:text-md [&_h3]:font-semibold [&_h3]:tracking-[-0.01em] [&_dl]:m-0 [&_dl]:grid [&_dl]:grid-cols-[max-content_minmax(0,1fr)] [&_dl]:gap-x-4 [&_dl]:gap-y-2 [&_dd]:m-0 [&_dd]:[overflow-wrap:anywhere]"
+      aria-label={t("settingsOps.mirrorSectionAria")}
+    >
+      <p>{t("settingsOps.mirrorIntro1")}</p>
+      <p>{t("settingsOps.mirrorIntro2")}</p>
       <FreshAuthentication active={props.active} />
       <Show when={loadError()}>
         <p role="alert">{loadError()}</p>
-        <button type="button" class="quiet-button" onClick={loadProjects}>
-          Reload Projects
+        <button type="button" class="quiet-button justify-self-start" onClick={loadProjects}>
+          {t("settingsOps.mirrorReloadProjectsBtn")}
         </button>
       </Show>
       <Show
         when={loaded()}
         fallback={
           <Show when={!loadError()}>
-            <p role="status">Loading Projects…</p>
+            <SettingsCardSkeleton rows={3} label={t("settingsOps.mirrorLoadingProjects")} />
           </Show>
         }
       >
         {(state) => (
           <Show
             when={state().projects.length}
-            fallback={<p>Create a Project before configuring a mirror.</p>}
+            fallback={<p>{t("settingsOps.mirrorNoProjects")}</p>}
           >
             <label class="control-field">
-              Project
+              {t("settingsOps.scopeProject")}
               <select
                 value={state().selectedID}
                 onChange={(event) => {

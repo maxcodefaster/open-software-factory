@@ -82,7 +82,7 @@ test("repository mirrors retain secret-free command intent, admin authority, exa
       await database.client`INSERT INTO auth."user"(id,name,email,email_verified) VALUES(${id},'Owned mirror user',${`${id}@mirror.invalid`},true)`;
     await database.client`INSERT INTO factory.administrator(user_id) VALUES(${actor})`;
     await database.client`INSERT INTO factory.project(id,slug,name,repository_url,default_branch,actor_template_path,created_by,desktop_background_key)
-      VALUES(${projectID},'owned-mirror','Owned mirror Project','https://forge.factory.test/factory/source','main','.factory/actor-template.json',${actor},'river-landscape')`;
+      VALUES(${projectID},'owned-mirror','Owned mirror Project','https://forge.factory.test/factory/source','main','.factory/actor-template.json',${actor},'seaport-at-sunrise')`;
     await database.client`INSERT INTO factory.project(id,slug,name,repository_url,default_branch,actor_template_path,created_by)
       VALUES(${otherProjectID},'other-owned-mirror','Other mirror Project','https://forge.factory.test/factory/other','main','.factory/actor-template.json',${actor})`;
     expect(await controller.projects(actor)).toEqual([

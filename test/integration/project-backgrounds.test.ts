@@ -128,7 +128,7 @@ test("only active Project managers can change a shared background and unrelated 
       await database.client`INSERT INTO factory.project(
         id,slug,name,repository_url,default_branch,actor_template_path,created_by,desktop_background_key)
         VALUES(${id},${`background-${id}`},'Shared background','https://example.invalid/background.git',
-          'main','.factory/actor-template.json',${manager},'river-landscape')`;
+          'main','.factory/actor-template.json',${manager},'seaport-at-sunrise')`;
     await database.client`INSERT INTO factory.project_membership(project_id,user_id,role,manage_project,updated_by)
       VALUES(${projectId},${manager},'product-contributor',true,${manager}),
         (${projectId},${developer},'developer',false,${manager})`;
@@ -139,17 +139,17 @@ test("only active Project managers can change a shared background and unrelated 
         ?.desktopBackgroundKey,
     ).toBe("gulf-of-marseille");
     for (const user of [developer, outsider])
-      await expect(setBackground(user, projectId, "scene-on-the-ice")).rejects.toThrow(
+      await expect(setBackground(user, projectId, "grand-canal-venice")).rejects.toThrow(
         user === developer ? "Project Manager access required" : "Project not found",
       );
-    await expect(setBackground(manager, otherProjectId, "scene-on-the-ice")).rejects.toThrow(
+    await expect(setBackground(manager, otherProjectId, "grand-canal-venice")).rejects.toThrow(
       "Project not found",
     );
     await expect(
-      setBackground(administrator, crypto.randomUUID(), "scene-on-the-ice"),
+      setBackground(administrator, crypto.randomUUID(), "grand-canal-venice"),
     ).rejects.toThrow("Project not found");
-    await setBackground(administrator, projectId, "moonlit-landscape");
-    await setBackground(administrator, projectId, "moonlit-landscape");
+    await setBackground(administrator, projectId, "keelmen-by-moonlight");
+    await setBackground(administrator, projectId, "keelmen-by-moonlight");
     for (const column of ["disabled_at", "directory_disabled_at"]) {
       await database.client.unsafe(
         `UPDATE factory.account_access SET ${column}=now() WHERE user_id=$1`,
@@ -175,8 +175,8 @@ test("only active Project managers can change a shared background and unrelated 
         return row?.key;
       }),
     );
-    expect(shared).toBe("moonlit-landscape");
-    expect(other).toBe("river-landscape");
+    expect(shared).toBe("keelmen-by-moonlight");
+    expect(other).toBe("seaport-at-sunrise");
     expect(
       await database.client`SELECT * FROM factory.operation WHERE kind='user.ui_preference'`,
     ).toHaveLength(0);

@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import type { SkillContent } from "#conversation-domain/skills";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { serverCall } from "../server-functions/result";
 import { previewRepositorySkill, previewSkillImport } from "../server-functions/skills";
 
@@ -24,7 +25,7 @@ export function SkillImportPanel(props: {
       setError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Could not preview this package",
+          : t("settingsOps.skillsImportPreviewError"),
       );
     } finally {
       setBusy(false);
@@ -35,17 +36,17 @@ export function SkillImportPanel(props: {
     await preview(async () => {
       const selected = [...list];
       const root = selected.find((file) => file.name === "SKILL.md");
-      if (!root) throw new Error("Choose SKILL.md or a directory containing it");
+      if (!root) throw new Error(t("settingsOps.skillsImportMissingSkillMd"));
       const prefix = root.webkitRelativePath
         ? root.webkitRelativePath.slice(0, -"SKILL.md".length)
         : "";
       if (selected.length > 65 || selected.reduce((sum, file) => sum + file.size, 0) > 1_400_000)
-        throw new Error("Package is too large. Choose at most 65 files totaling 1.4 MB.");
+        throw new Error(t("settingsOps.skillsImportTooLarge"));
       const files = [];
       for (const file of selected) {
         const relative = file.webkitRelativePath || file.name;
         if (prefix && !relative.startsWith(prefix))
-          throw new Error("Select one complete skill directory");
+          throw new Error(t("settingsOps.skillsImportIncompleteDir"));
         const bytes = new Uint8Array(await file.arrayBuffer());
         let body: string;
         let encoding: "utf8" | "base64" = "utf8";
@@ -63,16 +64,16 @@ export function SkillImportPanel(props: {
     });
   }
   return (
-    <section class="skill-import-panel" aria-label="Import a skill">
+    <section
+      class="skill-import-panel grid max-w-[800px] gap-3 [&_form]:grid [&_form]:gap-3"
+      aria-label={t("settingsOps.skillsImportTitle")}
+    >
       <header>
-        <h3 tabindex="-1">Import a skill</h3>
-        <p>
-          Bring your own instructions and resources. Preview the package before saving a private
-          copy. Importing never enables or shares it.
-        </p>
+        <h3 tabindex="-1">{t("settingsOps.skillsImportTitle")}</h3>
+        <p>{t("settingsOps.skillsImportDesc")}</p>
       </header>
       <label>
-        Import source
+        {t("settingsOps.skillsImportSource")}
         <select
           value={source()}
           disabled={busy()}
@@ -81,9 +82,9 @@ export function SkillImportPanel(props: {
             setError("");
           }}
         >
-          <option value="file">SKILL.md file</option>
-          <option value="directory">Skill directory</option>
-          <option value="repository">Public GitHub repository</option>
+          <option value="file">{t("settingsOps.skillsImportSourceFile")}</option>
+          <option value="directory">{t("settingsOps.skillsImportSourceDirectory")}</option>
+          <option value="repository">{t("settingsOps.skillsImportSourceRepository")}</option>
         </select>
       </label>
       <Show when={source() === "file"}>
@@ -98,9 +99,9 @@ export function SkillImportPanel(props: {
         </label>
       </Show>
       <Show when={source() === "directory"}>
-        <p>Choose one complete directory containing SKILL.md and its referenced resources.</p>
+        <p>{t("settingsOps.skillsImportDirHelp")}</p>
         <label>
-          Skill directory
+          {t("settingsOps.skillsImportSourceDirectory")}
           <input
             type="file"
             multiple
@@ -129,9 +130,9 @@ export function SkillImportPanel(props: {
             );
           }}
         >
-          <p>Public GitHub imports require an exact commit, not a moving branch or tag.</p>
+          <p>{t("settingsOps.skillsImportRepoHelp")}</p>
           <label>
-            Repository URL
+            {t("settingsOps.skillsImportRepoUrl")}
             <input
               required
               type="url"
@@ -142,18 +143,18 @@ export function SkillImportPanel(props: {
             />
           </label>
           <label>
-            Exact commit
+            {t("settingsOps.skillsImportExactCommit")}
             <input
               required
               pattern="[a-f0-9]{40}"
-              placeholder="40-character commit SHA"
+              placeholder={t("settingsOps.skillsImportCommitPlaceholder")}
               disabled={busy()}
               value={commit()}
               onInput={(event) => setCommit(event.currentTarget.value)}
             />
           </label>
           <label>
-            Skill path
+            {t("settingsOps.skillsImportSkillPath")}
             <input
               required
               placeholder="skills/my-skill/SKILL.md"
@@ -163,16 +164,16 @@ export function SkillImportPanel(props: {
             />
           </label>
           <button class="primary-button" type="submit" disabled={busy()}>
-            Preview import
+            {t("settingsOps.skillsImportPreviewBtn")}
           </button>
         </form>
       </Show>
       <Show when={error()}>
         <p role="alert">{error()}</p>
       </Show>
-      <p role="status">{busy() ? "Preparing preview…" : ""}</p>
+      <p role="status">{busy() ? t("settingsOps.skillsImportPreparing") : ""}</p>
       <button type="button" class="quiet-button" disabled={busy()} onClick={props.onCancel}>
-        Back to library
+        {t("settingsOps.backToLibrary")}
       </button>
     </section>
   );

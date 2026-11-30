@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import type { CandidateReviewResult } from "#conversation-domain/candidate-review";
 import { deliveryCleanupProgress } from "#interface-domain/ticket-progress";
+import { t } from "../i18n/client";
 import { forgejoSsoURL } from "../source-review";
 import { isActiveTurnState } from "./ticket-state-helpers";
 
@@ -40,9 +41,6 @@ function checksWaitingForCapacity(details: TicketCheckDetails | undefined) {
   );
 }
 
-const checkCapacityMessage =
-  "Factory will start checks automatically when capacity is available. The submitted version is retained. Delivery stays blocked until checks and independent review pass.";
-
 export function TicketChecks(props: {
   details: TicketCheckDetails | undefined;
   building: boolean;
@@ -68,41 +66,40 @@ export function TicketChecks(props: {
     !props.inactive &&
     checksWaitingForCapacity(props.details);
   const label = () => {
-    if (props.details?.checksStopId) return "Checks paused";
-    if (props.paused) return "Coding paused";
-    if (isActiveTurnState(props.details?.correctionState))
-      return "Automatic correction in progress";
+    if (props.details?.checksStopId) return t("tickets.checksPaused");
+    if (props.paused) return t("tickets.checksCodingPaused");
+    if (isActiveTurnState(props.details?.correctionState)) return t("tickets.checksAutoCorrection");
     if (!unsubmitted() && ["pending", "running"].includes(props.details?.reviewState ?? ""))
-      return "Independent review in progress";
+      return t("tickets.checksReviewInProgress");
     if (props.building)
-      return props.preparing ? "Preparing implementation" : "Implementation in progress";
-    if (unsubmitted()) return "Corrections not submitted";
+      return props.preparing ? t("tickets.checksPreparingImpl") : t("tickets.checksImplInProgress");
+    if (unsubmitted()) return t("tickets.checksCorrectionsUnsubmitted");
     switch (props.details?.verificationState) {
       case "succeeded":
         return props.details?.reviewState === "passed"
-          ? "Checks & review passed"
+          ? t("tickets.checksAndReviewPassed")
           : props.details?.reviewState === "changes-requested"
-            ? "Review found defects"
+            ? t("tickets.checksReviewFoundDefects")
             : props.details?.reviewState === "incomplete"
-              ? "Auto-review incomplete"
+              ? t("tickets.checksAutoReviewIncomplete")
               : ["failed", "stopped", "uncertain"].includes(props.details?.reviewState ?? "")
-                ? "Auto-review interrupted"
-                : "Running auto-review";
+                ? t("tickets.checksAutoReviewInterrupted")
+                : t("tickets.checksRunningAutoReview");
       case "failed":
         return props.details?.verificationFailureKind === "execution-failed"
-          ? "Check environment failed"
-          : "Checks need attention";
+          ? t("tickets.checksEnvFailed")
+          : t("tickets.checksNeedAttention");
       case "running":
-        return "Checks running";
+        return t("tickets.checksRunning");
       case "runner-starting":
       case "pending":
         return props.details?.verificationPreparationFailure
-          ? "Check preparation needs attention"
+          ? t("tickets.checksPrepNeedsAttention")
           : waitingForCapacity()
-            ? "Waiting for check capacity"
-            : "Preparing checks";
+            ? t("tickets.checksWaitingCapacity")
+            : t("tickets.checksPreparing");
       case "cancelled":
-        return "Checks stopped";
+        return t("tickets.checksStopped");
       default:
         return undefined;
     }
@@ -121,50 +118,53 @@ export function TicketChecks(props: {
               ["pending", "running"].includes(props.details.reviewState))))));
   return (
     <Show when={label()} fallback={props.fallback ? <span>{props.fallback}</span> : undefined}>
-      <details class="ticket-checks">
-        <summary>
+      <details class="ticket-checks my-2 text-sm text-ink-muted">
+        <summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 focus-visible:rounded-pill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:box-border pointer-coarse:min-h-[44px] pointer-coarse:items-center pointer-coarse:py-2 [&>span:last-child]:whitespace-normal">
           <Show when={!busy()}>
-            <span class={`check-indicator ${passed() ? "passed" : "attention"}`} aria-hidden="true">
+            <span
+              class={`check-indicator inline-flex size-4 items-center justify-center rounded-pill border border-current text-xs ${passed() ? "passed text-success" : "attention text-warning"}`}
+              aria-hidden="true"
+            >
               {passed() ? "✓" : "!"}
             </span>
           </Show>
           <span>{label()}</span>
         </summary>
-        <div class="ticket-check-details">
+        <div class="ticket-check-details mt-2 grid gap-2 rounded-sm border-0 bg-panel px-3 py-2 text-sm leading-[var(--leading-body)] [&_p]:m-0 [&_p]:[overflow-wrap:anywhere] [&_details_p]:mt-2 [&_a]:text-river-deep pointer-coarse:[&_a]:inline-flex pointer-coarse:[&_a]:min-h-[var(--touch-target)] pointer-coarse:[&_a]:items-center pointer-coarse:[&_summary]:box-border pointer-coarse:[&_summary]:min-h-[44px] pointer-coarse:[&_summary]:py-3">
           <Show
             when={props.building && !props.details?.reviewCurrent}
             fallback={
               <Show when={!props.details?.checksRetryAttemptId}>
                 <p>
                   {unsubmitted()
-                    ? "Earlier checks do not verify the retained corrections. Finish and submit them before review."
+                    ? t("tickets.checksDetailUnsubmitted")
                     : props.details?.checksStopId
-                      ? "The submitted version is retained. Resume checks to continue verification and independent review without repeating implementation."
+                      ? t("tickets.checksDetailPaused")
                       : props.details?.promotionState
-                        ? "The exact verified version was merged. Main Preview status is reported separately."
+                        ? t("tickets.checksDetailMerged")
                         : props.details?.approvedAt
-                          ? "Checks and independent review assessed the exact submitted version. Delivery is approved."
+                          ? t("tickets.checksDetailApproved")
                           : passed()
-                            ? "Checks and independent review assess the exact submitted version. Delivery still needs your approval."
+                            ? t("tickets.checksDetailNeedsApproval")
                             : waitingForCapacity()
-                              ? checkCapacityMessage
-                              : "Checks and independent review assess the exact submitted version. Delivery stays blocked until both pass."}
+                              ? t("tickets.checksCapacityMessage")
+                              : t("tickets.checksDetailBlocked")}
                 </p>
               </Show>
             }
           >
             <p>
               {props.details?.verificationState
-                ? "Earlier check results do not approve these corrections."
+                ? t("tickets.checksDetailCorrectionsNotApproved")
                 : props.preparing
-                  ? "Work starts automatically when preparation finishes. Your requirements and existing code are safe."
-                  : "The coding agent is implementing the approved requirements. Checks and independent review follow source submission."}
+                  ? t("tickets.checksDetailPreparing")
+                  : t("tickets.checksDetailImplementing")}
             </p>
           </Show>
           <Show when={forgejoSsoURL(props.details?.actionRunUrl)}>
             {(href) => (
               <a href={href()} target="_blank" rel="noreferrer">
-                View CI logs
+                {t("tickets.checksViewCiLogs")}
               </a>
             )}
           </Show>
@@ -182,21 +182,26 @@ export function TicketChecks(props: {
               props.details?.verificationPreparationFailure
             }
           >
-            <p>Last preparation issue: {props.details?.verificationPreparationFailure}</p>
+            <p>
+              {t("tickets.checksLastPrepIssue", {
+                issue: props.details?.verificationPreparationFailure,
+              })}
+            </p>
           </Show>
           <Show when={props.details?.reviewSummary}>
             <p>{props.details?.reviewSummary}</p>
           </Show>
           <Show when={props.details?.deliveryPolicyId}>
-            <p>
-              Delivery was authorized by the Project delegation, not an individual human review.
-            </p>
+            <p>{t("tickets.checksDelegationNote")}</p>
           </Show>
           <For each={props.details?.reviewFindings}>
             {(finding) => (
               <details>
                 <summary>
-                  {finding.severity === "blocking" ? "Defect" : "Suggestion"} · {finding.title}
+                  {finding.severity === "blocking"
+                    ? t("tickets.checksFindingDefect")
+                    : t("tickets.checksFindingSuggestion")}{" "}
+                  · {finding.title}
                 </summary>
                 <p>{finding.explanation}</p>
                 <Show when={finding.path}>
@@ -212,7 +217,7 @@ export function TicketChecks(props: {
             )}
           </For>
           <Show when={props.details?.promotionState}>
-            <p>Main Preview · {props.details?.promotionState}</p>
+            <p>{t("tickets.checksMainPreviewState", { state: props.details?.promotionState })}</p>
           </Show>
           <Show when={props.details?.promotionFailure}>
             {(failure) => <p role="note">{failure()}</p>}
@@ -221,7 +226,7 @@ export function TicketChecks(props: {
             <p>
               {props.details?.promotionState === "succeeded"
                 ? deliveryCleanupProgress(props.details?.cleanupError)
-                : "Main Preview did not become ready. The previous Preview is retained."}
+                : t("tickets.checksMainPreviewNotReady")}
             </p>
           </Show>
         </div>

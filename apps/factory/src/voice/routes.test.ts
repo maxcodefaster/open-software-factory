@@ -24,6 +24,7 @@ test("voice status reports unavailable when no transcription backend is configur
   expect(response?.status).toBe(200);
   expect(await response?.json()).toEqual({
     available: false,
+    streaming: false,
     mode: "none",
     maxBytes: MAX_VOICE_BYTES,
     maxSeconds: 180,
@@ -31,6 +32,10 @@ test("voice status reports unavailable when no transcription backend is configur
 
   const transcribe = await routes(makeAudioRequest(new Uint8Array([1, 2, 3])), "user-1");
   expect(transcribe?.status).toBe(503);
+  expect(await transcribe?.json()).toMatchObject({
+    code: "voice.not_configured",
+    error: expect.stringContaining("Cluster voice transcription is not enabled"),
+  });
 });
 
 test("voice routes validate audio format, emptiness, and size bounds", async () => {
@@ -45,15 +50,18 @@ test("voice routes validate audio format, emptiness, and size bounds", async () 
 
   const empty = await routes(makeAudioRequest(new Uint8Array([])), "user-1");
   expect(empty?.status).toBe(400);
+  expect(await empty?.json()).toMatchObject({ code: "voice.invalid_audio" });
 
   const badType = await routes(
     makeAudioRequest(new Uint8Array([1, 2]), "text/plain", undefined, "note.txt"),
     "user-1",
   );
   expect(badType?.status).toBe(415);
+  expect(await badType?.json()).toMatchObject({ code: "voice.invalid_audio" });
 
   const huge = await routes(makeAudioRequest(new Uint8Array(MAX_VOICE_BYTES + 1)), "user-1");
   expect(huge?.status).toBe(413);
+  expect(await huge?.json()).toMatchObject({ code: "voice.clip_too_large" });
 });
 
 test("voice transcription forwards OpenAI-compatible multipart form and returns trimmed text", async () => {
@@ -90,7 +98,11 @@ test("voice transcription forwards OpenAI-compatible multipart form and returns 
   });
 
   const status = await routes(new Request("https://factory.example/api/voice/status"), "user-1");
-  expect(await status?.json()).toMatchObject({ available: true, mode: "cluster" });
+  expect(await status?.json()).toMatchObject({
+    available: true,
+    streaming: true,
+    mode: "cluster",
+  });
 
   const response = await routes(
     makeAudioRequest(new Uint8Array([1, 2, 3, 4]), "audio/webm;codecs=opus", {
@@ -139,6 +151,7 @@ test("voice transcription queues concurrent multi-session requests smoothly and 
   await new Promise((resolve) => setTimeout(resolve, 10));
   const third = await routes(makeAudioRequest(new Uint8Array([1, 2, 3])), "user-3");
   expect(third?.status).toBe(429);
+  expect(await third?.json()).toMatchObject({ code: "voice.queue_full" });
 
   // Release session 1 -> session 2 starts and completes cleanly!
   releases.shift()?.();

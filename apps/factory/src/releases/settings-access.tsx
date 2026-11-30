@@ -1,6 +1,7 @@
 import { type Accessor, createEffect, createSignal, For, Show } from "solid-js";
 import type { ReleaseSettingsView } from "#project-domain/release";
 import { FreshAuthentication } from "../access/fresh-authentication";
+import { type TranslationKey, t } from "../i18n/client";
 import { SettingsDialog } from "../ui/settings-dialog";
 import {
   CredentialCard,
@@ -9,7 +10,15 @@ import {
   RotateGrantConfirmation,
 } from "./settings-dialogs";
 import type { ReleaseSettingsState } from "./settings-state";
-import { focusDecision, type ReleaseDialog } from "./settings-types";
+import { focusDecision, type ReleaseDialog, type ReleaseGrant } from "./settings-types";
+
+const grantStateKeys: Record<ReleaseGrant["state"], TranslationKey> = {
+  pending: "settingsOps.releaseGrantStatePending",
+  active: "settingsOps.releaseGrantStateActive",
+  revoking: "settingsOps.releaseGrantStateRevoking",
+  revoked: "settingsOps.releaseGrantStateRevoked",
+  uncertain: "settingsOps.releaseGrantStateUncertain",
+};
 
 export function ReleaseAccessPanel(props: {
   active: boolean;
@@ -38,44 +47,49 @@ export function ReleaseAccessPanel(props: {
   );
 
   return (
-    <section class="settings-section" aria-labelledby="release-access-heading">
+    <section class="settings-section grid gap-4! min-w-0" aria-labelledby="release-access-heading">
       <div class="settings-section-header">
         <div>
-          <h3 id="release-access-heading">External access</h3>
-          <p>
-            Give an external system read-only access to this Project. Use separate credentials for
-            each consumer.
-          </p>
+          <h3 id="release-access-heading" class="m-0 text-md font-semibold tracking-[-0.01em]">
+            {t("settingsOps.releaseExternalAccessTitle")}
+          </h3>
+          <p class="m-0 max-w-[72ch]">{t("settingsOps.releaseExternalAccessDesc")}</p>
         </div>
         <div class="settings-section-actions">
           <button
             type="button"
-            class="quiet-button"
+            class="quiet-button justify-self-start min-h-10 cursor-pointer max-[760px]:min-h-11"
             disabled={props.state.busy() || !props.data().configured}
             onClick={() => setCreateOpen(true)}
           >
-            Add read access
+            {t("settingsOps.releaseAddReadAccessBtn")}
           </button>
         </div>
       </div>
-      <dl class="release-facts">
-        <dt>Repository</dt>
-        <dd>
-          <ReleaseReference value={props.data().repositoryURL} label="repository URL" />
+      <dl class="release-facts grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-y-2 gap-x-4 m-0 max-[760px]:grid-cols-[minmax(0,1fr)] max-[760px]:gap-1 max-[760px]:[&>dd+dt]:mt-2">
+        <dt class="text-ink-muted! font-sans! text-sm! font-normal! normal-case! tracking-normal!">
+          {t("settingsOps.releaseFactRepository")}
+        </dt>
+        <dd class="m-0 min-w-0 wrap-anywhere">
+          <ReleaseReference
+            value={props.data().repositoryURL}
+            label={t("settingsOps.releaseRefRepoUrl")}
+          />
         </dd>
-        <dt>Registry</dt>
-        <dd>
+        <dt class="text-ink-muted! font-sans! text-sm! font-normal! normal-case! tracking-normal!">
+          {t("settingsOps.releaseFactRegistry")}
+        </dt>
+        <dd class="m-0 min-w-0 wrap-anywhere">
           <ReleaseReference
             value={`${props.data().registryURL}/${props.data().packageOwner}`}
-            label="registry URL"
+            label={t("settingsOps.releaseRefRegistryUrl")}
           />
         </dd>
       </dl>
       <FreshAuthentication active={props.active} />
       <Show when={!props.data().configured}>
-        <p class="release-note">
-          Machine access requires the configured Forgejo administrator and encrypted credential
-          store.
+        <p class="release-note m-0 max-w-[72ch] text-ink-muted font-normal">
+          {t("settingsOps.releaseMachineAccessUnconfigured")}
         </p>
       </Show>
       <Show when={!createOpen() ? credential() : undefined}>
@@ -88,34 +102,43 @@ export function ReleaseAccessPanel(props: {
         )}
       </Show>
 
-      <section aria-labelledby="release-readers-heading">
-        <h4 id="release-readers-heading">Read credentials</h4>
+      <section class="grid gap-4 min-w-0" aria-labelledby="release-readers-heading">
+        <h4
+          id="release-readers-heading"
+          class="m-0 text-md focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]"
+        >
+          {t("settingsOps.releaseReadCredentialsTitle")}
+        </h4>
         <Show
           when={props.data().access.length}
           fallback={
-            <p class="release-note">
-              No external access yet. Create a credential when a consumer needs it.
+            <p class="release-note m-0 max-w-[72ch] text-ink-muted font-normal">
+              {t("settingsOps.releaseNoExternalAccess")}
             </p>
           }
         >
-          <ul class="release-list">
+          <ul class="release-list list-none p-0 m-0 grid">
             <For each={props.data().access} keyed={(grant) => grant.id}>
               {(grant) => (
-                <li class="release-grant">
-                  <div class="release-section-heading">
+                <li class="release-grant grid gap-3 py-4 border-b border-line-subtle min-w-0">
+                  <div class="release-section-heading flex flex-wrap items-center justify-between gap-y-2 gap-x-4 min-w-0">
                     <div>
                       <strong>{grant().name}</strong>
-                      <p class="release-note">
-                        {grant().scope === "git" ? "Repository read" : "Package read"} ·{" "}
-                        {grant().state}
+                      <p class="release-note m-0 max-w-[72ch] text-ink-muted font-normal">
+                        {grant().scope === "git"
+                          ? t("settingsOps.releaseScopeGit")
+                          : t("settingsOps.releaseScopePackages")}{" "}
+                        · {t(grantStateKeys[grant().state])}
                       </p>
                     </div>
                     <Show when={grant().state !== "revoked"}>
-                      <div class="release-actions">
+                      <div class="release-actions flex flex-wrap items-center gap-y-2 gap-x-3 min-w-0">
                         <button
                           type="button"
-                          class="quiet-button"
-                          aria-label={`Rotate ${grant().name}`}
+                          class="quiet-button justify-self-start min-h-10 cursor-pointer max-[760px]:min-h-11"
+                          aria-label={t("settingsOps.releaseRotateGrantAria", {
+                            name: grant().name,
+                          })}
                           disabled={props.state.busy()}
                           onClick={(event) => {
                             props.state.setDialog({
@@ -126,12 +149,14 @@ export function ReleaseAccessPanel(props: {
                             focusDecision(event.currentTarget);
                           }}
                         >
-                          Rotate
+                          {t("settingsOps.releaseRotateBtn")}
                         </button>
                         <button
                           type="button"
-                          class="danger-button"
-                          aria-label={`Revoke ${grant().name}`}
+                          class="danger-button justify-self-start min-h-10 cursor-pointer max-[760px]:min-h-11"
+                          aria-label={t("settingsOps.releaseRevokeGrantAria", {
+                            name: grant().name,
+                          })}
                           disabled={props.state.busy()}
                           onClick={(event) => {
                             props.state.setDialog({
@@ -141,7 +166,7 @@ export function ReleaseAccessPanel(props: {
                             focusDecision(event.currentTarget);
                           }}
                         >
-                          Revoke
+                          {t("settingsOps.releaseRevokeBtn")}
                         </button>
                       </div>
                     </Show>
@@ -175,73 +200,79 @@ export function ReleaseAccessPanel(props: {
 
       <SettingsDialog
         open={props.active && createOpen()}
-        title="Create read access"
-        subtitle="Create a separate read-only credential for an external consumer."
+        title={t("settingsOps.releaseCreateAccessTitle")}
+        subtitle={t("settingsOps.releaseCreateAccessSubtitle")}
         closeDisabled={props.state.busy()}
         onClose={() => setCreateOpen(false)}
       >
         <form
+          class="grid gap-3! min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
             props.state.submitAccess();
           }}
         >
           <fieldset
-            class="release-fields"
+            class="release-fields grid gap-3 min-w-0 p-0 m-0 border-0"
             disabled={props.state.busy() || !props.data().configured}
           >
-            <div class="release-access-fields">
-              <label>
-                Access name
+            <div class="release-access-fields grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-y-3 gap-x-4 max-[760px]:grid-cols-[minmax(0,1fr)]">
+              <label class="grid gap-3 min-w-0">
+                {t("settingsOps.releaseAccessNameLabel")}
                 <input
+                  class="w-full placeholder:italic"
                   value={props.state.name()}
                   onInput={(event) => props.state.setName(event.currentTarget.value)}
                   maxlength={100}
                   required
-                  placeholder="Production image reader"
+                  placeholder={t("settingsOps.releaseAccessNamePlaceholder")}
                 />
               </label>
-              <label>
-                Read scope
+              <label class="grid gap-3 min-w-0">
+                {t("settingsOps.releaseReadScopeLabel")}
                 <select
+                  class="w-full"
                   value={props.state.scope()}
                   onChange={(event) =>
                     props.state.setScope(event.currentTarget.value as "git" | "packages")
                   }
                 >
-                  <option value="git">Project repository</option>
-                  <option value="packages">Project packages</option>
+                  <option value="git">{t("settingsOps.releaseScopeOptionGit")}</option>
+                  <option value="packages">{t("settingsOps.releaseScopeOptionPackages")}</option>
                 </select>
               </label>
             </div>
-            <p class="release-note">
+            <p class="release-note m-0 max-w-[72ch] text-ink-muted font-normal">
               {props.state.scope() === "git"
-                ? "Reads this Project's source, including all branches and history."
-                : "Reads all packages in this Project's private registry namespace."}
+                ? t("settingsOps.releaseScopeGitHelp")
+                : t("settingsOps.releaseScopePackagesHelp")}
             </p>
           </fieldset>
           <Show when={props.state.error()}>
-            <p role="alert" class="release-error">
+            <p
+              role="alert"
+              class="release-error m-0 max-w-[72ch] text-[color-mix(in_srgb,var(--color-danger)_70%,var(--color-ink))]"
+            >
               {props.state.error()}
             </p>
           </Show>
           <div class="control-actions">
             <button
               type="button"
-              class="quiet-button"
+              class="quiet-button justify-self-start min-h-10 cursor-pointer max-[760px]:min-h-11"
               disabled={props.state.busy()}
               onClick={() => setCreateOpen(false)}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="submit"
-              class="primary-button"
+              class="primary-button justify-self-start min-h-10 cursor-pointer max-[760px]:min-h-11"
               disabled={
                 props.state.busy() || !props.data().configured || !props.state.name().trim()
               }
             >
-              Create read access
+              {t("settingsOps.releaseCreateAccessTitle")}
             </button>
           </div>
         </form>

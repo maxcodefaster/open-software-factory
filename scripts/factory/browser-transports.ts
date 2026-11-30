@@ -116,6 +116,12 @@ export function browserProtocolDecision(call: BrowserNetworkCall): string | unde
   )
     return "Authenticated cluster Speech-to-Text capability probe and multipart audio upload.";
   if (
+    file === "apps/factory/src/ui/voice-input.tsx" &&
+    operation === "WebSocket" &&
+    args[0] === "wsURL.toString()"
+  )
+    return "Authenticated live PCM16 voice transcription stream (/api/voice/stream).";
+  if (
     file === "apps/factory/src/access/identity-settings.tsx" &&
     operation === "protocolRequest" &&
     args[1] === '"/api/auth/sign-in/sso"'

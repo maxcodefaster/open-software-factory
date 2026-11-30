@@ -1,9 +1,9 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { factoryIdentityClient } from "../auth-client";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { getAuthenticationState } from "../server-functions/access";
 import { type ServerValue, serverCall } from "../server-functions/result";
-import "./settings.css";
 
 export function FreshAuthentication(props: {
   active?: boolean | undefined;
@@ -34,10 +34,7 @@ export function FreshAuthentication(props: {
             props.onFresh?.(current.fresh);
           }
         } catch {
-          if (!disposed)
-            setError(
-              "Identity confirmation is unavailable. Reload before changing security settings.",
-            );
+          if (!disposed) setError(t("settingsCore.reauthUnavailable"));
         } finally {
           pending = false;
           if (refreshAgain && !disposed) {
@@ -75,7 +72,9 @@ export function FreshAuthentication(props: {
             password: password ?? "",
           });
       if (result.error)
-        throw new Error(plainErrorMessage(result.error.message ?? "Sign-in failed"));
+        throw new Error(
+          plainErrorMessage(result.error.message ?? t("settingsCore.reauthSignInFailed")),
+        );
       if (current.companySignIn && result.data?.url) location.assign(result.data.url);
       else {
         const current = await serverCall(getAuthenticationState({ data: [] }));
@@ -83,22 +82,25 @@ export function FreshAuthentication(props: {
         props.onFresh?.(current.fresh);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? plainErrorMessage(cause.message) : "Sign-in failed");
+      setError(
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsCore.reauthSignInFailed"),
+      );
     } finally {
       setBusy(false);
     }
   }
   return (
     <Show when={state() && !state()?.fresh}>
-      <section class="access-reauth" aria-label="Confirm your identity">
-        <h3>Confirm your identity</h3>
-        <p class="model-settings-note">
-          Sign in again before changing security settings. Your work and Agents keep running.
-        </p>
+      <section class="access-reauth grid gap-3 min-w-0" aria-label={t("settingsCore.reauthTitle")}>
+        <h3 class="m-0 text-md font-medium">{t("settingsCore.reauthTitle")}</h3>
+        <p class="model-settings-note">{t("settingsCore.reauthDescription")}</p>
         <Show
           when={state()?.companySignIn}
           fallback={
             <form
+              class="grid gap-3 min-w-0 in-[.access-settings]:mt-3"
               onSubmit={(event) => {
                 event.preventDefault();
                 const form = event.currentTarget;
@@ -107,7 +109,7 @@ export function FreshAuthentication(props: {
               }}
             >
               <label class="control-field">
-                Password
+                {t("settingsCore.reauthPasswordLabel")}
                 <input
                   name="password"
                   type="password"
@@ -116,23 +118,23 @@ export function FreshAuthentication(props: {
                   disabled={busy()}
                 />
               </label>
-              <button type="submit" class="quiet-button" disabled={busy()}>
-                Confirm identity
+              <button type="submit" class="quiet-button justify-self-end" disabled={busy()}>
+                {t("settingsCore.reauthConfirmButton")}
               </button>
             </form>
           }
         >
           <button
             type="button"
-            class="quiet-button"
+            class="quiet-button in-[.access-settings]:mt-2"
             disabled={busy()}
             onClick={() => void signIn()}
           >
-            Continue with company account
+            {t("settingsCore.reauthCompanyButton")}
           </button>
         </Show>
         <Show when={error()}>
-          <p role="alert" class="error">
+          <p role="alert" class="error m-0 text-danger text-sm">
             {error()}
           </p>
         </Show>

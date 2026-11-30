@@ -5,6 +5,7 @@ import { observeAgentActivity } from "../agent-activity-stream";
 import type { Change, RequirementRevision, Ticket } from "../change/contracts";
 import { plainErrorMessage } from "../command-error";
 import type { DeliveryView } from "../delivery/contracts";
+import { t } from "../i18n/client";
 import type { createKnowledgeState } from "../knowledge/state";
 import { unavailableLink } from "../navigation/desktop";
 import type { ConversationView } from "../project-agent/contracts";
@@ -333,7 +334,7 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
       dependencies.setSyncError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Factory updates are unavailable",
+          : t("desktop.errFactoryUpdatesUnavailable"),
       ),
   });
 
@@ -363,7 +364,7 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
       dependencies.setSyncError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Ticket updates are unavailable",
+          : t("desktop.errTicketUpdatesUnavailable"),
       ),
   );
 
@@ -386,7 +387,7 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
       dependencies.setSyncError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Conversation updates are unavailable",
+          : t("desktop.errConversationUpdatesUnavailable"),
       ),
   );
 
@@ -403,7 +404,9 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
     },
     (cause) =>
       dependencies.setSyncError(
-        cause instanceof Error ? plainErrorMessage(cause.message) : "Wiki updates are unavailable",
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("desktop.errWikiUpdatesUnavailable"),
       ),
   );
 
@@ -515,7 +518,7 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
       dependencies.setError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Browser recovery is unavailable.",
+          : t("desktop.errBrowserRecoveryUnavailable"),
       );
     }
     dependencies.publishConversation(value ?? undefined);
@@ -538,7 +541,9 @@ export function createDesktopReads(dependencies: DesktopReadsDependencies) {
     // observedContext defines the subscription; refresh is a scoped read action.
     void untrack(refreshServerState).catch((cause) =>
       dependencies.setSyncError(
-        cause instanceof Error ? plainErrorMessage(cause.message) : "Shared updates could not load",
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("desktop.errSharedUpdatesCouldNotLoad"),
       ),
     );
   });

@@ -7,13 +7,14 @@ import {
   type ProjectModelSettings as ProjectSettings,
 } from "#conversation-domain/model-inheritance";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import {
   getProjectModels,
   savePersonalModels,
   saveProjectModels,
 } from "../server-functions/models";
 import { serverCall } from "../server-functions/result";
-import { SettingsCard } from "../ui/settings-controls";
+import { SettingsCard, SettingsCardSkeleton } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 
 export function ProjectModelSettings(props: {
@@ -47,7 +48,9 @@ export function ProjectModelSettings(props: {
     } catch (cause) {
       if (!disposed)
         setError(
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Could not load models",
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("settingsCore.modelsLoadFailed"),
         );
     } finally {
       if (!disposed) setBusy(false);
@@ -75,7 +78,9 @@ export function ProjectModelSettings(props: {
     } catch (cause) {
       if (!disposed)
         setError(
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Could not save models",
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("settingsCore.modelsSaveFailed"),
         );
     } finally {
       if (!disposed) setBusy(false);
@@ -123,7 +128,10 @@ export function ProjectModelSettings(props: {
       };
     },
   );
-  const roleLabel = (role: ModelRole) => (role === "planning" ? "Investigate & Plan" : "Build");
+  const roleLabel = (role: ModelRole) =>
+    role === "planning"
+      ? t("settingsCore.modelsRoleInvestigatePlan")
+      : t("settingsCore.modelsRoleBuild");
   const allowedFor = (current: InheritedModelSettingsView, role: ModelRole) =>
     management()
       ? current.system.rules[role].models.filter((id) => current.system.models.includes(id))
@@ -134,35 +142,46 @@ export function ProjectModelSettings(props: {
       : !current.effective[role].allowOverride;
 
   return (
-    <div class="model-settings-body">
+    <div class="model-settings-body mx-auto w-full max-w-[calc(var(--settings-canvas-max,52rem)+2*var(--settings-canvas-inline,calc(var(--space-6)+var(--space-1))))] px-[var(--settings-canvas-inline,calc(var(--space-6)+var(--space-1)))] pt-4 pb-8 max-[760px]:px-4 max-[760px]:pt-3 max-[760px]:pb-5">
       <Show
         when={view()}
         fallback={
-          <div class="settings-loading-skeleton" role="status">
-            {busy() ? "Loading models…" : "Models could not be loaded."}
-          </div>
+          <Show
+            when={busy()}
+            fallback={
+              <p class="model-settings-error" role="status">
+                {t("settingsCore.modelsLoadUnavailable")}
+              </p>
+            }
+          >
+            <SettingsCardSkeleton rows={2} hasFooter label={t("settingsCore.modelsLoading")} />
+          </Show>
         }
       >
         {(current) => (
           <>
-            <form onSubmit={(event) => void save(event)}>
+            <form class="grid gap-3" onSubmit={(event) => void save(event)}>
               <SettingsCard
-                title={management() ? "Project model defaults" : "Personal model overrides"}
+                title={
+                  management()
+                    ? t("settingsCore.modelsProjectDefaultsTitle")
+                    : t("settingsCore.modelsPersonalOverridesTitle")
+                }
                 description={
                   management()
-                    ? "Default models for this Project. Unset values inherit from Factory."
-                    : "Your preferred models for new work. Unset values follow inherited defaults."
+                    ? t("settingsCore.modelsProjectDefaultsDescription")
+                    : t("settingsCore.modelsPersonalOverridesDescription")
                 }
                 footerHint={
                   <span role="status">
                     {saved()
-                      ? "Model settings saved."
-                      : "Applies to new work; running builds keep their original model."}
+                      ? t("settingsCore.modelsSettingsSaved")
+                      : t("settingsCore.modelsAppliesNewWork")}
                   </span>
                 }
                 footer={
                   <button type="submit" class="primary-button" disabled={busy() || !dirty()}>
-                    {busy() ? "Saving…" : "Save models"}
+                    {busy() ? t("common.saving") : t("settingsCore.modelsSaveButton")}
                   </button>
                 }
               >
@@ -174,31 +193,35 @@ export function ProjectModelSettings(props: {
                         management() ? current().projectEffective[role] : current().effective[role];
                       const allowed = () => allowedFor(current(), role);
                       const locked = () => lockedFor(current(), role);
+                      const sourceLabel = () =>
+                        effective().source === "personal"
+                          ? t("settingsCore.modelsSourcePersonal")
+                          : effective().source === "project"
+                            ? t("settingsCore.modelsSourceProject")
+                            : t("settingsCore.modelsSourceFactory");
                       return (
                         <section
                           class="settings-row model-role-row"
-                          aria-label={`${label()} configuration`}
+                          aria-label={t("settingsCore.modelsRoleConfigAria", { role: label() })}
                         >
                           <div class="settings-row-copy">
                             <label for={`${role}-project-model`}>
                               <strong>{label()}</strong>
                             </label>
-                            <div class="model-effective">
-                              <span>{effective().modelId}</span>
-                              <small>
-                                ·{" "}
-                                {effective().source === "personal"
-                                  ? "My selection"
-                                  : effective().source === "project"
-                                    ? "Project default"
-                                    : "Factory default"}
-                                {!effective().available ? " · unavailable" : ""}
+                            <div class="model-effective flex flex-wrap items-baseline gap-2 [overflow-wrap:anywhere]">
+                              <span class="text-xs text-ink-muted">{effective().modelId}</span>
+                              <small class="text-xs text-ink-muted">
+                                {effective().available
+                                  ? t("settingsCore.modelsSourceLine", { source: sourceLabel() })
+                                  : t("settingsCore.modelsSourceUnavailableLine", {
+                                      source: sourceLabel(),
+                                    })}
                               </small>
                             </div>
                             <Show when={locked()}>
                               <small>
                                 {management()
-                                  ? "Locked by Factory policy"
+                                  ? t("settingsCore.modelsLockedByFactory")
                                   : effective().lockedReason}
                               </small>
                             </Show>
@@ -206,19 +229,23 @@ export function ProjectModelSettings(props: {
                               <small>{effective().ignoredReason}</small>
                             </Show>
                           </div>
-                          <div class="settings-row-control model-selection">
+                          <div class="settings-row-control model-selection flex items-center gap-2">
                             <select
                               id={`${role}-project-model`}
                               value={selection(role) ?? ""}
                               disabled={busy() || locked()}
                               onChange={(event) => select(role, event.currentTarget.value || null)}
                             >
-                              <option value="">Use inherited default</option>
+                              <option value="">
+                                {t("settingsCore.modelsUseInheritedDefault")}
+                              </option>
                               <Show
                                 when={selection(role) && !allowed().includes(selection(role) ?? "")}
                               >
                                 <option value={selection(role) ?? ""}>
-                                  {selection(role)} · no longer permitted
+                                  {t("settingsCore.modelsNoLongerPermitted", {
+                                    model: selection(role) ?? "",
+                                  })}
                                 </option>
                               </Show>
                               <For each={allowed()}>{(id) => <option value={id}>{id}</option>}</For>
@@ -228,9 +255,9 @@ export function ProjectModelSettings(props: {
                               class="quiet-button"
                               disabled={busy() || selection(role) == null}
                               onClick={() => select(role, null)}
-                              aria-label={`Reset ${label()}`}
+                              aria-label={t("settingsCore.modelsResetRoleAria", { role: label() })}
                             >
-                              Reset
+                              {t("common.reset")}
                             </button>
                             <Show when={management()}>
                               <button
@@ -239,7 +266,7 @@ export function ProjectModelSettings(props: {
                                 disabled={busy()}
                                 onClick={() => setPermissionsRole(role)}
                               >
-                                Permissions
+                                {t("settingsCore.modelsPermissionsButton")}
                               </button>
                             </Show>
                           </div>
@@ -255,9 +282,11 @@ export function ProjectModelSettings(props: {
               open={props.active !== false && Boolean(permissionsRole()) && management()}
               title={(() => {
                 const role = permissionsRole();
-                return role ? `${roleLabel(role)} permissions` : "Permissions";
+                return role
+                  ? t("settingsCore.modelsRolePermissionsTitle", { role: roleLabel(role) })
+                  : t("settingsCore.modelsPermissionsButton");
               })()}
-              subtitle="Choose which models developers in this project can select. Click Save models to save changes."
+              subtitle={t("settingsCore.modelsProjectPermissionsSubtitle")}
               onClose={() => setPermissionsRole(undefined)}
               footer={
                 <button
@@ -265,7 +294,7 @@ export function ProjectModelSettings(props: {
                   class="primary-button"
                   onClick={() => setPermissionsRole(undefined)}
                 >
-                  Apply to draft
+                  {t("settingsCore.applyToDraft")}
                 </button>
               }
             >
@@ -274,8 +303,8 @@ export function ProjectModelSettings(props: {
                   const allowed = () => allowedFor(current(), role());
                   const locked = () => lockedFor(current(), role());
                   return (
-                    <div class="model-policy">
-                      <label class="model-checkbox">
+                    <div class="model-policy grid gap-3 text-sm text-ink-muted">
+                      <label class="model-checkbox flex items-center gap-2 font-sans text-sm tracking-normal normal-case [overflow-wrap:anywhere] pointer-coarse:min-h-[var(--touch-target)]">
                         <input
                           type="checkbox"
                           checked={project()?.[role()].allowOverride !== false}
@@ -290,13 +319,15 @@ export function ProjectModelSettings(props: {
                             setSaved(false);
                           }}
                         />
-                        Allow personal overrides
+                        {t("settingsCore.modelsAllowPersonalOverrides")}
                       </label>
-                      <fieldset>
-                        <legend>Permitted models</legend>
+                      <fieldset class="m-0 grid gap-2 rounded-sm border border-line-subtle bg-card px-4 py-3">
+                        <legend class="px-1 text-xs font-semibold text-ink-muted">
+                          {t("settingsCore.modelsPermittedModels")}
+                        </legend>
                         <For each={allowed()}>
                           {(id) => (
-                            <label class="model-checkbox">
+                            <label class="model-checkbox flex items-center gap-2 font-sans text-sm tracking-normal normal-case [overflow-wrap:anywhere] pointer-coarse:min-h-[var(--touch-target)]">
                               <input
                                 type="checkbox"
                                 disabled={busy()}
@@ -326,7 +357,7 @@ export function ProjectModelSettings(props: {
                       </fieldset>
                       <button
                         type="button"
-                        class="quiet-button"
+                        class="quiet-button justify-self-start"
                         disabled={busy()}
                         onClick={() => {
                           setProject((previous) =>
@@ -340,7 +371,7 @@ export function ProjectModelSettings(props: {
                           setSaved(false);
                         }}
                       >
-                        Reset {roleLabel(role())} rules to Factory defaults
+                        {t("settingsCore.modelsResetRoleRules", { role: roleLabel(role()) })}
                       </button>
                     </div>
                   );
@@ -351,10 +382,10 @@ export function ProjectModelSettings(props: {
         )}
       </Show>
       <Show when={error()}>
-        <div class="model-settings-error">
+        <div class="model-settings-error mt-4 text-sm text-danger">
           <p role="alert">{error()}</p>
           <button type="button" class="quiet-button" disabled={busy()} onClick={() => void load()}>
-            Reload settings
+            {t("settingsCore.reloadSettings")}
           </button>
         </div>
       </Show>

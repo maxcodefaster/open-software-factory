@@ -48,6 +48,7 @@ export type ServerConfig = {
   readonly fallbackModelConfigured: boolean;
   readonly voiceTranscription?: {
     readonly url: string;
+    readonly realtimeURL?: string;
     readonly model: string;
     readonly apiKey?: string;
     readonly mode: "cluster" | "external";
@@ -95,9 +96,11 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const webhookSecret = env["FACTORY_WIKI_WEBHOOK_SECRET"];
   const helmRelease = env["FACTORY_HELM_RELEASE"];
   const rawVoiceURL = env["FACTORY_VOICE_TRANSCRIPTION_URL"]?.trim();
+  const rawVoiceRealtimeURL = env["FACTORY_VOICE_REALTIME_URL"]?.trim();
   const voiceTranscription = rawVoiceURL
     ? {
         url: new URL(rawVoiceURL).toString(),
+        ...(rawVoiceRealtimeURL ? { realtimeURL: new URL(rawVoiceRealtimeURL).toString() } : {}),
         model: env["FACTORY_VOICE_TRANSCRIPTION_MODEL"]?.trim() || "Systran/faster-whisper-base",
         ...(env["FACTORY_VOICE_TRANSCRIPTION_API_KEY"]?.trim()
           ? { apiKey: env["FACTORY_VOICE_TRANSCRIPTION_API_KEY"].trim() }

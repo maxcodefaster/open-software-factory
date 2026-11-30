@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { formatPlural, t } from "./i18n/client";
 import { Icon, type IconName } from "./icon";
 
 type DockIcon = Extract<IconName, "home" | "knowledge" | "ticket" | "ide" | "preview" | "inbox">;
@@ -15,17 +16,24 @@ export function DockButton(props: {
   onMinimize?(): void;
 }) {
   const attention = () =>
-    props.count === 1 ? "1 item needs your attention" : `${props.count} items need your attention`;
+    formatPlural(props.count ?? 0, {
+      one: "common.dockAttentionOne",
+      other: "common.dockAttentionOther",
+    });
   return (
     <button
       type="button"
-      aria-label={props.count ? `${props.label}, ${attention()}` : props.label}
+      aria-label={
+        props.count
+          ? t("common.dockLabelWithAttention", { label: props.label, attention: attention() })
+          : props.label
+      }
       aria-pressed={props.active ? "true" : "false"}
       data-tooltip={
         props.disabled
-          ? `${props.label} waits for a ready runtime`
+          ? t("common.dockWaitsForRuntime", { label: props.label })
           : props.count
-            ? `${props.label}, ${attention()}`
+            ? t("common.dockLabelWithAttention", { label: props.label, attention: attention() })
             : props.label
       }
       disabled={props.disabled}

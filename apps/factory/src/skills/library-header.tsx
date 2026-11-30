@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
+import { formatPlural, t } from "../i18n/client";
 import { Icon } from "../icon";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
 import type { SkillFilters } from "./gallery-state";
@@ -15,21 +16,15 @@ export function SkillLibraryHeader(props: {
   navigation?: JSX.Element;
   busy: boolean;
   hasDraft: boolean;
-  canManage: boolean;
   managing: boolean;
   filters: SkillFilters;
   filtersOpen: boolean;
-  actionsOpen: boolean;
   filterID: string;
-  onActionMenuRef: (element: HTMLDivElement) => void;
-  onActionTriggerRef: (element: HTMLButtonElement) => void;
+  onImportButtonRef: (element: HTMLButtonElement) => void;
   onNewButtonRef: (element: HTMLButtonElement) => void;
   onFilterRootRef: (element: HTMLDivElement) => void;
   onFilterButtonRef: (element: HTMLButtonElement) => void;
-  onToggleActions: () => void;
-  onCloseActions: () => void;
   onOpenImport: () => void;
-  onEnterManage: () => void;
   onAddSkill: () => void;
   onUpdateFilters: (patch: Partial<SkillFilters>) => void;
   onToggleFilters: () => void;
@@ -37,77 +32,44 @@ export function SkillLibraryHeader(props: {
 }) {
   const filterCount = () => activeSkillFilterCount(props.filters);
   return (
-    <header class="skill-library-heading workspace-heading" hidden={props.hidden}>
-      <div class="skill-library-title workspace-heading-title">
-        <h2>Skills</h2>
+    <header
+      class="skill-library-heading workspace-heading relative mb-3 items-center @max-[760px]/skill-library:mb-4 [&[hidden]]:hidden!"
+      hidden={props.hidden}
+    >
+      <div class="skill-library-title workspace-heading-title flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 class="leading-[var(--leading-label)] @max-[760px]/skill-library:text-[24px]">
+          {t("settingsOps.skillsTitle")}
+        </h2>
         <Show when={props.browsing}>
-          <span class="skill-result-count" aria-live="polite">
+          <span
+            class="skill-result-count text-xs tabular-nums whitespace-nowrap text-ink-muted"
+            aria-live="polite"
+          >
             {props.hasView
-              ? `${props.entryCount} ${props.entryCount === 1 ? "skill" : "skills"}`
+              ? formatPlural(props.entryCount, {
+                  one: "settingsOps.skillsCountOne",
+                  other: "settingsOps.skillsCountOther",
+                })
               : ""}
           </span>
         </Show>
       </div>
-      <WorkspaceActionBar label="Skills library actions" leading={props.navigation}>
-        <div class="skill-action-menu" ref={props.onActionMenuRef}>
+      <WorkspaceActionBar
+        label={t("settingsOps.skillsLibraryActionsAria")}
+        leading={props.navigation}
+      >
+        <Show when={props.browsing}>
           <button
+            ref={props.onImportButtonRef}
             type="button"
-            class="workspace-action workspace-menu-trigger"
-            aria-label="Library actions"
-            aria-haspopup="menu"
-            aria-expanded={props.actionsOpen ? "true" : "false"}
-            ref={props.onActionTriggerRef}
-            onClick={props.onToggleActions}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && props.actionsOpen) {
-                event.preventDefault();
-                event.stopPropagation();
-                props.onCloseActions();
-              }
-            }}
+            class="workspace-action"
+            disabled={props.busy || props.hasDraft}
+            title={props.hasDraft ? t("settingsOps.skillsImportDraftBlockedTitle") : undefined}
+            onClick={props.onOpenImport}
           >
-            <Icon name="more" />
+            {t("settingsOps.skillsImportBtn")}
           </button>
-          <Show when={props.actionsOpen}>
-            <div
-              class="skill-action-options"
-              role="menu"
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  props.onCloseActions();
-                  event.currentTarget
-                    .closest(".skill-action-menu")
-                    ?.querySelector<HTMLButtonElement>("button")
-                    ?.focus();
-                }
-              }}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                class="quiet-button"
-                disabled={props.busy || props.hasDraft || !props.browsing}
-                title={props.hasDraft ? "Finish or discard your draft before importing" : undefined}
-                onClick={props.onOpenImport}
-              >
-                Import
-              </button>
-              <Show when={props.canManage}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="quiet-button"
-                  disabled={!props.browsing}
-                  onClick={props.onEnterManage}
-                >
-                  Manage
-                </button>
-              </Show>
-            </div>
-          </Show>
-        </div>
+        </Show>
         <button
           ref={props.onNewButtonRef}
           type="button"
@@ -117,17 +79,18 @@ export function SkillLibraryHeader(props: {
           disabled={props.busy || props.importing}
           onClick={props.onAddSkill}
         >
-          {props.hasDraft ? "Resume draft" : "Add skill"}
+          {props.hasDraft ? t("settingsOps.resumeDraft") : t("settingsOps.skillsAddBtn")}
         </button>
       </WorkspaceActionBar>
-      <div class="skill-library-tools workspace-heading-meta">
+      <div class="skill-library-tools workspace-heading-meta flex min-w-0 items-center justify-end gap-2 @max-[760px]/skill-library:grid @max-[760px]/skill-library:grid-cols-[minmax(0,1fr)_auto] @max-[760px]/skill-library:justify-stretch">
         <Show when={props.browsing}>
-          <label class="skill-search">
+          <label class="skill-search relative w-[clamp(150px,16vw,200px)] shrink @max-[760px]/skill-library:w-full [&_svg]:pointer-events-none [&_svg]:absolute [&_svg]:top-1/2 [&_svg]:left-3 [&_svg]:size-4! [&_svg]:shrink-0 [&_svg]:-translate-y-1/2 [&_svg]:text-ink-muted">
             <Icon name="search" />
             <input
               type="search"
-              aria-label="Search skills"
-              placeholder="Find a skill"
+              class="h-[34px] min-h-[34px]! w-full pl-9 font-normal placeholder:text-ink-muted @max-[440px]/skill-library:h-[38px] @max-[440px]/skill-library:text-lg pointer-coarse:min-h-11!"
+              aria-label={t("settingsOps.skillsSearchAria")}
+              placeholder={t("settingsOps.skillsSearchPlaceholder")}
               value={props.filters.query}
               onInput={(event) => props.onUpdateFilters({ query: event.currentTarget.value })}
             />
@@ -136,7 +99,7 @@ export function SkillLibraryHeader(props: {
             <button
               ref={props.onFilterButtonRef}
               type="button"
-              class="workspace-action skill-filter-toggle"
+              class="workspace-action skill-filter-toggle whitespace-nowrap"
               aria-expanded={props.filtersOpen ? "true" : "false"}
               aria-controls={props.filterID}
               onClick={props.onToggleFilters}
@@ -148,12 +111,17 @@ export function SkillLibraryHeader(props: {
                 }
               }}
             >
-              Filter
-              {filterCount() > 0 ? ` · ${filterCount()}` : ""}
+              {filterCount() > 0
+                ? t("settingsOps.filterWithCount", { count: filterCount() })
+                : t("settingsOps.filter")}
             </button>
-            <div class="skill-filter-options" id={props.filterID} hidden={!props.filtersOpen}>
+            <div
+              class="skill-filter-options glass-document-popover absolute top-[calc(100%+var(--space-2))] right-0 z-[var(--layer-panel)] grid w-[min(280px,100cqw)] gap-3 rounded-sm p-3 shadow-float [&[hidden]]:hidden! [&_select]:w-full"
+              id={props.filterID}
+              hidden={!props.filtersOpen}
+            >
               <label>
-                Ownership
+                {t("settingsOps.filterOwnership")}
                 <select
                   value={props.filters.owner}
                   onChange={(event) =>
@@ -162,16 +130,16 @@ export function SkillLibraryHeader(props: {
                     })
                   }
                 >
-                  <option value="all">All owners</option>
+                  <option value="all">{t("settingsOps.filterAllOwners")}</option>
                   <Show when={!props.managing}>
-                    <option value="personal">Only me</option>
+                    <option value="personal">{t("settingsOps.scopeOnlyMe")}</option>
                   </Show>
-                  <option value="project">Project</option>
-                  <option value="system">Factory</option>
+                  <option value="project">{t("settingsOps.scopeProject")}</option>
+                  <option value="system">{t("settingsOps.scopeFactory")}</option>
                 </select>
               </label>
               <label>
-                Work type
+                {t("settingsOps.filterWorkType")}
                 <select
                   value={props.filters.role}
                   onChange={(event) =>
@@ -180,13 +148,13 @@ export function SkillLibraryHeader(props: {
                     })
                   }
                 >
-                  <option value="all">All work types</option>
-                  <option value="planning">Investigate &amp; Plan</option>
-                  <option value="build">Build</option>
+                  <option value="all">{t("settingsOps.filterAllWorkTypes")}</option>
+                  <option value="planning">{t("settingsOps.rolePlanning")}</option>
+                  <option value="build">{t("settingsOps.roleBuild")}</option>
                 </select>
               </label>
               <label>
-                Availability
+                {t("settingsOps.skillsFilterAvailability")}
                 <select
                   value={props.filters.availability}
                   onChange={(event) =>
@@ -195,11 +163,11 @@ export function SkillLibraryHeader(props: {
                     })
                   }
                 >
-                  <option value="all">Any availability</option>
-                  <option value="enabled">Enabled</option>
-                  <option value="disabled">Off</option>
-                  <option value="required">Required</option>
-                  <option value="updates">Updates available</option>
+                  <option value="all">{t("settingsOps.skillsFilterAnyAvailability")}</option>
+                  <option value="enabled">{t("common.enabled")}</option>
+                  <option value="disabled">{t("settingsOps.skillsAvailabilityOff")}</option>
+                  <option value="required">{t("settingsOps.optionRequired")}</option>
+                  <option value="updates">{t("settingsOps.skillsFilterUpdatesAvailable")}</option>
                 </select>
               </label>
             </div>

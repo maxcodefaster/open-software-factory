@@ -1,10 +1,18 @@
 import { createSignal, For, Show } from "solid-js";
 import type { LearningView } from "#conversation-domain/learning";
+import { formatDateTime, formatNumber, formatPlural, t } from "../i18n/client";
 import { SettingsDialog } from "../ui/settings-dialog";
 
 type Application = LearningView["applications"][number];
 type Comparison = LearningView["comparisons"][number];
 type Review = LearningView["reviews"][number];
+
+const WORK_NOTE_CLASS =
+  "work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted";
+const WORK_EDIT_PASSAGES_CLASS =
+  "work-edit-passages my-2 grid grid-cols-2 gap-3 max-[760px]:grid-cols-1 [&>section]:min-w-0 [&_h5]:m-0 [&_h5]:mb-2 [&_h5]:text-sm [&_h5]:font-medium [&_pre]:m-0 [&_pre]:max-h-[22rem] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:bg-code [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-[var(--leading-body)] [&_pre]:text-ink";
+const WORK_EVIDENCE_CASE_CLASS =
+  "work-evidence-case my-4 focus:outline-2 focus:outline-offset-4 focus:outline-focus [&_details]:focus:outline-2 [&_details]:focus:outline-offset-4 [&_details]:focus:outline-focus [&_:is(h4,h5)]:m-0 [&_:is(h4,h5)]:mb-2 [&_:is(h4,h5)]:text-sm [&_:is(h4,h5)]:font-medium [&_pre]:max-h-[24rem] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:bg-code [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-[var(--leading-body)]";
 
 function AppliedImprovements(props: {
   view: LearningView;
@@ -15,53 +23,68 @@ function AppliedImprovements(props: {
 
   return (
     <Show when={props.view.applications.length}>
-      <section class="settings-section work-applied" aria-label="Applied improvements">
+      <section
+        class="settings-section work-applied my-4 [&>h4]:m-0 [&>h4]:mb-2 [&>h4]:text-sm [&>h4]:font-medium"
+        aria-label={t("knowledge.learningAppliedImprovementsAria")}
+      >
         <div class="settings-section-header">
           <div>
-            <h4>Applied changes</h4>
-            <p>
-              Publication is recorded separately from impact. No measured improvement is claimed
-              here.
-            </p>
+            <h3>{t("knowledge.learningAppliedChanges")}</h3>
+            <p>{t("knowledge.learningAppliedChangesDesc")}</p>
           </div>
         </div>
-        <ol class="work-proposals">
+        <ol class="work-proposals my-3 list-none p-0 [&_p]:m-0 [&_p]:max-w-[72ch] [&_p]:leading-[var(--leading-body)]">
           <For each={props.view.applications}>
             {(application) => (
-              <li tabindex="-1" id={`work-application-${application.id}`} class="work-application">
-                <div class="work-proposal-heading">
-                  <h4>{application.title}</h4>
-                  <span>{application.state === "reverted" ? "Reverted" : "Applied"}</span>
+              <li
+                tabindex="-1"
+                id={`work-application-${application.id}`}
+                class="work-application grid gap-2 border-t border-line-subtle py-3 focus:outline-2 focus:outline-offset-4 focus:outline-focus [&>button]:justify-self-start"
+              >
+                <div class="work-proposal-heading flex items-baseline justify-between gap-3 [&>span]:text-xs [&>span]:text-ink-muted">
+                  <h4 class="m-0 mb-2 text-sm font-medium">{application.title}</h4>
+                  <span>
+                    {application.state === "reverted"
+                      ? t("knowledge.learningStateReverted")
+                      : t("knowledge.learningStateApplied")}
+                  </span>
                 </div>
-                <p class="work-note">
-                  {application.targetScope === "system"
-                    ? "Factory"
-                    : application.targetScope === "personal"
-                      ? "Personal"
-                      : application.targetScope === "project"
-                        ? "Project"
-                        : "Exact"}{" "}
-                  {application.target.kind} · {application.targetLabel ?? "Resource"} · version{" "}
-                  {application.appliedVersion} · {new Date(application.createdAt).toLocaleString()}
+                <p class={WORK_NOTE_CLASS}>
+                  {t("knowledge.learningAppliedMeta", {
+                    scope:
+                      application.targetScope === "system"
+                        ? t("knowledge.learningScopeFactory")
+                        : application.targetScope === "personal"
+                          ? t("knowledge.learningScopePersonal")
+                          : application.targetScope === "project"
+                            ? t("knowledge.learningScopeProject")
+                            : t("knowledge.learningScopeExact"),
+                    kind: application.target.kind,
+                    label: application.targetLabel ?? t("knowledge.learningResourceLabel"),
+                    version: application.appliedVersion,
+                    date: formatDateTime(application.createdAt),
+                  })}
                 </p>
-                <p class="work-note">
+                <p class={WORK_NOTE_CLASS}>
                   {application.automatic
-                    ? "Adopted under saved permission after a matched text replay."
-                    : "Applied by an explicit human decision."}
+                    ? t("knowledge.learningAdoptedAuto")
+                    : t("knowledge.learningAppliedHuman")}
                   {application.automaticRecovery
-                    ? " Reverted after a matched recovery comparison."
+                    ? ` ${t("knowledge.learningRevertedRecovery")}`
                     : ""}{" "}
-                  Later use: {application.subsequent.sampled} sampled ·{" "}
-                  {application.subsequent.reviewed} reviewed · {application.subsequent.problems}{" "}
-                  with problems.
+                  {t("knowledge.learningLaterUse", {
+                    sampled: formatNumber(application.subsequent.sampled),
+                    reviewed: formatNumber(application.subsequent.reviewed),
+                    problems: formatNumber(application.subsequent.problems),
+                  })}
                 </p>
-                <div class="work-proposal-actions">
+                <div class="work-proposal-actions flex flex-wrap gap-3">
                   <button
                     type="button"
                     class="quiet-button"
                     onClick={() => setInspecting(application)}
                   >
-                    Inspect edit &amp; sampled uses
+                    {t("knowledge.learningInspectEditUses")}
                   </button>
                   <Show when={application.state === "applied" && application.canRevert}>
                     <button
@@ -72,7 +95,7 @@ function AppliedImprovements(props: {
                         props.onRollback?.(application.id, application.appliedRevisionId)
                       }
                     >
-                      Undo this edit
+                      {t("knowledge.learningUndoEdit")}
                     </button>
                   </Show>
                 </div>
@@ -83,10 +106,7 @@ function AppliedImprovements(props: {
                     application.target.kind === "knowledge"
                   }
                 >
-                  <p class="work-note">
-                    Check the previous text against current sources before restoring Knowledge. Do
-                    not restore a disproven fact.
-                  </p>
+                  <p class={WORK_NOTE_CLASS}>{t("knowledge.learningRevertKnowledgeWarning")}</p>
                 </Show>
               </li>
             )}
@@ -95,62 +115,69 @@ function AppliedImprovements(props: {
 
         <SettingsDialog
           open={Boolean(inspecting())}
-          title={inspecting()?.title ?? "Applied edit"}
-          subtitle="Accepted edit, revision, and later sampled uses"
+          title={inspecting()?.title ?? t("knowledge.learningAppliedEditTitle")}
+          subtitle={t("knowledge.learningAppliedEditSubtitle")}
           wide
           onClose={() => setInspecting(undefined)}
           footer={
             <button type="button" class="primary-button" onClick={() => setInspecting(undefined)}>
-              Done
+              {t("common.done")}
             </button>
           }
         >
           <Show when={inspecting()}>
             {(application) => (
               <>
-                <p class="work-note">
-                  Target <code>{application().target.id}</code> · Revision{" "}
+                <p class={WORK_NOTE_CLASS}>
+                  {t("knowledge.learningTargetLabel")} <code>{application().target.id}</code> ·{" "}
+                  {t("knowledge.learningRevisionLabel")}{" "}
                   <code>{application().appliedRevisionId}</code>
                 </p>
-                <div class="work-edit-passages">
-                  <section aria-label="Previous passage">
-                    <h5>Before</h5>
+                <div class={WORK_EDIT_PASSAGES_CLASS}>
+                  <section aria-label={t("knowledge.learningPreviousPassage")}>
+                    <h5>{t("knowledge.learningBefore")}</h5>
                     <pre>{application().edit.before}</pre>
                   </section>
-                  <section aria-label="Accepted passage">
-                    <h5>After</h5>
+                  <section aria-label={t("knowledge.learningAcceptedPassage")}>
+                    <h5>{t("knowledge.learningAfter")}</h5>
                     <pre>{application().edit.after}</pre>
                   </section>
                 </div>
                 <Show when={application().subsequent.cases.length}>
-                  <section class="work-later-uses" aria-label="Latest sampled uses">
+                  <section
+                    class="work-later-uses"
+                    aria-label={t("knowledge.learningLatestSampledUses")}
+                  >
                     <h4>
-                      Latest sampled uses · {application().subsequent.cases.length} of{" "}
-                      {application().subsequent.sampled}
+                      {t("knowledge.learningLatestSampledUsesCount", {
+                        shown: formatNumber(application().subsequent.cases.length),
+                        total: formatNumber(application().subsequent.sampled),
+                      })}
                     </h4>
-                    <p class="work-note">
-                      These cases record exact revision{" "}
+                    <p class={WORK_NOTE_CLASS}>
+                      {t("knowledge.learningCasesExactRevisionPrefix")}{" "}
                       <code>{application().appliedRevisionId}</code>.
                     </p>
                     <For each={application().subsequent.cases}>
                       {(use) => (
-                        <article class="work-evidence-case">
+                        <article class={WORK_EVIDENCE_CASE_CLASS}>
                           <h5>
-                            {use.source.activity} · {use.verdict?.fulfillment ?? "Not reviewed"} ·{" "}
+                            {use.source.activity} ·{" "}
+                            {use.verdict?.fulfillment ?? t("knowledge.learningNotReviewed")} ·{" "}
                             <code>{use.source.id}</code>
                           </h5>
-                          <p>{use.verdict?.explanation ?? "No settled review verdict yet."}</p>
+                          <p>{use.verdict?.explanation ?? t("knowledge.learningNoVerdictYet")}</p>
                           <Show when={use.reviewId}>
-                            <p class="work-note">
-                              Review <code>{use.reviewId}</code>
+                            <p class={WORK_NOTE_CLASS}>
+                              {t("knowledge.learningReviewLabel")} <code>{use.reviewId}</code>
                             </p>
                           </Show>
                           <For each={use.source.evidence}>
                             {(source) => (
                               <section>
-                                <p class="work-note">
+                                <p class={WORK_NOTE_CLASS}>
                                   {source.kind} · {source.id}
-                                  {source.truncated ? " · excerpt" : ""}
+                                  {source.truncated ? ` · ${t("knowledge.learningExcerpt")}` : ""}
                                 </p>
                                 <pre>{source.body}</pre>
                               </section>
@@ -176,9 +203,9 @@ function CreatedTickets(props: {
 }) {
   return (
     <Show when={props.view.proposals.some((proposal) => proposal.state === "ticket-created")}>
-      <section class="settings-section" aria-label="Created improvement tickets">
-        <h4>Improvement Tickets</h4>
-        <ul class="work-created-tickets">
+      <section class="settings-section" aria-label={t("knowledge.learningCreatedTicketsAria")}>
+        <h4>{t("knowledge.learningImprovementTickets")}</h4>
+        <ul class="work-created-tickets my-3 list-none p-0 [&_li]:mb-3 [&_li]:grid [&_li]:gap-1 [&_li>span]:text-xs [&_li>span]:text-ink-muted">
           <For each={props.view.proposals.filter((proposal) => proposal.ticketId)}>
             {(proposal) => (
               <li>
@@ -193,7 +220,7 @@ function CreatedTickets(props: {
                 >
                   {proposal.content.title}
                 </button>
-                <span>Ticket created · approval still required</span>
+                <span>{t("knowledge.learningTicketCreatedApproval")}</span>
               </li>
             )}
           </For>
@@ -224,14 +251,15 @@ export function LearningEvidenceDetails(props: {
       : undefined);
 
   return (
-    <div class="work-evidence-drawer">
+    <div class="work-evidence-drawer grid gap-5">
       <Show when={props.view.comparisons.length}>
-        <section class="work-comparisons" aria-label="Compared changes">
-          <h4>Compared changes · {props.view.comparisons.length}</h4>
-          <p class="work-note">
-            Matched, tool-free text replays under one fixed model and rubric. This checks the
-            observed instruction problem, not end-to-end Factory quality or live tool behavior.
-          </p>
+        <section class="work-comparisons my-3" aria-label={t("knowledge.learningComparedChanges")}>
+          <h4>
+            {t("knowledge.learningComparedChangesCount", {
+              count: formatNumber(props.view.comparisons.length),
+            })}
+          </h4>
+          <p class={WORK_NOTE_CLASS}>{t("knowledge.learningComparedChangesDesc")}</p>
           <div class="settings-rows">
             <For each={props.view.comparisons}>
               {(comparison) => (
@@ -239,11 +267,13 @@ export function LearningEvidenceDetails(props: {
                   <div class="settings-row-copy">
                     <strong>
                       {comparison.title} ·{" "}
-                      {comparison.phase === "recover" ? "Recovery" : "Adoption"}
+                      {comparison.phase === "recover"
+                        ? t("knowledge.learningPhaseRecovery")
+                        : t("knowledge.learningPhaseAdoption")}
                     </strong>
                     <small>
                       {comparison.result?.decision ?? comparison.state} · {comparison.modelId} ·{" "}
-                      {new Date(comparison.createdAt).toLocaleString()}
+                      {formatDateTime(comparison.createdAt)}
                     </small>
                   </div>
                   <div class="settings-row-control">
@@ -256,7 +286,9 @@ export function LearningEvidenceDetails(props: {
                         )
                       }
                     >
-                      {focusedComparison()?.id === comparison.id ? "Hide details" : "Inspect"}
+                      {focusedComparison()?.id === comparison.id
+                        ? t("knowledge.learningHideDetails")
+                        : t("knowledge.learningInspect")}
                     </button>
                   </div>
                 </div>
@@ -265,35 +297,40 @@ export function LearningEvidenceDetails(props: {
           </div>
           <Show when={focusedComparison()}>
             {(comparison) => (
-              <article class="work-review">
-                <p class="work-note">
+              <article class="work-review mt-3 border-b border-line-subtle py-2 [&_.work-note]:my-3 [&>summary]:list-item [&>summary>span:last-child]:float-right [&>summary>span:last-child]:ml-3">
+                <p class={WORK_NOTE_CLASS}>
                   {comparison().modelId} · {comparison().rubric} ·{" "}
-                  {new Date(comparison().createdAt).toLocaleString()}
+                  {formatDateTime(comparison().createdAt)}
                 </p>
                 <Show when={comparison().reason}>
                   <p>{comparison().reason}</p>
                 </Show>
-                <p class="work-note">
-                  {props.view.scope === "personal" ? "Personal" : "Project"} Skill{" "}
-                  <code>{comparison().baselineTarget.id}</code> · baseline version{" "}
-                  {comparison().baselineTarget.version} ·{" "}
-                  <code>{comparison().baselineTarget.revisionId}</code>
+                <p class={WORK_NOTE_CLASS}>
+                  {props.view.scope === "personal"
+                    ? t("knowledge.learningSkillPersonal")
+                    : t("knowledge.learningSkillProject")}{" "}
+                  <code>{comparison().baselineTarget.id}</code> ·{" "}
+                  {t("knowledge.learningBaselineVersion", {
+                    version: comparison().baselineTarget.version,
+                  })}{" "}
+                  · <code>{comparison().baselineTarget.revisionId}</code>
                 </p>
-                <div class="work-edit-passages">
+                <div class={WORK_EDIT_PASSAGES_CLASS}>
                   <section>
-                    <h5>Baseline instruction</h5>
+                    <h5>{t("knowledge.learningBaselineInstruction")}</h5>
                     <pre>{comparison().before}</pre>
                   </section>
                   <section>
-                    <h5>Candidate instruction</h5>
+                    <h5>{t("knowledge.learningCandidateInstruction")}</h5>
                     <pre>{comparison().after}</pre>
                   </section>
                 </div>
                 <For each={comparison().evidence}>
                   {(item, index) => (
-                    <section class="work-evidence-case">
+                    <section class={WORK_EVIDENCE_CASE_CLASS}>
                       <h5>
-                        Task {index() + 1} · <code>{item.id}</code>
+                        {t("knowledge.learningTaskNumber", { number: index() + 1 })} ·{" "}
+                        <code>{item.id}</code>
                       </h5>
                       <For
                         each={item.evidence.filter(
@@ -302,7 +339,7 @@ export function LearningEvidenceDetails(props: {
                       >
                         {(source) => (
                           <section>
-                            <p class="work-note">
+                            <p class={WORK_NOTE_CLASS}>
                               {source.kind} · {source.id}
                             </p>
                             <pre>{source.body}</pre>
@@ -319,15 +356,15 @@ export function LearningEvidenceDetails(props: {
                             <section>
                               <h5>
                                 {(armIndex() === 0) === comparison().candidateFirst
-                                  ? "Candidate"
-                                  : "Baseline"}{" "}
-                                response
+                                  ? t("knowledge.learningCandidateResponse")
+                                  : t("knowledge.learningBaselineResponse")}
                               </h5>
                               <pre>
                                 {arm.answers.find((answer) => answer.caseId === item.id)?.body}
                               </pre>
                               <p>
-                                {verdict()?.fulfillment ?? "Not judged"} · {verdict()?.explanation}
+                                {verdict()?.fulfillment ?? t("knowledge.learningNotJudged")} ·{" "}
+                                {verdict()?.explanation}
                               </p>
                             </section>
                           );
@@ -342,15 +379,18 @@ export function LearningEvidenceDetails(props: {
         </section>
       </Show>
 
-      <section class="work-review-history" aria-label="Review history and evidence">
-        <h4>Review history &amp; evidence · {props.view.reviews.length}</h4>
+      <section
+        class="work-review-history border-t border-line-subtle pt-3 text-sm [&>summary]:list-item [&>summary>span]:ml-3"
+        aria-label={t("knowledge.learningReviewHistoryAria")}
+      >
+        <h4>
+          {t("knowledge.learningReviewHistoryCount", {
+            count: formatNumber(props.view.reviews.length),
+          })}
+        </h4>
         <Show
           when={props.view.reviews.length}
-          fallback={
-            <p class="work-note">
-              No review yet. Selected work waits for six cases, 24 hours or Review now.
-            </p>
-          }
+          fallback={<p class={WORK_NOTE_CLASS}>{t("knowledge.learningNoReviewYet")}</p>}
         >
           <div class="settings-rows">
             <For each={props.view.reviews}>
@@ -359,16 +399,23 @@ export function LearningEvidenceDetails(props: {
                   <div class="settings-row-copy">
                     <strong>
                       {review.kind === "calibration"
-                        ? "Judge calibration"
-                        : `${review.cases.length} work ${review.cases.length === 1 ? "case" : "cases"}`}
+                        ? t("knowledge.learningJudgeCalibration")
+                        : formatPlural(
+                            review.cases.length,
+                            {
+                              one: "knowledge.learningWorkCasesOne",
+                              other: "knowledge.learningWorkCasesOther",
+                            },
+                            { count: formatNumber(review.cases.length) },
+                          )}
                     </strong>
                     <small>
                       {review.kind === "calibration" && review.state === "completed"
                         ? review.calibrated
-                          ? "Passed"
-                          : "Not calibrated"
+                          ? t("knowledge.learningCalibrationStatusPassed")
+                          : t("knowledge.learningCalibrationStatusNotCalibrated")
                         : review.state}{" "}
-                      · {review.modelId} · {new Date(review.createdAt).toLocaleString()}
+                      · {review.modelId} · {formatDateTime(review.createdAt)}
                     </small>
                   </div>
                   <div class="settings-row-control">
@@ -379,7 +426,9 @@ export function LearningEvidenceDetails(props: {
                         setActiveReview(focusedReview()?.id === review.id ? undefined : review)
                       }
                     >
-                      {focusedReview()?.id === review.id ? "Hide evidence" : "Inspect"}
+                      {focusedReview()?.id === review.id
+                        ? t("knowledge.learningHideEvidence")
+                        : t("knowledge.learningInspect")}
                     </button>
                   </div>
                 </div>
@@ -388,33 +437,32 @@ export function LearningEvidenceDetails(props: {
           </div>
           <Show when={focusedReview()}>
             {(review) => (
-              <article class="work-review">
-                <p class="work-note">
-                  {review().modelId} · {review().rubric} ·{" "}
-                  {new Date(review().createdAt).toLocaleString()}
+              <article class="work-review mt-3 border-b border-line-subtle py-2 [&_.work-note]:my-3 [&>summary]:list-item [&>summary>span:last-child]:float-right [&>summary>span:last-child]:ml-3">
+                <p class={WORK_NOTE_CLASS}>
+                  {review().modelId} · {review().rubric} · {formatDateTime(review().createdAt)}
                 </p>
                 <Show when={review().reason}>
                   <p role="status">{review().reason}</p>
                 </Show>
                 <For each={review().result?.cases ?? []}>
                   {(result) => (
-                    <div class="work-case-result">
+                    <div class="work-case-result my-3 [&_p]:mb-2 [&_p]:leading-[var(--leading-body)]">
                       <p>
                         <strong>
                           {result.fulfillment === "supported"
-                            ? "Supported"
+                            ? t("knowledge.learningSupported")
                             : result.fulfillment === "problem"
-                              ? "Problem"
-                              : "Insufficient evidence"}
+                              ? t("knowledge.learningProblem")
+                              : t("knowledge.learningInsufficientEvidence")}
                         </strong>{" "}
                         · {result.explanation}
                       </p>
-                      <p class="work-note">
+                      <p class={WORK_NOTE_CLASS}>
                         {result.verification === "supported"
-                          ? "Verification supported"
+                          ? t("knowledge.learningVerificationSupported")
                           : result.verification === "problem"
-                            ? "Verification problem"
-                            : "Verification not established"}
+                            ? t("knowledge.learningVerificationProblem")
+                            : t("knowledge.learningVerificationNotEstablished")}
                       </p>
                       <code>{result.caseId}</code>
                     </div>
@@ -423,7 +471,7 @@ export function LearningEvidenceDetails(props: {
                 <For each={review().cases}>
                   {(item, caseIndex) => (
                     <section
-                      class="work-evidence-case"
+                      class={WORK_EVIDENCE_CASE_CLASS}
                       tabindex="-1"
                       id={`work-case-${review().id}-${caseIndex()}`}
                     >
@@ -437,9 +485,9 @@ export function LearningEvidenceDetails(props: {
                             tabindex="-1"
                             id={`work-evidence-${review().id}-${caseIndex()}-${evidenceIndex()}`}
                           >
-                            <p class="work-note">
+                            <p class={WORK_NOTE_CLASS}>
                               {evidence.kind} · {evidence.id}
-                              {evidence.truncated ? " · shortened" : ""}
+                              {evidence.truncated ? ` · ${t("knowledge.learningShortened")}` : ""}
                             </p>
                             <pre>{evidence.body}</pre>
                           </section>

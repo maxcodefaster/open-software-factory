@@ -2,6 +2,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import type { z } from "zod";
 import type { deliverySettingsView } from "#change-domain/delivery";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { configureDelivery, getDeliverySettings } from "../server-functions/delivery";
 import { serverCall } from "../server-functions/result";
 import { SettingsCard } from "../ui/settings-controls";
@@ -15,12 +16,11 @@ type DeliveryCommandState =
   | { kind: "error"; message: string };
 
 function blocked(view: DeliveryView) {
-  if (view.enabled)
-    return view.canManage ? undefined : "Only a Project manager can turn off automatic Delivery.";
+  if (view.enabled) return view.canManage ? undefined : t("workspace.deliveryOnlyManagerDisable");
   if (view.canDelegate) return undefined;
   return view.canManage
-    ? "Enabling automatic Delivery needs Developer access to this Project."
-    : "Only a Project manager with Developer access can enable automatic Delivery.";
+    ? t("workspace.deliveryNeedsDeveloper")
+    : t("workspace.deliveryOnlyManagerDeveloper");
 }
 
 export function DeliverySettings(props: { projectID: string; active: boolean }) {
@@ -64,7 +64,7 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
       const message =
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Could not load Delivery settings.";
+          : t("workspace.deliveryLoadError");
       setState((current) =>
         current.kind === "confirming"
           ? { kind: "confirming", consent: current.consent, error: message }
@@ -73,13 +73,18 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
     }
   }
 
+  let loadedProjectID: string | undefined;
+
   createEffect(
     () => [props.projectID, props.active] as const,
     ([id, active]) => {
       generation++;
-      setView(undefined);
-      setState({ kind: "idle" });
-      command = undefined;
+      if (loadedProjectID !== id) {
+        loadedProjectID = id;
+        setView(undefined);
+        setState({ kind: "idle" });
+        command = undefined;
+      }
       if (active) void load(id);
       return () => {
         generation++;
@@ -122,7 +127,7 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
       const message =
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Delivery setting is unconfirmed. Retry the same decision.";
+          : t("workspace.deliverySaveUnconfirmed");
       setState(
         wasConfirming
           ? { kind: "confirming", consent: hadConsent, error: message }
@@ -133,88 +138,102 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
 
   return (
     <section
-      aria-label="Automatic Ticket Delivery"
+      aria-label={t("workspace.deliveryTitle")}
       aria-busy={busy() || (!view() && !error()) ? "true" : "false"}
-      class="input-delivery-settings"
+      class="input-delivery-settings mt-5 grid min-w-0"
     >
       <SettingsCard
-        title="Automatic Ticket Delivery"
-        description="Auto-deliver eligible changes after fresh Verification and review. Infrastructure, migrations, upgrades and policy changes still require human approval."
+        title={t("workspace.deliveryTitle")}
+        description={t("workspace.deliveryDescription")}
         footerHint={
-          <Show when={view()}>
+          <Show
+            when={view()}
+            fallback={
+              <Show when={!error()}>
+                <span role="status" class="inline-flex items-center gap-2">
+                  <span class="settings-skeleton-bar h-3.5 w-52 max-w-full" aria-hidden="true" />
+                  <span class="sr-only">{t("workspace.deliveryLoading")}</span>
+                </span>
+              </Show>
+            }
+          >
             {(value) => (
               <span role="status">
-                {savedNotice() ? "Saved. " : ""}
+                {savedNotice() ? `${t("workspace.deliverySavedPrefix")} ` : ""}
                 {value().enabled
-                  ? "Automatic Delivery is enabled for eligible tickets."
+                  ? t("workspace.deliveryStatusEnabled")
                   : value().policyId
-                    ? "Delivery delegation is inactive. Renew it with current authority."
-                    : "Each ticket requires human Delivery approval."}
+                    ? t("workspace.deliveryStatusInactive")
+                    : t("workspace.deliveryStatusManual")}
               </span>
             )}
           </Show>
         }
         footer={
-          <Show when={view() && !confirming()}>
-            <Show when={view()}>
-              {(value) => (
-                <>
-                  <Show when={!value().enabled && value().policyId}>
-                    <button
-                      type="button"
-                      class="quiet-button"
-                      disabled={busy() || !value().canManage}
-                      onClick={() => void save(false)}
-                    >
-                      Revoke inactive delegation
-                    </button>
-                  </Show>
+          <Show
+            when={view()}
+            fallback={
+              <Show when={!error()}>
+                <span class="settings-skeleton-bar h-8 w-40 rounded-control" aria-hidden="true" />
+              </Show>
+            }
+          >
+            {(value) => (
+              <Show when={!confirming()}>
+                <Show when={!value().enabled && value().policyId}>
                   <button
                     type="button"
-                    class={value().enabled ? "quiet-button" : "primary-button"}
-                    aria-describedby={blocked(value()) ? "delivery-authority-reason" : undefined}
-                    disabled={busy() || Boolean(blocked(value()))}
-                    onClick={() =>
-                      value().enabled
-                        ? void save(false)
-                        : setState({ kind: "confirming", consent: false })
-                    }
+                    class="quiet-button"
+                    disabled={busy() || !value().canManage}
+                    onClick={() => void save(false)}
                   >
-                    {busy()
-                      ? "Saving…"
-                      : value().enabled
-                        ? "Disable automatic Delivery"
-                        : "Enable automatic Delivery"}
+                    {t("workspace.deliveryRevokeDelegation")}
                   </button>
-                </>
-              )}
-            </Show>
+                </Show>
+                <button
+                  type="button"
+                  class={value().enabled ? "quiet-button" : "primary-button"}
+                  aria-describedby={blocked(value()) ? "delivery-authority-reason" : undefined}
+                  disabled={busy() || Boolean(blocked(value()))}
+                  onClick={() =>
+                    value().enabled
+                      ? void save(false)
+                      : setState({ kind: "confirming", consent: false })
+                  }
+                >
+                  {busy()
+                    ? t("common.saving")
+                    : value().enabled
+                      ? t("workspace.deliveryDisable")
+                      : t("workspace.deliveryEnable")}
+                </button>
+              </Show>
+            )}
           </Show>
         }
       >
         <Show when={error()}>
-          <p role="alert" class="input-error">
+          <p role="alert" class="input-error m-0 max-w-[70ch] text-danger [overflow-wrap:anywhere]">
             {error()}
           </p>
-          <button type="button" class="quiet-button" disabled={busy()} onClick={() => void load()}>
-            Reload Delivery settings
+          <button
+            type="button"
+            class="quiet-button justify-self-start"
+            disabled={busy()}
+            onClick={() => void load()}
+          >
+            {t("workspace.deliveryReload")}
           </button>
         </Show>
-        <Show
-          when={view()}
-          fallback={
-            <Show when={!error()}>
-              <p role="status" class="input-help">
-                Loading Delivery settings…
-              </p>
-            </Show>
-          }
-        >
+        <Show when={view()}>
           {(value) => (
             <>
               <Show when={!confirming() && blocked(value())}>
                 {(reason) => (
-                  <p class="input-help" id="delivery-authority-reason">
+                  <p
+                    class="input-help m-0 max-w-[70ch] text-sm text-ink-muted [overflow-wrap:anywhere]"
+                    id="delivery-authority-reason"
+                  >
                     {reason()}
                   </p>
                 )}
@@ -233,8 +252,7 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
                       )
                     }
                   />
-                  I authorize Factory to deliver eligible approved Tickets automatically, including
-                  new features, under my Project authority.
+                  {t("workspace.deliveryConsentLabel")}
                 </label>
                 <div class="control-actions">
                   <button
@@ -243,7 +261,7 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
                     disabled={busy()}
                     onClick={() => setState({ kind: "idle" })}
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   <button
                     type="button"
@@ -251,7 +269,7 @@ export function DeliverySettings(props: { projectID: string; active: boolean }) 
                     disabled={busy() || !consent()}
                     onClick={() => void save(true)}
                   >
-                    Confirm automatic Delivery
+                    {t("workspace.deliveryConfirm")}
                   </button>
                 </div>
               </Show>

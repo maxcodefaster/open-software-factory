@@ -327,11 +327,11 @@ export function learningFlowLayout(width: number, count: number) {
         x: mobile
           ? 82
           : index === 0 && count > 1
-            ? 0
+            ? 12
             : index === count - 1 && count > 1
-              ? width - labelWidth
+              ? width - labelWidth - 12
               : x - labelWidth / 2,
-        y: mobile ? y - 34 : index % 2 === 0 ? 8 : height - 76,
+        y: mobile ? y - 34 : index % 2 === 0 ? 12 : height - 80,
         width: labelWidth,
       },
     };

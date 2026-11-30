@@ -2,9 +2,10 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { type ModelRole, modelRoles } from "#conversation-domain/model-inheritance";
 import type { ModelSettingsView } from "#conversation-domain/model-settings";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { getModelSettings, saveModelSettings } from "../server-functions/models";
 import { serverCall } from "../server-functions/result";
-import { SettingsCard } from "../ui/settings-controls";
+import { SettingsCard, SettingsCardSkeleton } from "../ui/settings-controls";
 import { SettingsDialog } from "../ui/settings-dialog";
 import { ModelConnectionSettings } from "./connection-settings";
 
@@ -42,7 +43,9 @@ export function SystemModelSettings(props: {
     } catch (cause) {
       if (!disposed)
         setError(
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Could not load models",
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("settingsCore.modelsLoadFailed"),
         );
     } finally {
       if (!disposed) setBusy(false);
@@ -76,7 +79,9 @@ export function SystemModelSettings(props: {
     } catch (cause) {
       if (!disposed)
         setError(
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Could not save models",
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("settingsCore.modelsSaveFailed"),
         );
     } finally {
       if (!disposed) setBusy(false);
@@ -102,20 +107,29 @@ export function SystemModelSettings(props: {
   const policySummary = (current: ModelSettingsView) => {
     const activeRules = rules() ?? current.rules;
     const planLabel = activeRules.planning.allowOverride
-      ? "Planning: overrides on"
-      : "Planning: locked";
-    const buildLabel = activeRules.build.allowOverride ? "Build: overrides on" : "Build: locked";
+      ? t("settingsCore.modelsPolicyPlanningOn")
+      : t("settingsCore.modelsPolicyPlanningLocked");
+    const buildLabel = activeRules.build.allowOverride
+      ? t("settingsCore.modelsPolicyBuildOn")
+      : t("settingsCore.modelsPolicyBuildLocked");
     return `${planLabel} · ${buildLabel}`;
   };
 
   return (
-    <div class="model-settings-body">
+    <div class="model-settings-body mx-auto w-full max-w-[calc(var(--settings-canvas-max,52rem)+2*var(--settings-canvas-inline,calc(var(--space-6)+var(--space-1))))] px-[var(--settings-canvas-inline,calc(var(--space-6)+var(--space-1)))] pt-4 pb-8 max-[760px]:px-4 max-[760px]:pt-3 max-[760px]:pb-5">
       <Show
         when={settings()}
         fallback={
-          <div class="settings-loading-skeleton" role="status">
-            {busy() ? "Loading models…" : "Models could not be loaded."}
-          </div>
+          <Show
+            when={busy()}
+            fallback={
+              <p class="model-settings-error" role="status">
+                {t("settingsCore.modelsLoadUnavailable")}
+              </p>
+            }
+          >
+            <SettingsCardSkeleton rows={3} hasFooter label={t("settingsCore.modelsLoading")} />
+          </Show>
         }
       >
         {(current) => (
@@ -132,12 +146,12 @@ export function SystemModelSettings(props: {
             />
             <Show when={current().connection.configured}>
               <SettingsCard
-                title="Override policy"
-                description="Control whether Projects and developers can select alternative models."
-                class="model-policy-section"
+                title={t("settingsCore.modelsOverridePolicyTitle")}
+                description={t("settingsCore.modelsOverridePolicyDescription")}
+                class="model-policy-section mt-4"
                 footerHint={
                   <Show when={saved()}>
-                    <span role="status">Defaults saved</span>
+                    <span role="status">{t("settingsCore.modelsDefaultsSaved")}</span>
                   </Show>
                 }
                 footer={
@@ -147,14 +161,14 @@ export function SystemModelSettings(props: {
                     disabled={busy() || connectionBusy()}
                     onClick={() => setPermissionsOpen(true)}
                   >
-                    Edit permissions
+                    {t("settingsCore.modelsEditPermissions")}
                   </button>
                 }
               >
                 <div class="settings-rows">
                   <div class="settings-row">
                     <div class="settings-row-copy">
-                      <strong>Model override permissions</strong>
+                      <strong>{t("settingsCore.modelsOverridePermissionsTitle")}</strong>
                       <small>{policySummary(current())}</small>
                     </div>
                   </div>
@@ -162,12 +176,15 @@ export function SystemModelSettings(props: {
               </SettingsCard>
               <SettingsDialog
                 open={props.active !== false && permissionsOpen()}
-                title="Model override permissions"
-                subtitle="Control whether Projects and developers can choose alternative models."
+                title={t("settingsCore.modelsOverridePermissionsTitle")}
+                subtitle={t("settingsCore.modelsOverridePermissionsSubtitle")}
                 closeDisabled={busy()}
                 onClose={() => setPermissionsOpen(false)}
               >
-                <form class="model-policy" onSubmit={(event) => void save(event)}>
+                <form
+                  class="model-policy grid gap-4 text-sm text-ink-muted"
+                  onSubmit={(event) => void save(event)}
+                >
                   <For each={modelRoles}>
                     {(role) => (
                       <SystemRoleRules
@@ -186,7 +203,7 @@ export function SystemModelSettings(props: {
                     )}
                   </For>
                   <Show when={error()}>
-                    <div class="model-settings-error">
+                    <div class="model-settings-error mt-4 text-sm text-danger">
                       <p role="alert">{error()}</p>
                       <button
                         type="button"
@@ -194,26 +211,26 @@ export function SystemModelSettings(props: {
                         disabled={busy()}
                         onClick={() => void load()}
                       >
-                        Reload settings
+                        {t("settingsCore.reloadSettings")}
                       </button>
                     </div>
                   </Show>
-                  <footer class="model-settings-actions">
-                    <span role="status">
+                  <footer class="model-settings-actions flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-4">
+                    <span role="status" class="text-xs text-ink-muted">
                       {saved()
-                        ? "Defaults saved"
+                        ? t("settingsCore.modelsDefaultsSaved")
                         : current().source === "environment"
-                          ? "Using environment defaults"
-                          : "Administrator defaults"}
+                          ? t("settingsCore.modelsUsingEnvDefaults")
+                          : t("settingsCore.modelsAdminDefaults")}
                     </span>
-                    <div class="control-actions">
+                    <div class="control-actions ms-auto">
                       <button
                         type="button"
                         class="quiet-button"
                         disabled={busy()}
                         onClick={() => setPermissionsOpen(false)}
                       >
-                        Cancel
+                        {t("common.cancel")}
                       </button>
                       <button
                         type="submit"
@@ -226,7 +243,7 @@ export function SystemModelSettings(props: {
                           !current().models.includes(build())
                         }
                       >
-                        {busy() ? "Saving…" : "Save permissions"}
+                        {busy() ? t("common.saving") : t("settingsCore.modelsSavePermissions")}
                       </button>
                     </div>
                   </footer>
@@ -237,10 +254,10 @@ export function SystemModelSettings(props: {
         )}
       </Show>
       <Show when={error() && !permissionsOpen()}>
-        <div class="model-settings-error">
+        <div class="model-settings-error mt-4 text-sm text-danger">
           <p role="alert">{error()}</p>
           <button type="button" class="quiet-button" disabled={busy()} onClick={() => void load()}>
-            Reload settings
+            {t("settingsCore.reloadSettings")}
           </button>
         </div>
       </Show>
@@ -255,11 +272,16 @@ function SystemRoleRules(props: {
   busy: boolean;
   onChange: (value: ModelSettingsView["rules"][ModelRole]) => void;
 }) {
-  const label = () => (props.role === "planning" ? "Planning" : "Build");
+  const label = () =>
+    props.role === "planning"
+      ? t("settingsCore.modelsRolePlanningShort")
+      : t("settingsCore.modelsRoleBuild");
   return (
-    <fieldset>
-      <legend>{label()} permissions</legend>
-      <label class="model-checkbox">
+    <fieldset class="m-0 grid gap-2 rounded-sm border border-line-subtle bg-card px-4 py-3">
+      <legend class="px-1 text-xs font-semibold text-ink-muted">
+        {t("settingsCore.modelsRolePermissionsTitle", { role: label() })}
+      </legend>
+      <label class="model-checkbox flex items-center gap-2 font-sans text-sm tracking-normal normal-case [overflow-wrap:anywhere] pointer-coarse:min-h-[var(--touch-target)]">
         <input
           type="checkbox"
           checked={props.rule.allowOverride}
@@ -268,11 +290,11 @@ function SystemRoleRules(props: {
             props.onChange({ ...props.rule, allowOverride: event.currentTarget.checked })
           }
         />
-        Allow Project and personal overrides
+        {t("settingsCore.modelsAllowProjectPersonalOverrides")}
       </label>
       <For each={props.models}>
         {(id) => (
-          <label class="model-checkbox">
+          <label class="model-checkbox flex items-center gap-2 font-sans text-sm tracking-normal normal-case [overflow-wrap:anywhere] pointer-coarse:min-h-[var(--touch-target)]">
             <input
               type="checkbox"
               checked={props.rule.models.includes(id)}

@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { t } from "../i18n/client";
 import { type createProjectSetupInteraction, ProjectSetupPanel } from "../setup/panel";
 import { SettingsDialog } from "../ui/settings-dialog";
 
@@ -16,13 +17,13 @@ export function ProjectSetupDialog(props: {
           open={props.open()}
           title={
             setup().draft()?.state === "created"
-              ? (setup().draft()?.name ?? "Project setup")
-              : "New project"
+              ? (setup().draft()?.name ?? t("desktop.projectSetupTitle"))
+              : t("desktop.newProjectTitle")
           }
           subtitle={
             setup().draft()?.state === "created"
-              ? "Setting up your new project."
-              : "Start from a ready-to-use app or import an existing Git repository."
+              ? t("desktop.projectSetupCreatingSubtitle")
+              : t("desktop.projectSetupNewSubtitle")
           }
           wide
           onClose={props.onClose}

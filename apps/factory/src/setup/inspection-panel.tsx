@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type SetupInspectionView, setupFeedbackKey } from "#project-domain/setup";
 import { APIRequestError } from "../api-client";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { serverCall } from "../server-functions/result";
 import {
   confirmSetupInspection,
@@ -98,7 +99,7 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
     } catch {
       if (!disposed && version === readVersion) {
         setReadFailed(true);
-        setError("Project inspection is unavailable. Source is unchanged.");
+        setError(t("settingsCore.setupInspectionUnavailable"));
       }
     } finally {
       if (!disposed && version === readVersion) setReading(false);
@@ -177,7 +178,9 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
           await load();
         }
         setError(
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Setup is unavailable.",
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("settingsCore.setupUnavailable"),
         );
       }
     } finally {
@@ -185,36 +188,48 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
     }
   }
   return (
-    <section class="setup-inspection" aria-label="Project configuration">
+    <section
+      class="setup-inspection [&>.quiet-button]:mt-3"
+      aria-label={t("settingsCore.setupProjectConfigAria")}
+    >
       <Show when={value()?.state !== "complete" && value()?.state !== "confirmed"}>
         <Show when={value()?.state === "inspecting"}>
-          <p role="status">Understanding your application…</p>
+          <p role="status">{t("settingsCore.setupUnderstandingApp")}</p>
           <button
             type="button"
             class="quiet-button"
             disabled={blocked()}
             onClick={() => void act("stop")}
           >
-            Stop inspection
+            {t("settingsCore.setupStopInspection")}
           </button>
         </Show>
         <Show when={value()?.state !== "superseded" && value()?.output}>
           {(output) => (
             <>
-              <p>{output().purpose}</p>
-              <ul>
+              <p class="m-0">{output().purpose}</p>
+              <ul class="m-0 pl-5 text-sm">
                 <For each={output().services}>
                   {(service) => (
                     <li>
                       <strong>{service.name}</strong> {service.description}
-                      <Show when={service.port}> · port {service.port}</Show>
+                      <Show when={service.port}>
+                        {(port) => t("settingsCore.setupServicePortSuffix", { port: port() })}
+                      </Show>
                     </li>
                   )}
                 </For>
               </ul>
-              <For each={output().uncertainty}>{(note) => <p class="setup-note">{note}</p>}</For>
+              <For each={output().uncertainty}>
+                {(note) => (
+                  <p class="setup-note text-ink-muted text-sm leading-[var(--leading-body)]">
+                    {note}
+                  </p>
+                )}
+              </For>
               <Show when={output().questions.length}>
                 <form
+                  class="grid gap-4"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void act();
@@ -222,9 +237,10 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
                 >
                   <For each={output().questions}>
                     {(question) => (
-                      <label>
+                      <label class="grid gap-3 [font:inherit] tracking-normal normal-case">
                         {question.question}
                         <textarea
+                          class="w-full p-3 border border-line-default rounded-sm text-ink bg-input"
                           required
                           maxlength={2000}
                           disabled={blocked()}
@@ -235,24 +251,23 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
                     )}
                   </For>
                   <button type="submit" class="primary-button" disabled={blocked()}>
-                    {busy() ? "Understanding…" : "Continue setup"}
+                    {busy()
+                      ? t("settingsCore.setupUnderstanding")
+                      : t("settingsCore.setupContinue")}
                   </button>
                 </form>
               </Show>
               <Show when={output().files.length && !output().questions.length}>
-                <p>
-                  Only these missing configuration files will be added. Application code stays
-                  unchanged.
-                </p>
+                <p>{t("settingsCore.setupFilesExplanation")}</p>
                 <div class="control-actions">
                   <button type="button" class="quiet-button" onClick={() => setFilesOpen(true)}>
-                    Inspect configuration files ({output().files.length})
+                    {t("settingsCore.setupInspectFilesButton", { count: output().files.length })}
                   </button>
                 </div>
                 <SettingsDialog
                   open={filesOpen()}
-                  title="Configuration files"
-                  subtitle="Only these missing configuration files will be added."
+                  title={t("settingsCore.setupConfigFilesTitle")}
+                  subtitle={t("settingsCore.setupConfigFilesSubtitle")}
                   wide
                   onClose={() => setFilesOpen(false)}
                   footer={
@@ -261,15 +276,17 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
                       class="primary-button"
                       onClick={() => setFilesOpen(false)}
                     >
-                      Done
+                      {t("common.done")}
                     </button>
                   }
                 >
                   <For each={output().files}>
                     {(file) => (
                       <section class="setup-file-preview">
-                        <h4>{file.path}</h4>
-                        <pre>{file.content}</pre>
+                        <h4 class="m-0 mb-1.5 font-mono text-xs font-semibold text-ink">
+                          {file.path}
+                        </h4>
+                        <pre class="max-h-80 overflow-auto text-xs">{file.content}</pre>
                       </section>
                     )}
                   </For>
@@ -281,18 +298,20 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
                     aria-expanded={correcting() ? "true" : "false"}
                     onClick={() => setCorrecting((open) => !open)}
                   >
-                    Request configuration changes
+                    {t("settingsCore.setupRequestConfigChanges")}
                   </button>
                   <Show when={correcting()}>
                     <form
+                      class="grid gap-4"
                       onSubmit={(event) => {
                         event.preventDefault();
                         void act();
                       }}
                     >
-                      <label>
-                        Requested configuration changes
+                      <label class="grid gap-3 [font:inherit] tracking-normal normal-case">
+                        {t("settingsCore.setupRequestedConfigChangesLabel")}
                         <textarea
+                          class="w-full p-3 border border-line-default rounded-sm text-ink bg-input"
                           required
                           maxlength={2000}
                           disabled={blocked()}
@@ -300,14 +319,13 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
                           onInput={(event) => answer(setupFeedbackKey, event.currentTarget.value)}
                         />
                       </label>
-                      <p class="setup-note">
-                        Name the tools, ports or checks to correct. This requests another proposal;
-                        it does not apply configuration. Do not include credentials.
+                      <p class="setup-note text-ink-muted text-sm leading-[var(--leading-body)]">
+                        {t("settingsCore.setupRequestedChangesHint")}
                       </p>
                       <button type="submit" class="quiet-button" disabled={blocked()}>
                         {busy() && pending()?.operation === "inspect"
-                          ? "Revising proposal…"
-                          : "Request changes"}
+                          ? t("settingsCore.setupRevisingProposal")
+                          : t("settingsCore.setupRequestChangesButton")}
                       </button>
                     </form>
                   </Show>
@@ -319,10 +337,10 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
                   onClick={() => void act("confirm")}
                 >
                   {busy() && pending()?.operation === "confirm"
-                    ? "Applying configuration…"
+                    ? t("settingsCore.setupApplyingConfig")
                     : value()?.state === "confirming"
-                      ? "Check confirmed setup"
-                      : "Confirm setup"}
+                      ? t("settingsCore.setupCheckConfirmed")
+                      : t("settingsCore.setupConfirmButton")}
                 </button>
               </Show>
             </>
@@ -335,7 +353,7 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
             disabled={blocked()}
             onClick={() => void act("stop")}
           >
-            Discard proposal
+            {t("settingsCore.setupDiscardProposal")}
           </button>
         </Show>
         <Show
@@ -348,29 +366,28 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
             onClick={() => void act()}
           >
             {busy()
-              ? "Inspecting…"
+              ? t("settingsCore.setupInspecting")
               : value()?.state === "failed"
-                ? "Retry setup inspection"
-                : "Inspect project setup"}
+                ? t("settingsCore.setupRetryInspection")
+                : t("settingsCore.setupInspectProject")}
           </button>
         </Show>
         <Show when={value()?.failure && pending()?.operation !== "inspect"}>
-          <p class="setup-note">{plainErrorMessage(value()?.failure ?? "")}</p>
+          <p class="setup-note text-ink-muted text-sm leading-[var(--leading-body)]">
+            {plainErrorMessage(value()?.failure ?? "")}
+          </p>
         </Show>
       </Show>
       <Show when={pending() && !busy()}>
-        <div class="setup-submission-recovery" role="status">
-          <p>
-            This submission is not confirmed. Your submitted answers are retained. Check its status
-            or retry the same submission before editing.
-          </p>
+        <div class="setup-submission-recovery flex flex-wrap gap-2 mt-3" role="status">
+          <p class="basis-full m-0">{t("settingsCore.setupSubmissionUnconfirmed")}</p>
           <button
             type="button"
             class="quiet-button"
             disabled={reading()}
             onClick={() => void load()}
           >
-            Check inspection status
+            {t("settingsCore.setupCheckInspectionStatus")}
           </button>
           <button
             type="button"
@@ -380,7 +397,7 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
               if (command) void act(command.operation);
             }}
           >
-            Retry submitted setup
+            {t("settingsCore.setupRetrySubmitted")}
           </button>
         </div>
       </Show>
@@ -391,7 +408,9 @@ export function SetupInspection(props: { projectID: string; storageKey: string }
       </Show>
       <Show when={readFailed() && !pending()}>
         <button type="button" class="quiet-button" disabled={reading()} onClick={() => void load()}>
-          {reading() ? "Checking inspection…" : "Retry inspection status"}
+          {reading()
+            ? t("settingsCore.setupCheckingInspection")
+            : t("settingsCore.setupRetryInspectionStatus")}
         </button>
       </Show>
     </section>

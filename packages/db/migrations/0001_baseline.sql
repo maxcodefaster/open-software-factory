@@ -2530,10 +2530,10 @@ CREATE TABLE "factory"."project" (
 	"created_by" uuid NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"desktop_background_key" text DEFAULT 'river-landscape' NOT NULL,
+	"desktop_background_key" text DEFAULT 'seaport-at-sunrise' NOT NULL,
 	CONSTRAINT "project_slug_key" UNIQUE("slug"),
 	CONSTRAINT "project_default_branch_check" CHECK ((length("factory"."project"."default_branch") >= 1) AND (length("factory"."project"."default_branch") <= 200)),
-	CONSTRAINT "project_desktop_background_key_check" CHECK ("factory"."project"."desktop_background_key" = ANY (ARRAY['river-landscape'::text, 'the-harvesters'::text, 'mountainous-landscape'::text, 'gulf-of-marseille'::text, 'scene-on-the-ice'::text, 'moonlit-landscape'::text])),
+	CONSTRAINT "project_desktop_background_key_check" CHECK ("factory"."project"."desktop_background_key" = ANY (ARRAY['seaport-at-sunrise'::text, 'the-harvesters'::text, 'vesuvius-from-portici'::text, 'gulf-of-marseille'::text, 'grand-canal-venice'::text, 'keelmen-by-moonlight'::text])),
 	CONSTRAINT "project_actor_template_path_check" CHECK (("factory"."project"."actor_template_path" <> ''::text) AND ("factory"."project"."actor_template_path" !~ '(^/|(^|/)\.\.(/|$))'::text)),
 	CONSTRAINT "project_name_check" CHECK ((length("factory"."project"."name") >= 1) AND (length("factory"."project"."name") <= 200)),
 	CONSTRAINT "project_slug_check" CHECK ("factory"."project"."slug" ~ '^[a-z][a-z0-9-]{1,62}$'::text)
@@ -3765,5 +3765,5 @@ INSERT INTO factory.operation(id,kind,scope_type,scope_id,idempotency_key,state,
 VALUES(gen_random_uuid(),'attachment.storage','installation','00000000-0000-0000-0000-000000000000','attachment.storage:singleton','ready','{}'::jsonb);
 
 -- Baseline registration.
-INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'e4689dbf8673d8f80062dc0e27b0db078ba97348cb687516691b40fa662c460b');
+INSERT INTO factory.schema_migration(version,source_digest) VALUES(1,'751f9a5af40804403f9b6d0bd666b352f61a856f6da8145a4561a6e319b5080b');
 COMMIT;

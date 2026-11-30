@@ -6,18 +6,41 @@ import {
   type MCPRole,
   resolveMCPChoice,
 } from "#conversation-domain/mcp-library";
+import { t } from "../i18n/client";
 import { LibraryCoverPicker } from "../library-covers/picker";
 import { monitoringSourceAvailable } from "../monitoring/client";
 import { SettingsDialog } from "../ui/settings-dialog";
 import { WorkspaceActionBar } from "../ui/workspace-actions";
-import {
-  cover,
-  type MCPEntry,
-  type MCPScope,
-  roleLabel,
-  scopeLabel,
-  stateLabel,
-} from "./library-shared";
+import { cover, type MCPEntry, type MCPScope } from "./library-shared";
+
+function localizedMCPRole(role: MCPRole) {
+  return role === "planning" ? t("settingsOps.rolePlanning") : t("settingsOps.roleBuild");
+}
+
+function localizedMCPScope(scope: MCPScope) {
+  return scope === "personal"
+    ? t("settingsOps.scopePersonal")
+    : scope === "project"
+      ? t("settingsOps.scopeProject")
+      : t("settingsOps.scopeFactory");
+}
+
+function localizedMCPState(state: string | undefined) {
+  switch (state ?? "disconnected") {
+    case "authorizing":
+      return t("settingsOps.mcpStateAuthorizing");
+    case "review":
+      return t("settingsOps.mcpStateReview");
+    case "ready":
+      return t("settingsOps.mcpStateReady");
+    case "reconnect":
+      return t("settingsOps.mcpStateReconnect");
+    case "revoked":
+      return t("settingsOps.mcpStateRevoked");
+    default:
+      return t("settingsOps.mcpStateDisconnected");
+  }
+}
 
 export function MCPLibraryDetail(props: {
   item: MCPEntry;
@@ -63,8 +86,8 @@ export function MCPLibraryDetail(props: {
   const [shareOpen, setShareOpen] = createSignal(false);
   return (
     <section
-      class="skill-gallery-detail"
-      aria-label="MCP details"
+      class="skill-gallery-detail min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain p-1 [overflow-wrap:anywhere] [scrollbar-color:var(--line-strong)_transparent] [scrollbar-width:thin] animate-[window-in_var(--duration-normal)_var(--ease-enter)] motion-reduce:animate-none"
+      aria-label={t("settingsOps.mcpDetailAria")}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !(event.target instanceof HTMLSelectElement)) {
           event.preventDefault();
@@ -73,22 +96,26 @@ export function MCPLibraryDetail(props: {
         }
       }}
     >
-      <header class="skill-detail-heading mcp-detail-heading">
+      <header class="skill-detail-heading mcp-detail-heading mb-6 grid grid-cols-[210px_minmax(0,1fr)] items-center gap-5 @max-[680px]/skill-library:grid-cols-[160px_minmax(0,1fr)] @max-[540px]/skill-library:grid-cols-1">
         <img
-          class="mcp-cover"
+          class="mcp-cover block aspect-[3/2] h-auto w-full rounded-sm object-cover shadow-[0_5px_12px_color-mix(in_srgb,var(--color-ink)_13%,transparent)] @max-[540px]/skill-library:w-[min(100%,240px)]"
           src={cover(latest()?.content.provider ?? "custom", props.item.cover)}
           width="768"
           height="512"
           alt=""
         />
-        <div class="skill-detail-introduction">
+        <div class="skill-detail-introduction [&>p]:mt-3 [&>p]:max-w-[48ch] [&>p]:text-md @max-[440px]/skill-library:[&>p]:text-sm">
           <div class="workspace-heading">
-            <h3 class="workspace-heading-title" tabindex="-1" ref={props.onHeadingRef}>
+            <h3
+              class="workspace-heading-title w-fit max-w-full text-[32px]! leading-[var(--leading-label)] tracking-[var(--tracking-tight)] @max-[440px]/skill-library:text-2xl!"
+              tabindex="-1"
+              ref={props.onHeadingRef}
+            >
               {latest()?.content.name}
             </h3>
-            <WorkspaceActionBar label="MCP actions">
+            <WorkspaceActionBar label={t("settingsOps.mcpActionsAria")}>
               <button type="button" class="workspace-action" onClick={props.onClose}>
-                Back to library
+                {t("settingsOps.backToLibrary")}
               </button>
               <Show
                 when={
@@ -105,14 +132,17 @@ export function MCPLibraryDetail(props: {
                     if (revision) props.onEdit(revision.content, props.item);
                   }}
                 >
-                  Edit definition
+                  {t("settingsOps.mcpEditDefinition")}
                 </button>
               </Show>
             </WorkspaceActionBar>
           </div>
           <p>{latest()?.content.description}</p>
-          <p class="skill-detail-origin">
-            {scopeLabel(props.item.scope)} library · Definition v{latest()?.revision}
+          <p class="skill-detail-origin mt-4! text-xs! text-ink-muted">
+            {t("settingsOps.mcpDetailOrigin", {
+              scope: localizedMCPScope(props.item.scope),
+              version: latest()?.revision ?? "",
+            })}
           </p>
         </div>
       </header>
@@ -124,35 +154,28 @@ export function MCPLibraryDetail(props: {
           onSave={(key, expectedVersion) => props.onSaveCover(props.item.id, key, expectedVersion)}
         />
       </Show>
-      <section class="mcp-connection" aria-label="MCP connection">
-        <h4>{stateLabel(props.item.connection?.state)}</h4>
-        <p class="mcp-endpoint">{latest()?.content.endpoint}</p>
+      <section
+        class="mcp-connection mx-auto mt-6 grid w-full max-w-[65ch] gap-3"
+        aria-label={t("settingsOps.mcpConnectionAria")}
+      >
+        <h4>{localizedMCPState(props.item.connection?.state)}</h4>
+        <p class="mcp-endpoint text-ink-muted [overflow-wrap:anywhere]">
+          {latest()?.content.endpoint}
+        </p>
         <Show when={props.item.connection && props.item.connection?.revisionId !== latest()?.id}>
-          <p>
-            The saved definition is newer than the connected version. Reconnect and review it before
-            adopting it for new work. Existing choices have not changed.
-          </p>
+          <p>{t("settingsOps.mcpDefinitionNewerNotice")}</p>
         </Show>
         <Show when={props.item.connection && !props.monitoringSetup}>
-          <p class="skill-help">
-            Reconnect replaces the account authorization
-            {props.item.scope === "system" ? " and requires new Project grants" : ""}. Work admitted
-            with the old connection cannot perform further lookups. Disconnect blocks new lookups
-            here; revoke or rotate the provider credential separately when needed.
+          <p class="skill-help mt-4 text-ink-muted">
+            {props.item.scope === "system"
+              ? t("settingsOps.mcpReconnectHelpSystem")
+              : t("settingsOps.mcpReconnectHelp")}
           </p>
         </Show>
-        <Show
-          when={props.item.editable}
-          fallback={
-            <p>
-              Ask the connection manager to authorize and grant access. Credentials are never shown
-              here.
-            </p>
-          }
-        >
+        <Show when={props.item.editable} fallback={<p>{t("settingsOps.mcpAskManagerHelp")}</p>}>
           <Show when={latest()?.content.authentication === "bearer"}>
             <label>
-              Read-only access token
+              {t("settingsOps.mcpReadOnlyTokenLabel")}
               <input
                 type="password"
                 autocomplete="off"
@@ -161,7 +184,7 @@ export function MCPLibraryDetail(props: {
               />
             </label>
           </Show>
-          <div class="mcp-actions">
+          <div class="mcp-actions flex flex-wrap items-center gap-3 @max-[540px]/skill-library:[&>button]:flex-auto">
             <button
               type="button"
               class={
@@ -172,7 +195,9 @@ export function MCPLibraryDetail(props: {
               disabled={props.busy || props.setupBlocked}
               onClick={props.onConnect}
             >
-              {props.item.connection ? "Reconnect" : "Connect"}
+              {props.item.connection
+                ? t("settingsOps.mcpReconnectBtn")
+                : t("settingsOps.mcpConnectBtn")}
             </button>
             <Show when={props.item.connection && props.item.connection?.state !== "revoked"}>
               <button
@@ -181,7 +206,7 @@ export function MCPLibraryDetail(props: {
                 disabled={props.busy || props.setupBlocked}
                 onClick={() => props.onDisconnect(props.item.id)}
               >
-                Disconnect
+                {t("settingsOps.mcpDisconnectBtn")}
               </button>
             </Show>
           </div>
@@ -189,17 +214,17 @@ export function MCPLibraryDetail(props: {
             {(url) => (
               <p>
                 <a href={url()} target="_blank" rel="noopener noreferrer">
-                  Continue sign-in
+                  {t("settingsOps.mcpContinueSignIn")}
                 </a>{" "}
                 ·{" "}
                 <button type="button" class="quiet-button" onClick={props.onRefreshStatus}>
-                  Refresh status
+                  {t("settingsOps.mcpRefreshStatus")}
                 </button>
               </p>
             )}
           </Show>
           <Show when={props.item.connection?.state === "authorizing"}>
-            <p>Finish sign-in in the provider tab, then return here to review access.</p>
+            <p>{t("settingsOps.mcpFinishSignInHint")}</p>
           </Show>
         </Show>
       </section>
@@ -211,16 +236,16 @@ export function MCPLibraryDetail(props: {
           (!props.monitoringSetup || props.item.connection?.state === "review")
         }
       >
-        <section class="mcp-tool-review" aria-label="Read-only tool review">
-          <h4>Review read-only access</h4>
-          <p>
-            Approve only tools you have checked. Server hints are suggestions, not proof. Use a
-            provider account whose permissions are limited to reading.
-          </p>
+        <section
+          class="mcp-tool-review mx-auto mt-6 grid w-full max-w-[65ch] gap-3"
+          aria-label={t("settingsOps.mcpToolReviewAria")}
+        >
+          <h4>{t("settingsOps.mcpStateReview")}</h4>
+          <p>{t("settingsOps.mcpToolReviewDesc")}</p>
           <For each={props.item.connection?.tools}>
             {(tool) => (
-              <div class="mcp-tool">
-                <label class="mcp-checkbox">
+              <div class="mcp-tool grid gap-1.5 border-b border-line-subtle py-3 font-normal [&>:is(span,small)]:[overflow-wrap:anywhere]">
+                <label class="mcp-checkbox flex! min-h-11 items-center gap-2">
                   <input
                     type="checkbox"
                     checked={props.allowed.includes(tool.name)}
@@ -230,22 +255,28 @@ export function MCPLibraryDetail(props: {
                 </label>
                 <p>{tool.description}</p>
                 <small>
-                  {tool.readOnlyHint ? "Server declares read-only" : "No read-only declaration"}
+                  {tool.readOnlyHint
+                    ? t("settingsOps.mcpToolDeclaresReadOnly")
+                    : t("settingsOps.mcpToolNoReadOnlyDeclaration")}
                 </small>
                 <button type="button" class="quiet-button" onClick={() => setSchemaTool(tool)}>
-                  Input schema
+                  {t("settingsOps.mcpInputSchema")}
                 </button>
               </div>
             )}
           </For>
           <SettingsDialog
             open={Boolean(schemaTool())}
-            title={schemaTool() ? `${schemaTool()?.name} input schema` : "Input schema"}
+            title={
+              schemaTool()
+                ? t("settingsOps.mcpToolInputSchemaTitle", { tool: schemaTool()?.name ?? "" })
+                : t("settingsOps.mcpInputSchema")
+            }
             wide
             onClose={() => setSchemaTool(undefined)}
             footer={
               <button type="button" class="primary-button" onClick={() => setSchemaTool(undefined)}>
-                Done
+                {t("common.done")}
               </button>
             }
           >
@@ -253,13 +284,13 @@ export function MCPLibraryDetail(props: {
               {(tool) => <pre>{JSON.stringify(tool().inputSchema, null, 2)}</pre>}
             </Show>
           </SettingsDialog>
-          <label class="mcp-checkbox">
+          <label class="mcp-checkbox flex! items-start gap-2 pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:items-center">
             <input
               type="checkbox"
               checked={props.confirmed}
               onChange={(event) => props.onConfirmedChange(event.currentTarget.checked)}
             />
-            I verified the selected tools and provider access are read-only.
+            {t("settingsOps.mcpConfirmReadOnly")}
           </label>
           <button
             type="button"
@@ -267,7 +298,7 @@ export function MCPLibraryDetail(props: {
             disabled={props.busy || props.setupBlocked || !props.confirmed || !props.allowed.length}
             onClick={() => props.onApproveTools(props.item)}
           >
-            Approve read-only access
+            {t("settingsOps.mcpApproveReadOnlyBtn")}
           </button>
         </section>
       </Show>
@@ -279,12 +310,16 @@ export function MCPLibraryDetail(props: {
           props.projectId
         }
       >
-        <section class="mcp-grants" aria-label="Project connection access">
-          <h4>Access for {props.projectName ?? "this Project"}</h4>
-          <p>
-            Granting access permits this Project to read the data available to this connection. It
-            does not copy credentials.
-          </p>
+        <section
+          class="mcp-grants mx-auto mt-6 grid w-full max-w-[65ch] gap-3"
+          aria-label={t("settingsOps.mcpProjectAccessAria")}
+        >
+          <h4>
+            {t("settingsOps.mcpAccessForProject", {
+              project: props.projectName ?? t("settingsOps.scopeThisProjectLower"),
+            })}
+          </h4>
+          <p>{t("settingsOps.mcpGrantAccessDesc")}</p>
           <button
             type="button"
             class="quiet-button"
@@ -297,28 +332,28 @@ export function MCPLibraryDetail(props: {
             onClick={() => props.onToggleProjectGrant(props.item)}
           >
             {props.item.connection?.projectGrants.includes(props.projectId ?? "")
-              ? "Revoke Project access"
-              : "Grant Project access"}
+              ? t("settingsOps.mcpRevokeProjectAccess")
+              : t("settingsOps.mcpGrantProjectAccess")}
           </button>
         </section>
       </Show>
       <Show when={props.monitoringSetup}>
-        <section class="mcp-monitoring-next" aria-label="Continue Input setup">
-          <h4>Continue setting up your Input</h4>
+        <section
+          class="mcp-monitoring-next mx-auto mt-5 grid max-w-[65ch] gap-3 border-t border-line-subtle py-4 [&>button]:justify-self-start [&>p]:max-w-[65ch] [&>p]:leading-[1.6]"
+          aria-label={t("settingsOps.mcpMonitoringNextAria")}
+        >
+          <h4>{t("settingsOps.mcpMonitoringNextTitle")}</h4>
           <Show when={props.item.connection?.state === "ready"}>
-            <p>Read-only access approved.</p>
+            <p>{t("settingsOps.mcpReadOnlyApproved")}</p>
           </Show>
-          <p>
-            This connection supplies context for incoming requests and their implementation. The
-            Input's task and approval settings remain separate.
-          </p>
+          <p>{t("settingsOps.mcpMonitoringNextDesc")}</p>
           <Show
             when={
               !latest()?.content.roles.includes("planning") ||
               !latest()?.content.roles.includes("build")
             }
           >
-            <p>This source must be available for both Investigate &amp; Plan and Build.</p>
+            <p>{t("settingsOps.mcpMonitoringRequiresBothRoles")}</p>
           </Show>
           <Show
             when={
@@ -326,7 +361,7 @@ export function MCPLibraryDetail(props: {
               !props.item.connection?.projectGrants.includes(props.projectId ?? "")
             }
           >
-            <p>Grant this Project access above before continuing.</p>
+            <p>{t("settingsOps.mcpMonitoringGrantFirst")}</p>
           </Show>
           <button
             type="button"
@@ -338,24 +373,28 @@ export function MCPLibraryDetail(props: {
             }
             onClick={() => props.onUseForInput(props.item.id)}
           >
-            Use for Input
+            {t("settingsOps.mcpUseForInputBtn")}
           </button>
         </section>
       </Show>
       <section
-        class="skill-availability"
-        aria-label="MCP availability"
+        class="skill-availability mx-auto mt-5 w-full max-w-[65ch] border-y border-line-subtle py-4 [&[hidden]]:hidden!"
+        aria-label={t("settingsOps.mcpAvailabilityAria")}
         hidden={props.monitoringSetup}
       >
         <h4>
           {props.scope === "personal"
-            ? `For you${props.projectName ? ` in ${props.projectName}` : ""}`
+            ? props.projectName
+              ? t("settingsOps.availabilityForYouInProject", { project: props.projectName })
+              : t("settingsOps.availabilityForYou")
             : props.scope === "project"
-              ? `Defaults for ${props.projectName ?? "this Project"}`
-              : "Defaults for everyone in Factory"}
+              ? t("settingsOps.availabilityProjectDefaults", {
+                  project: props.projectName ?? t("settingsOps.scopeThisProjectLower"),
+                })
+              : t("settingsOps.availabilityFactoryDefaults")}
         </h4>
         <Show when={!props.projectId && props.scope !== "system"}>
-          <p>Select a Project to enable connections. Your personal library spans Projects.</p>
+          <p>{t("settingsOps.mcpSelectProjectHint")}</p>
         </Show>
         <For each={latest()?.content.roles}>
           {(role) => {
@@ -371,31 +410,38 @@ export function MCPLibraryDetail(props: {
               effective()?.state === "required" && effective()?.scope !== props.scope;
             const choiceLabel = () => {
               const choice = effective();
-              if (!choice) return "Off until enabled";
-              return locked()
-                ? `Required by ${scopeLabel(choice.scope)} policy`
-                : `${choice.state === "disable" ? "Off" : "Enabled"} by ${scopeLabel(choice.scope)} choice`;
+              if (!choice) return t("settingsOps.mcpChoiceOffUntilEnabled");
+              const scopeText = localizedMCPScope(choice.scope);
+              if (locked()) {
+                return t("settingsOps.mcpChoiceRequiredByPolicy", { scope: scopeText });
+              }
+              return choice.state === "disable"
+                ? t("settingsOps.mcpChoiceOffByScope", { scope: scopeText })
+                : t("settingsOps.mcpChoiceEnabledByScope", { scope: scopeText });
             };
             const activationBlock = () => {
               if (props.item.connection?.state !== "ready")
-                return "Connect and approve read-only access before enabling.";
+                return t("settingsOps.mcpActivationNeedReady");
               if (props.item.connection?.revisionId !== latest()?.id)
-                return "Connect and review this definition version before enabling.";
+                return t("settingsOps.mcpActivationNeedReviewVersion");
               if (
                 props.scope !== "system" &&
                 props.item.scope === "system" &&
                 props.projectId &&
                 !props.item.connection?.projectGrants.includes(props.projectId)
               )
-                return "Grant this Project access before enabling.";
+                return t("settingsOps.mcpActivationNeedProjectGrant");
               return "";
             };
             return (
-              <div class="skill-choice">
+              <div class="skill-choice mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @max-[440px]/skill-library:grid-cols-1 @max-[440px]/skill-library:justify-items-start [&>label]:col-span-full @max-[440px]/skill-library:[&>label]:w-full [&_select]:w-full [&>small]:text-xs [&>small]:text-ink-muted">
                 <label>
-                  {roleLabel(role)} choice
+                  {t("settingsOps.mcpRoleChoiceLabel", { role: localizedMCPRole(role) })}
                   <select
-                    aria-label={`${latest()?.content.name} ${roleLabel(role)} choice`}
+                    aria-label={t("settingsOps.skillsChoiceAria", {
+                      name: latest()?.content.name ?? "",
+                      role: localizedMCPRole(role),
+                    })}
                     disabled={
                       props.busy || locked() || (!props.projectId && props.scope !== "system")
                     }
@@ -408,14 +454,14 @@ export function MCPLibraryDetail(props: {
                       )
                     }
                   >
-                    <option value="inherit">Inherit</option>
+                    <option value="inherit">{t("settingsOps.mcpOptionInherit")}</option>
                     <option value="enable" disabled={Boolean(activationBlock())}>
-                      Enable
+                      {t("settingsOps.optionEnable")}
                     </option>
-                    <option value="disable">Disable</option>
+                    <option value="disable">{t("settingsOps.optionDisable")}</option>
                     <Show when={props.scope !== "personal"}>
                       <option value="required" disabled={Boolean(activationBlock())}>
-                        Required
+                        {t("settingsOps.optionRequired")}
                       </option>
                     </Show>
                   </select>
@@ -447,41 +493,42 @@ export function MCPLibraryDetail(props: {
                       )
                     }
                   >
-                    Use connected v{latest()?.revision} for new work
+                    {t("settingsOps.mcpUseConnectedVersion", {
+                      version: latest()?.revision ?? "",
+                    })}
                   </button>
                 </Show>
               </div>
             );
           }}
         </For>
-        <p class="skill-help">
-          Choices apply to new work. Access revocation takes effect immediately. Personal results
-          used here become visible in shared Project work.
-        </p>
+        <p class="skill-help mt-4 text-ink-muted">{t("settingsOps.mcpAvailabilityHelp")}</p>
       </section>
       <Show when={props.item.revisions.length > 1}>
-        <section class="settings-section skill-version-history">
+        <section class="settings-section skill-version-history mx-auto mt-5 w-full max-w-[65ch] [&_section]:mt-3">
           <div class="settings-rows">
             <div class="settings-row">
               <div class="settings-row-copy">
-                <strong>Definition history</strong>
-                <small>{props.item.revisions.length} versions</small>
+                <strong>{t("settingsOps.mcpDefinitionHistoryTitle")}</strong>
+                <small>
+                  {t("settingsOps.mcpVersionCount", { count: props.item.revisions.length })}
+                </small>
               </div>
               <div class="settings-row-control">
                 <button type="button" class="quiet-button" onClick={() => setHistoryOpen(true)}>
-                  View history
+                  {t("settingsOps.viewHistory")}
                 </button>
               </div>
             </div>
           </div>
           <SettingsDialog
             open={historyOpen()}
-            title="Definition history"
+            title={t("settingsOps.mcpDefinitionHistoryTitle")}
             wide
             onClose={() => setHistoryOpen(false)}
             footer={
               <button type="button" class="primary-button" onClick={() => setHistoryOpen(false)}>
-                Done
+                {t("common.done")}
               </button>
             }
           >
@@ -492,10 +539,12 @@ export function MCPLibraryDetail(props: {
                     v{revision.revision} · {revision.content.name}
                   </h4>
                   <p>{revision.content.description}</p>
-                  <p class="mcp-endpoint">{revision.content.endpoint}</p>
+                  <p class="mcp-endpoint text-ink-muted [overflow-wrap:anywhere]">
+                    {revision.content.endpoint}
+                  </p>
                   <p>
                     {revision.content.authentication} ·{" "}
-                    {revision.content.roles.map(roleLabel).join(", ")}
+                    {revision.content.roles.map(localizedMCPRole).join(", ")}
                   </p>
                 </section>
               )}
@@ -508,14 +557,12 @@ export function MCPLibraryDetail(props: {
           !props.monitoringSetup && props.item.scope === "personal" && props.scope === "personal"
         }
       >
-        <section class="settings-section skill-sharing">
+        <section class="settings-section skill-sharing mx-auto mt-5 w-full max-w-[65ch] [&>:not(summary)]:mt-3">
           <div class="settings-rows">
             <div class="settings-row">
               <div class="settings-row-copy">
-                <strong>Share this MCP definition</strong>
-                <small>
-                  Propose the displayed version for manager review. Your credentials stay private.
-                </small>
+                <strong>{t("settingsOps.mcpShareTitle")}</strong>
+                <small>{t("settingsOps.mcpShareDesc")}</small>
               </div>
               <div class="settings-row-control">
                 <button
@@ -524,23 +571,20 @@ export function MCPLibraryDetail(props: {
                   disabled={props.busy}
                   onClick={() => setShareOpen(true)}
                 >
-                  Share definition
+                  {t("settingsOps.mcpShareBtn")}
                 </button>
               </div>
             </div>
           </div>
           <SettingsDialog
             open={shareOpen()}
-            title="Share this MCP definition"
-            subtitle="Propose the displayed version for manager review."
+            title={t("settingsOps.mcpShareTitle")}
+            subtitle={t("settingsOps.mcpShareDialogSubtitle")}
             onClose={() => setShareOpen(false)}
           >
-            <p>
-              Propose the displayed version for manager review. Your credentials and other private
-              versions stay private.
-            </p>
+            <p>{t("settingsOps.mcpShareDialogBody")}</p>
             <label class="control-field">
-              Share with
+              {t("settingsOps.shareWith")}
               <select
                 value={props.projectId ? props.shareTarget : "system"}
                 onChange={(event) =>
@@ -548,14 +592,16 @@ export function MCPLibraryDetail(props: {
                 }
               >
                 <Show when={props.projectId}>
-                  <option value="project">{props.projectName ?? "This Project"}</option>
+                  <option value="project">
+                    {props.projectName ?? t("settingsOps.scopeThisProject")}
+                  </option>
                 </Show>
-                <option value="system">Factory</option>
+                <option value="system">{t("settingsOps.scopeFactory")}</option>
               </select>
             </label>
             <div class="control-actions">
               <button type="button" class="quiet-button" onClick={() => setShareOpen(false)}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -567,7 +613,7 @@ export function MCPLibraryDetail(props: {
                   setShareOpen(false);
                 }}
               >
-                Propose shared definition
+                {t("settingsOps.mcpProposeSharedDefinitionBtn")}
               </button>
             </div>
           </SettingsDialog>

@@ -1,7 +1,6 @@
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { Icon, type IconName } from "../icon";
-import "./context-menu.css";
 
 export type ContextMenuItem =
   | {
@@ -112,12 +111,12 @@ export function ContextMenuPopover(props: {
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("resize", onScrollOrResize);
     window.addEventListener("scroll", onScrollOrResize, true);
-    onCleanup(() => {
+    return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("resize", onScrollOrResize);
       window.removeEventListener("scroll", onScrollOrResize, true);
-    });
+    };
   });
 
   return (
@@ -126,7 +125,7 @@ export function ContextMenuPopover(props: {
         <Portal>
           <div
             ref={menuRef}
-            class="factory-context-menu"
+            class="factory-context-menu glass-menu fixed z-[calc(var(--layer-modal)+20)] grid max-h-[calc(100dvh-16px)] min-w-[196px] max-w-[min(260px,calc(100vw-16px))] gap-0.5 overflow-y-auto border-glass-border-strong"
             role="menu"
             aria-label={current().label}
             style={{
@@ -141,7 +140,9 @@ export function ContextMenuPopover(props: {
                 return (
                   <Show
                     when={currentItem().kind === "action"}
-                    fallback={<hr class="factory-context-separator" />}
+                    fallback={
+                      <hr class="factory-context-separator mx-1 my-1 h-px border-0 bg-line-subtle" />
+                    }
                   >
                     {(() => {
                       const action = currentItem() as Extract<ContextMenuItem, { kind: "action" }>;
@@ -149,7 +150,7 @@ export function ContextMenuPopover(props: {
                         <button
                           type="button"
                           role="menuitem"
-                          class="factory-context-item"
+                          class="factory-context-item group flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-menu-item border-0 bg-transparent px-2 text-left font-sans text-sm font-medium leading-[1.2] text-ink shadow-none transition-[background-color,color] duration-150 ease-standard hover:not-disabled:bg-accent hover:not-disabled:text-river-deep focus-visible:not-disabled:bg-accent focus-visible:not-disabled:text-river-deep focus-visible:outline-none disabled:cursor-default disabled:opacity-45 data-[danger=true]:text-danger data-[danger=true]:hover:not-disabled:bg-danger-surface data-[danger=true]:hover:not-disabled:text-danger data-[danger=true]:focus-visible:not-disabled:bg-danger-surface data-[danger=true]:focus-visible:not-disabled:text-danger pointer-coarse:min-h-9"
                           data-danger={action.danger ? "true" : undefined}
                           disabled={action.disabled}
                           onClick={() => {
@@ -159,14 +160,23 @@ export function ContextMenuPopover(props: {
                         >
                           <Show when={action.icon}>
                             {(icon) => (
-                              <span class="factory-context-icon" aria-hidden="true">
+                              <span
+                                class="factory-context-icon inline-grid size-3.5 flex-none place-items-center text-ink-muted group-hover:text-inherit group-focus-visible:text-inherit [&_svg]:size-3.5"
+                                aria-hidden="true"
+                              >
                                 <Icon name={icon()} />
                               </span>
                             )}
                           </Show>
-                          <span class="factory-context-label">{action.label}</span>
+                          <span class="factory-context-label min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                            {action.label}
+                          </span>
                           <Show when={action.shortcut}>
-                            {(shortcut) => <kbd class="factory-context-shortcut">{shortcut()}</kbd>}
+                            {(shortcut) => (
+                              <kbd class="factory-context-shortcut flex-none font-mono text-[11px] font-medium leading-none text-ink-faint">
+                                {shortcut()}
+                              </kbd>
+                            )}
                           </Show>
                         </button>
                       );

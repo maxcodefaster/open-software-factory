@@ -5,6 +5,7 @@ import { type FactoryZeroContext, type FactoryZeroSchema, zeroMutators } from "#
 import type { useZero } from "#zero-solid";
 import { orderedDesktopBackgrounds } from "../artworks";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { bindPopoverKeyboard } from "../popover-keyboard";
 import { createWindowPresence } from "../window-presence";
 import { workspacePanelID, workspaceTabElementID } from "../workspace-tabbar";
@@ -404,9 +405,10 @@ export function createFactoryWindowState(dependencies: FactoryWindowStateDepende
       );
     } catch (cause) {
       dependencies.setError(
-        `Background for ${project.name} could not be saved. ${
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Try again."
-        }`,
+        t("desktop.backgroundSaveFailed", {
+          project: project.name,
+          reason: cause instanceof Error ? plainErrorMessage(cause.message) : t("desktop.tryAgain"),
+        }),
       );
     } finally {
       setBackgroundSaves((current) => {

@@ -1,4 +1,5 @@
 import type { RepositoryMirror, RepositoryMirrorProject } from "#project-domain/repository-mirror";
+import { formatDateTime, t } from "../i18n/client";
 
 export type ProjectsLoadState =
   | { kind: "loading" }
@@ -60,12 +61,12 @@ export function confirmingRemoteName(action: MirrorActionState): string | undefi
 }
 
 export function formatMirrorTimestamp(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "No attempt observed";
+  return value ? formatDateTime(value) : t("settingsOps.mirrorNoAttempt");
 }
 
 export function describeMirrorStatus(mirror: RepositoryMirror): string {
-  if (!mirror.lastAttempt) return "No successful synchronization confirmed yet.";
+  if (!mirror.lastAttempt) return t("settingsOps.mirrorStatusNone");
   return mirror.failed
-    ? "Last attempt failed. Check the target's access and protection rules."
-    : "Last observed attempt succeeded.";
+    ? t("settingsOps.mirrorStatusFailed")
+    : t("settingsOps.mirrorStatusSucceeded");
 }

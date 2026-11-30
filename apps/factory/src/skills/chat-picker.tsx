@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { SkillRole } from "#conversation-domain/skills";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { type ServerValue, serverCall } from "../server-functions/result";
 import { getSkillInvocations } from "../server-functions/skills";
 import { insertSkillInvocation, skillInvocationQuery } from "./chat-invocation";
@@ -177,7 +178,9 @@ export function ChatSkillPicker(props: {
     } catch (cause) {
       if (!current.signal.aborted)
         setError(
-          cause instanceof Error ? plainErrorMessage(cause.message) : "Skills could not be loaded.",
+          cause instanceof Error
+            ? plainErrorMessage(cause.message)
+            : t("settingsOps.skillsPickerLoadError"),
         );
     }
   }
@@ -197,7 +200,7 @@ export function ChatSkillPicker(props: {
   }
   return (
     <span
-      class="chat-skill-invoker"
+      class="chat-skill-invoker contents"
       ref={(element) =>
         queueMicrotask(() => {
           if (disposed) return;
@@ -217,9 +220,9 @@ export function ChatSkillPicker(props: {
       <div
         ref={popup}
         id={id}
-        class="chat-skill-picker"
+        class="chat-skill-picker glass-menu fixed inset-auto box-border m-0 overflow-y-auto font-sans text-sm leading-[var(--leading-label)] motion-reduce:animate-none"
         role="listbox"
-        aria-label="Available Skills"
+        aria-label={t("settingsOps.skillsPickerAria")}
         popover="auto"
         style={position()}
         onToggle={(event) => {
@@ -232,24 +235,28 @@ export function ChatSkillPicker(props: {
         }}
       >
         <Show when={error()}>
-          <p aria-live="assertive">{error()} Type / again to retry.</p>
+          <p class="m-0 p-2" aria-live="assertive">
+            {t("settingsOps.skillsPickerRetryHint", { error: error() })}
+          </p>
         </Show>
         <Show when={!view() && !error()}>
-          <p aria-live="polite">Loading available Skills…</p>
+          <p class="m-0 p-2" aria-live="polite">
+            {t("settingsOps.skillsPickerLoading")}
+          </p>
         </Show>
         <Show when={view()}>
           {(current) => (
             <>
               <Show when={!matches().length}>
-                <p>
+                <p class="m-0 p-2">
                   {current().skills.length
-                    ? "No matching Skills."
+                    ? t("settingsOps.skillsPickerNoMatches")
                     : current().conflicts.length
-                      ? "Rename duplicate Skills in settings to use them here."
-                      : "No Skills available."}
+                      ? t("settingsOps.skillsPickerConflicts")
+                      : t("settingsOps.skillsPickerEmpty")}
                 </p>
               </Show>
-              <ul role="presentation">
+              <ul class="m-0 p-0 list-none" role="presentation">
                 <For each={matches()}>
                   {(skill, index) => (
                     <li role="presentation">
@@ -258,13 +265,18 @@ export function ChatSkillPicker(props: {
                         role="option"
                         tabindex="-1"
                         id={`${id}-${skill.key}`}
+                        class="flex flex-col gap-0.5 w-full min-h-11 py-1 px-2 border-0 rounded-menu-item text-inherit bg-transparent text-left font-[inherit] cursor-pointer aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-river-deep focus-visible:-outline-offset-2"
                         aria-selected={active() === index() ? "true" : "false"}
                         onPointerDown={(event) => event.preventDefault()}
                         onPointerMove={() => setActive(index())}
                         onClick={() => choose(skill.key)}
                       >
-                        <strong>{skill.name}</strong>
-                        <span>{skill.description}</span>
+                        <strong class="max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                          {skill.name}
+                        </strong>
+                        <span class="max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-ink-muted text-xs">
+                          {skill.description}
+                        </span>
                       </button>
                     </li>
                   )}

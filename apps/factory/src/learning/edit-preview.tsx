@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import type { LearningView } from "#conversation-domain/learning";
+import { t } from "../i18n/client";
 import { SettingsDialog } from "../ui/settings-dialog";
 
 export type LearningDecision = (
@@ -24,79 +25,86 @@ export function LearningEditPreview(props: {
   return (
     <Show when={props.proposal.content.edit}>
       {(edit) => (
-        <div class="work-edit-preview">
+        <div class="work-edit-preview min-w-0 [&>button]:my-3">
           <button type="button" class="quiet-button" onClick={() => setOpen(true)}>
-            Review exact edit
+            {t("knowledge.learningReviewExactEdit")}
           </button>
           <SettingsDialog
             open={open()}
             title={props.proposal.content.title}
-            subtitle="Review exact edit"
+            subtitle={t("knowledge.learningReviewExactEdit")}
             wide
             onClose={() => setOpen(false)}
           >
-            <p class="work-note">
-              {props.proposal.targetScope === "system"
-                ? "Factory-wide"
-                : props.proposal.targetScope === "personal"
-                  ? "Personal"
-                  : props.proposal.targetScope === "project"
-                    ? "Project"
-                    : "Exact"}{" "}
-              {edit().target.kind} · {edit().target.field} · base version {edit().target.version}
+            <p class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted">
+              {t("knowledge.learningEditMeta", {
+                scope:
+                  props.proposal.targetScope === "system"
+                    ? t("knowledge.learningScopeFactoryWide")
+                    : props.proposal.targetScope === "personal"
+                      ? t("knowledge.learningScopePersonal")
+                      : props.proposal.targetScope === "project"
+                        ? t("knowledge.learningScopeProject")
+                        : t("knowledge.learningScopeExact"),
+                kind: edit().target.kind,
+                field: edit().target.field,
+                version: edit().target.version,
+              })}
             </p>
-            <p class="work-note">
-              {props.proposal.targetLabel ? `${props.proposal.targetLabel} · ` : "Resource "}
+            <p class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted">
+              {props.proposal.targetLabel
+                ? `${props.proposal.targetLabel} · `
+                : `${t("knowledge.learningResourceLabel")} `}
               <code>{edit().target.id}</code>
             </p>
-            <div class="work-edit-passages">
-              <section aria-label="Current passage">
-                <h5>Before</h5>
+            <div class="work-edit-passages my-2 grid grid-cols-2 gap-3 max-[760px]:grid-cols-1 [&>section]:min-w-0 [&_h5]:m-0 [&_h5]:mb-2 [&_h5]:text-sm [&_h5]:font-medium [&_pre]:m-0 [&_pre]:max-h-[22rem] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:bg-code [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-[var(--leading-body)] [&_pre]:text-ink">
+              <section aria-label={t("knowledge.learningCurrentPassage")}>
+                <h5>{t("knowledge.learningBefore")}</h5>
                 <pre>{edit().before}</pre>
               </section>
-              <section aria-label="Proposed passage">
-                <h5>After</h5>
+              <section aria-label={t("knowledge.learningProposedPassage")}>
+                <h5>{t("knowledge.learningAfter")}</h5>
                 <pre>{edit().after}</pre>
               </section>
             </div>
-            <p class="work-note">
+            <p class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted">
               {props.proposal.comparisonState === "not-demonstrated"
-                ? "The matched text comparison did not demonstrate improvement. Manual application remains your decision."
+                ? t("knowledge.learningComparisonNotDemonstrated")
                 : props.proposal.comparisonState === "running"
-                  ? "A matched text comparison is running. Applying now makes an explicit human decision instead."
+                  ? t("knowledge.learningComparisonRunning")
                   : props.proposal.comparisonState === "unconfirmed"
-                    ? "The comparison did not establish a result and will not repeat automatically. Manual application remains your decision."
-                    : "This edit has not been benchmarked. Applying it records your explicit decision, not a proven improvement."}
+                    ? t("knowledge.learningComparisonUnconfirmed")
+                    : t("knowledge.learningComparisonNotBenchmarked")}
             </p>
-            <p class="work-note">
+            <p class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted">
               {edit().target.kind === "skill"
-                ? "New work adopts the owning scope's version. Admitted turns keep their exact Skill revisions."
+                ? t("knowledge.learningEditEffectSkill")
                 : edit().target.kind === "knowledge"
-                  ? "Creates a new Wiki revision. Writing outside this exact passage stays unchanged."
-                  : "Changes only the saved task after current Input work settles. Sources, delegation, key and enabled state stay unchanged."}
+                  ? t("knowledge.learningEditEffectKnowledge")
+                  : t("knowledge.learningEditEffectInput")}
             </p>
             <Show when={needsRelease()}>
-              <label class="work-edit-release">
+              <label class="work-edit-release my-3 flex items-start gap-2 font-sans text-sm font-normal leading-[var(--leading-body)] tracking-normal normal-case">
                 <input
                   type="checkbox"
+                  class="mt-1 size-4 min-h-0 flex-[0_0_1rem] p-0 accent-river-deep"
                   checked={release()}
                   onChange={(event) => setRelease(event.currentTarget.checked)}
                 />
-                Share this exact edit outside my private work. Do not share the private case packet.
+                {t("knowledge.learningShareExactEditCheckbox")}
               </label>
             </Show>
             <Show
               when={props.proposal.canApply}
               fallback={
-                <p class="work-note">
-                  {props.proposal.applyBlockedReason ??
-                    "The owning settings manager must apply this edit."}
+                <p class="work-note m-0 max-w-[72ch] text-xs leading-[var(--leading-body)] text-ink-muted">
+                  {props.proposal.applyBlockedReason ?? t("knowledge.learningApplyBlockedDefault")}
                 </p>
               }
             >
               <div class="control-actions">
                 <button type="button" class="quiet-button" onClick={() => setOpen(false)}>
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   class="primary-button"
@@ -114,14 +122,14 @@ export function LearningEditPreview(props: {
                     );
                   }}
                 >
-                  Apply exact edit
+                  {t("knowledge.learningApplyExactEdit")}
                 </button>
               </div>
             </Show>
             <Show when={!props.proposal.canApply && props.canRequest}>
               <div class="control-actions">
                 <button type="button" class="quiet-button" onClick={() => setOpen(false)}>
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   class="primary-button"
@@ -140,8 +148,8 @@ export function LearningEditPreview(props: {
                   }}
                 >
                   {props.proposal.private
-                    ? "Share exact edit as Ticket"
-                    : "Request settings edit in Ticket"}
+                    ? t("knowledge.learningShareExactEditTicket")
+                    : t("knowledge.learningRequestSettingsEditTicket")}
                 </button>
               </div>
             </Show>

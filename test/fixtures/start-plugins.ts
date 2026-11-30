@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
 
 // Component fixtures compile the same Start functions as the application.
@@ -5,6 +6,7 @@ import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
 // Builds select that page in the client environment, not Start's document entry.
 export function factoryFixtureStart(entry?: string) {
   return [
+    tailwindcss(),
     tanstackStart({
       srcDirectory: "../../apps/factory/src",
       server: { entry: "./start-server.ts" },

@@ -3,6 +3,7 @@ import type { ConversationMode } from "#conversation-domain/conversation";
 import type { InheritedModelSettingsView } from "#conversation-domain/model-inheritance";
 import { librarySkillsAvailable, type SkillLibraryView } from "#conversation-domain/skill-library";
 import type { TurnObservation } from "#conversation-domain/turn-observation";
+import { t } from "../i18n/client";
 import { getProjectModels } from "../server-functions/models";
 import { serverCall } from "../server-functions/result";
 import { getSkillLibrary } from "../server-functions/skills";
@@ -19,7 +20,7 @@ export function AgentBlockers(props: {
     models: InheritedModelSettingsView;
     skills: SkillLibraryView;
   }>();
-  const [error, setError] = createSignal("");
+  const [loadFailed, setLoadFailed] = createSignal(false);
   const [refresh, setRefresh] = createSignal(0);
   let loadedScope: string | undefined;
   let currentRequest: AbortController | undefined;
@@ -32,7 +33,7 @@ export function AgentBlockers(props: {
       loadedScope = scope;
       currentRequest?.abort();
       setConfiguration(undefined);
-      setError("");
+      setLoadFailed(false);
       if (!projectID || settingsOpen) return;
       const abort = new AbortController();
       currentRequest = abort;
@@ -44,13 +45,11 @@ export function AgentBlockers(props: {
           if (!abort.signal.aborted) setConfiguration({ models, skills });
         })
         .catch(() => {
-          if (!abort.signal.aborted)
-            setError(
-              "Agent configuration could not be checked. Retry, or open settings to check access.",
-            );
+          if (!abort.signal.aborted) setLoadFailed(true);
         });
     },
   );
+  const error = () => (loadFailed() ? t("workspace.agentConfigCheckError") : "");
   const role = () => (props.mode === "build" ? "build" : "planning");
   const retainedBuild = () => props.mode === "build" && props.turn?.engine === "opencode";
   const defaults = () => {
@@ -65,12 +64,11 @@ export function AgentBlockers(props: {
   const blocked = () => {
     const value = defaults();
     if (!value) return undefined;
-    if (!value.providerConfigured)
-      return "Provider not configured. Ask a System Manager to configure the server credentials.";
+    if (!value.providerConfigured) return t("workspace.agentProviderNotConfigured");
     if (!retainedBuild() && !value.model.available)
-      return "Default model is not permitted. Ask a manager to change the role default or allowed models.";
+      return t("workspace.agentDefaultModelNotPermitted");
     if (!retainedBuild() && !value.skillsAvailable)
-      return "An assigned Skill is unavailable. Ask a manager to restore publication or change the assignment.";
+      return t("workspace.agentAssignedSkillUnavailable");
     return undefined;
   };
   return (
@@ -81,30 +79,36 @@ export function AgentBlockers(props: {
           ["uncertain", "failed", "stopped"].includes(props.turn.state)
         }
       >
-        <p class="agent-configuration-note" role="alert">
+        <p
+          class="agent-configuration-note mt-1.5 mb-0 mx-0 py-2 px-3 border border-line-danger rounded-xs text-danger bg-danger-surface text-xs leading-[var(--leading-body)]"
+          role="alert"
+        >
           {props.turn ? projectFailureNotice(props.turn) : ""}
         </p>
       </Show>
       <Show when={blocked() || error()}>
-        <p class="agent-configuration-note" role={blocked() ? "status" : "alert"}>
+        <p
+          class="agent-configuration-note mt-1.5 mb-0 mx-0 py-2 px-3 border border-line-danger rounded-xs text-danger bg-danger-surface text-xs leading-[var(--leading-body)]"
+          role={blocked() ? "status" : "alert"}
+        >
           {blocked() ?? error()}
         </p>
       </Show>
       <Show when={blocked() || error()}>
-        <div class="agent-configuration-actions">
+        <div class="agent-configuration-actions flex flex-wrap gap-2 mt-2">
           <button
             type="button"
             class="quiet-button"
             onClick={() => setRefresh((value) => value + 1)}
           >
-            Retry
+            {t("common.retry")}
           </button>
           <button
             type="button"
             class="quiet-button"
             onClick={(event) => props.onSettings(event.currentTarget)}
           >
-            Open settings
+            {t("workspace.agentOpenSettings")}
           </button>
         </div>
       </Show>

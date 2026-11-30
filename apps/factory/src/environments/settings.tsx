@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { children, createEffect, createSignal, For, Show, untrack } from "solid-js";
 import type { EnvironmentSettingsView, ProjectEnvironment } from "#project-domain/environment";
+import { t } from "../i18n/client";
+import { SettingsCardSkeleton } from "../ui/settings-controls";
 import {
   EnvironmentActionsMenu,
   type EnvironmentActionsMenuHandle,
@@ -34,7 +36,6 @@ import {
   type VariableFilters,
 } from "./settings-state";
 import { EnvironmentVariableList } from "./variable-row";
-import "./settings.css";
 
 type EnvironmentSettingsProps = { projectID: string; navigation?: JSX.Element };
 
@@ -144,7 +145,7 @@ function EnvironmentDocument(
     menuHandle?.close();
     setEditor({ kind: "idle" });
     setVariables((items) => items.filter((_, position) => position !== index));
-    setDraftNotice("Variable removed from draft. Save environment to apply.");
+    setDraftNotice(t("settingsCore.envVariableRemovedNotice"));
     addButton?.focus({ preventScroll: true });
   }
   function changeVariable(index: number, patch: Partial<EnvironmentVariable>) {
@@ -213,7 +214,7 @@ function EnvironmentDocument(
     setVariables((items) => mergeImportedVariables(items, entries));
     closeImport();
     clearFilters();
-    setDraftNotice("Variables added to draft. Save environment to apply.", true);
+    setDraftNotice(t("settingsCore.envVariablesAddedNotice"), true);
   }
   createEffect(
     () => [props.projectID, environment()] as const,
@@ -233,7 +234,10 @@ function EnvironmentDocument(
     },
   );
   return (
-    <section class="environment-settings model-settings-body" aria-label="Project environment">
+    <section
+      class="environment-settings model-settings-body"
+      aria-label={t("settingsCore.envSectionAria")}
+    >
       <EnvironmentHeader
         navigation={navigation()}
         environment={environment()}
@@ -258,7 +262,7 @@ function EnvironmentDocument(
             next !== environment() &&
             dirty() &&
             typeof window !== "undefined" &&
-            !window.confirm("You have unsaved variable changes. Discard them and switch?")
+            !window.confirm(t("settingsCore.envConfirmSwitch"))
           ) {
             return;
           }
@@ -268,19 +272,32 @@ function EnvironmentDocument(
       <Show
         when={view()}
         fallback={
-          <>
-            <p role="status">{busy() ? "Loading environment…" : "Environment unavailable."}</p>
-            <Show when={error()}>
-              <button
-                type="button"
-                class="quiet-button"
-                disabled={busy()}
-                onClick={() => void load()}
-              >
-                Retry loading
-              </button>
-            </Show>
-          </>
+          <Show
+            when={busy()}
+            fallback={
+              <div class="grid gap-3">
+                <p role="status" class="m-0 text-sm text-ink-muted">
+                  {t("settingsCore.envUnavailable")}
+                </p>
+                <Show when={error()}>
+                  <button
+                    type="button"
+                    class="quiet-button justify-self-start"
+                    disabled={busy()}
+                    onClick={() => void load()}
+                  >
+                    {t("settingsCore.envRetryLoading")}
+                  </button>
+                </Show>
+              </div>
+            }
+          >
+            <SettingsCardSkeleton
+              rows={3}
+              showHeader={false}
+              label={t("settingsCore.envLoading")}
+            />
+          </Show>
         }
       >
         {(current) => (
@@ -298,7 +315,7 @@ function EnvironmentDocument(
               onFiltersChange={setFilters}
               onSortChange={props.onSortChange}
             />
-            <form onSubmit={(event) => void save(event)}>
+            <form class="grid gap-3" onSubmit={(event) => void save(event)}>
               <EnvironmentImportPanel
                 id={importID}
                 open={current().canManage && importState().kind === "open"}

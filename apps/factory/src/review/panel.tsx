@@ -11,6 +11,7 @@ import {
 import { pendingReviewThreads, type ReviewFeedback } from "#conversation-domain/visual-review";
 import { zeroQueries } from "#zero-schema";
 import { useZeroQuery } from "#zero-solid";
+import { formatPlural, t } from "../i18n/client";
 import { serverCall } from "../server-functions/result";
 import { getVisualReview } from "../server-functions/review";
 import { observeFactoryRead } from "../zero/reads";
@@ -38,7 +39,6 @@ import {
   reviewViewKey,
 } from "./panel-state";
 import type { RecordingStageHandle } from "./recording-stage";
-import "./review.css";
 
 export type ReviewRevisionAction = {
   count: number;
@@ -55,10 +55,15 @@ export type ReviewActions = {
 
 export function ReviewThreadStatus(props: { count: number }) {
   return (
-    <span class="review-thread-count" role="status">
-      {props.count
-        ? `${props.count} open ${props.count === 1 ? "Thread blocks" : "Threads block"} Delivery`
-        : "No open Threads"}
+    <span
+      class="review-thread-count text-ink-muted text-xs [.ticket-document.has-review_.ticket-status-context_&]:whitespace-normal"
+      role="status"
+    >
+      {formatPlural(props.count, {
+        zero: "workspace.reviewNoOpenThreads",
+        one: "workspace.reviewOpenThreadsBlockOne",
+        other: "workspace.reviewOpenThreadsBlockOther",
+      })}
     </span>
   );
 }
@@ -143,7 +148,9 @@ export function ReviewPanel(props: {
 
   createEffect(
     () => draft().body,
-    (value) => props.onDraftChange?.(Boolean(value.trim())),
+    (value) => {
+      props.onDraftChange?.(Boolean(value.trim()));
+    },
   );
 
   // Reset only for a new view identity, not when its current Change snapshot updates.
@@ -276,16 +283,12 @@ export function ReviewPanel(props: {
   async function reloadReview() {
     setError("");
     if (loadState().kind === "failed") setLoadState({ kind: "loading" });
-    await refresh().catch(() => setError("Review could not load. Reload review to retry."));
+    await refresh().catch(() => setError(t("workspace.reviewLoadFailed")));
   }
 
   function addFeedback() {
     if (!canAddFeedback()) {
-      setError(
-        readOnly()
-          ? "This review is read-only."
-          : "Review is unavailable. Reload review before adding feedback.",
-      );
+      setError(readOnly() ? t("workspace.reviewReadOnly") : t("workspace.reviewUnavailableReload"));
       return;
     }
     const hasBody = Boolean(draft().body.trim());
@@ -332,8 +335,10 @@ export function ReviewPanel(props: {
   return (
     <section
       ref={surface}
-      class={`visual-review ${props.compact ? "compact" : ""}${!props.compact && loadState().kind === "loading" ? " is-loading" : ""}`}
-      aria-label="Visual review"
+      class={`visual-review relative min-w-0 text-ink font-sans text-sm font-normal leading-[1.5] [.ticket-document.has-review>&]:mt-2 [.ticket-document.has-review>&]:mb-0 [&_p]:my-2 [&_p]:[overflow-wrap:anywhere] [&_p]:max-w-[70ch] [&_small]:text-ink-muted [&_textarea]:w-full [&_textarea]:block [&_textarea]:my-2 [&_select]:w-full pointer-coarse:[&_textarea]:text-lg pointer-coarse:[&_select]:text-lg pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_.bare-icon]:size-[var(--touch-target)] [&_button>svg]:size-[var(--control-icon-size)] [&_button>svg]:fill-none [&_button>svg]:stroke-current [&_button>svg]:[stroke-width:1.6] [&_button>svg]:[stroke-linecap:round] [&_button>svg]:[stroke-linejoin:round] [&_button>svg]:flex-none [&_summary:focus-visible]:outline-2 [&_summary:focus-visible]:outline-focus [&_summary:focus-visible]:outline-offset-[3px] [&_.quiet-button]:inline-flex [&_.quiet-button]:items-center [&_.quiet-button]:gap-2 [&_button:not(.primary-button,.review-video-selection,.review-text-action,.review-composer-send,.review-stage-tab,.review-chapter-pill):hover:not(:disabled)]:bg-chrome-hover ${
+        props.compact ? "compact m-0 p-0 bg-popover rounded-md [&>p]:px-3" : "mt-0 mb-3"
+      }${!props.compact && loadState().kind === "loading" ? " is-loading min-h-96" : ""}`}
+      aria-label={t("workspace.reviewSectionAria")}
     >
       <ReviewPanelHeader
         compact={Boolean(props.compact)}

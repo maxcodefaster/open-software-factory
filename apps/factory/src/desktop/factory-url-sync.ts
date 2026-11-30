@@ -131,9 +131,17 @@ export function createFactoryUrlSync(dependencies: FactoryUrlSyncDependencies) {
 
   const desktopNavigation = createDesktopNavigation({
     navigation: dependencies.navigation,
-    ready: () =>
-      dependencies.projects.completeness() === "complete" &&
-      (!securityReturn || securityReturnRestored),
+    ready: () => {
+      if (securityReturn && !securityReturnRestored) return false;
+      if (dependencies.projects.completeness() === "complete") return true;
+      const destination = dependencies.navigation?.location();
+      if (destination && "projectID" in destination && destination.projectID) {
+        return Boolean(
+          dependencies.projects.data()?.some((project) => project.id === destination.projectID),
+        );
+      }
+      return false;
+    },
     accessKey: () => {
       const destination = dependencies.navigation?.location();
       return destination && "projectID" in destination && destination.projectID

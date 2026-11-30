@@ -4,6 +4,7 @@ import type { SkillLibraryEntry, SkillScope } from "#conversation-domain/skill-l
 import { type SkillContent, skillContentInput } from "#conversation-domain/skills";
 import { APIRequestError } from "../api-client";
 import { plainErrorMessage } from "../command-error";
+import { t, tRich } from "../i18n/client";
 import { serverCall } from "../server-functions/result";
 import { saveSkill } from "../server-functions/skills";
 import { SettingsDialog } from "../ui/settings-dialog";
@@ -73,7 +74,7 @@ export function SkillRevisionEditor(props: {
     try {
       const files: NonNullable<SkillContent["files"]> = [];
       for (const file of list) {
-        if (file.size > 700000) throw new Error("Each attachment must be smaller than 700 KB");
+        if (file.size > 700000) throw new Error(t("settingsOps.skillsErrAttachmentSize"));
         const bytes = new Uint8Array(await file.arrayBuffer());
         let body: string;
         let encoding: "utf8" | "base64" = "utf8";
@@ -87,20 +88,24 @@ export function SkillRevisionEditor(props: {
         }
         const path = `assets/${file.name.replace(/[^A-Za-z0-9_.-]/g, "-")}`;
         if (files.some((value) => value.path === path))
-          throw new Error(`An attachment named ${file.name} already exists`);
+          throw new Error(t("settingsOps.skillsErrAttachmentDuplicate", { name: file.name }));
         files.push({ path, body, encoding });
       }
       // Commit the batch against the latest owned draft, not the pre-read file list.
       const existing = currentDraft.files ?? [];
       for (const file of files) {
         if (existing.some((value) => value.path === file.path))
-          throw new Error(`An attachment named ${file.path.slice(7)} already exists`);
+          throw new Error(
+            t("settingsOps.skillsErrAttachmentDuplicate", { name: file.path.slice(7) }),
+          );
       }
       update({ files: [...existing, ...files] });
       setError("");
     } catch (cause) {
       setError(
-        cause instanceof Error ? plainErrorMessage(cause.message) : "Could not attach files",
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsOps.skillsErrAttachFailed"),
       );
     } finally {
       attachmentReads -= 1;
@@ -122,7 +127,7 @@ export function SkillRevisionEditor(props: {
               .slice(0, 64) || "custom-skill",
       });
       if (!content.success) {
-        setError(content.error.issues[0]?.message ?? "Check the skill");
+        setError(content.error.issues[0]?.message ?? t("settingsOps.skillsErrCheckSkill"));
         return;
       }
       pending = {
@@ -148,26 +153,33 @@ export function SkillRevisionEditor(props: {
       setSaveState("saved");
       if (draftVersion === submittedVersion && attachmentReads === 0)
         props.onSaved({ ...saved, scope: submission.scope });
-      else
-        setSaveNotice(
-          "Submitted version saved. Save again to include your later changes and attachments.",
-        );
+      else setSaveNotice(t("settingsOps.skillsSaveNoticeLaterChanges"));
     } catch (cause) {
       // Confirmed validation/access denials did not write. Let the person correct
       // them; transport failures and unknown outcomes retain the exact request.
       if (cause instanceof APIRequestError && [400, 401, 403, 404, 422].includes(cause.status))
         pending = undefined;
       setSaveState("failed");
-      setError(cause instanceof Error ? plainErrorMessage(cause.message) : "Could not save skill");
+      setError(
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsOps.skillsErrSaveFailed"),
+      );
     } finally {
       saving = false;
     }
   }
   return (
-    <form class="skill-editor" aria-label="Skill editor" onSubmit={(event) => void save(event)}>
-      <h3 tabindex="-1">{props.entry ? "Edit skill" : "New skill"}</h3>
+    <form
+      class="skill-editor grid max-w-[800px] gap-3"
+      aria-label={t("settingsOps.skillsEditorAria")}
+      onSubmit={(event) => void save(event)}
+    >
+      <h3 tabindex="-1">
+        {props.entry ? t("settingsOps.skillsEditSkill") : t("settingsOps.skillsNewSkill")}
+      </h3>
       <label>
-        Name
+        {t("settingsOps.fieldName")}
         <input
           name="skill-name"
           required
@@ -186,7 +198,7 @@ export function SkillRevisionEditor(props: {
         />
       </label>
       <label>
-        When to use
+        {t("settingsOps.fieldWhenToUse")}
         <textarea
           required
           rows={2}
@@ -197,7 +209,7 @@ export function SkillRevisionEditor(props: {
         />
       </label>
       <label>
-        Instructions
+        {t("settingsOps.skillsInstructionsTitle")}
         <textarea
           required
           rows={9}
@@ -208,30 +220,30 @@ export function SkillRevisionEditor(props: {
         />
       </label>
       <label>
-        Available to
+        {t("settingsOps.skillsAvailableTo")}
         <select
-          aria-label="Available to"
+          aria-label={t("settingsOps.skillsAvailableTo")}
           value={scope()}
           disabled={busy() || Boolean(props.entry) || Boolean(pending) || expectedRevision > 0}
           onChange={(event) => changeScope(event.currentTarget.value as SkillScope)}
         >
-          <option value="personal">Only me</option>
+          <option value="personal">{t("settingsOps.scopeOnlyMe")}</option>
           <Show when={props.canManageProject && props.projectId}>
-            <option value="project">This Project</option>
+            <option value="project">{t("settingsOps.scopeThisProject")}</option>
           </Show>
           <Show when={props.canManageSystem}>
-            <option value="system">Everyone in Factory</option>
+            <option value="system">{t("settingsOps.skillsScopeEveryone")}</option>
           </Show>
         </select>
       </label>
-      <p class="model-settings-note">
-        Saving creates an exact version. Enable it for new work after saving. A personal version
-        used in shared Project work becomes inspectable by collaborators.
-      </p>
-      <section class="settings-section skill-editor-options" aria-label="Files, source and options">
-        <h4>Files, source &amp; options</h4>
+      <p class="model-settings-note">{t("settingsOps.skillsSaveVersionNote")}</p>
+      <section
+        class="settings-section skill-editor-options"
+        aria-label={t("settingsOps.skillsEditorOptionsAria")}
+      >
+        <h4>{t("settingsOps.skillsEditorOptionsTitle")}</h4>
         <label>
-          Invocation name
+          {t("settingsOps.skillsInvocationName")}
           <input
             value={draft().key}
             disabled={busy()}
@@ -241,20 +253,20 @@ export function SkillRevisionEditor(props: {
         <div class="control-actions">
           <Show when={props.entry?.revisions[0]}>
             <button type="button" class="quiet-button" onClick={() => setCompareOpen(true)}>
-              Compare with saved version
+              {t("settingsOps.skillsCompareWithSaved")}
             </button>
           </Show>
           <Show when={draft().sourceSkill}>
             <button type="button" class="quiet-button" onClick={() => setSourceOpen(true)}>
-              Original SKILL.md
+              {t("settingsOps.skillsOriginalSkillMd")}
             </button>
           </Show>
         </div>
-        <fieldset class="skill-roles">
-          <legend>Available in</legend>
+        <fieldset class="skill-roles m-0 grid min-w-0 gap-3 rounded-sm border border-line-subtle p-3">
+          <legend>{t("settingsOps.skillsAvailableIn")}</legend>
           <For each={["planning", "build"] as const}>
             {(role) => (
-              <label class="model-checkbox">
+              <label class="model-checkbox flex! items-center gap-2">
                 <input
                   type="checkbox"
                   checked={draft().roles.includes(role)}
@@ -267,18 +279,18 @@ export function SkillRevisionEditor(props: {
                     })
                   }
                 />
-                {role === "planning" ? "Investigate & Plan" : "Build"}
+                {role === "planning" ? t("settingsOps.rolePlanning") : t("settingsOps.roleBuild")}
               </label>
             )}
           </For>
         </fieldset>
-        <label class="model-checkbox">
+        <label class="model-checkbox flex! items-center gap-2">
           <input
             type="checkbox"
             checked={draft().manualOnly ?? false}
             onChange={(event) => update({ manualOnly: event.currentTarget.checked })}
           />
-          Only load when I invoke /{draft().key}
+          {t("settingsOps.skillsManualOnlyCheckbox", { key: draft().key })}
         </label>
         <For each={draft().references} keyed={false}>
           {(file, index) => (
@@ -312,10 +324,10 @@ export function SkillRevisionEditor(props: {
             })
           }
         >
-          Add reference
+          {t("settingsOps.skillsAddReference")}
         </button>
         <label>
-          Attach files
+          {t("settingsOps.skillsAttachFiles")}
           <input
             type="file"
             multiple
@@ -323,17 +335,17 @@ export function SkillRevisionEditor(props: {
             onChange={(event) => void attach(event.currentTarget.files)}
           />
         </label>
-        <p>{draft().files?.length ?? 0} package files</p>
+        <p>{t("settingsOps.skillsPackageFilesCount", { count: draft().files?.length ?? 0 })}</p>
         <For each={draft().files}>
           {(file) => (
-            <div class="skill-file">
+            <div class="skill-file my-3 flex flex-wrap items-start justify-between gap-3 [&_code]:min-w-0 [&_code]:[overflow-wrap:anywhere]">
               <code>{file.path}</code>
               <small>
                 {file.encoding === "base64"
-                  ? "Binary asset"
+                  ? t("settingsOps.skillsFileKindBinary")
                   : file.executable
-                    ? "Executable resource"
-                    : "Text resource"}
+                    ? t("settingsOps.skillsFileKindExecutable")
+                    : t("settingsOps.skillsFileKindText")}
               </small>
               <button
                 type="button"
@@ -343,7 +355,7 @@ export function SkillRevisionEditor(props: {
                   update({ files: draft().files?.filter((value) => value.path !== file.path) })
                 }
               >
-                Remove {file.path}
+                {t("settingsOps.skillsRemoveFile", { path: file.path })}
               </button>
             </div>
           )}
@@ -351,11 +363,15 @@ export function SkillRevisionEditor(props: {
         <Show when={draft().origin}>
           {(origin) => (
             <p class="model-settings-note">
-              Imported from{" "}
-              <a href={origin().repository} target="_blank" rel="noopener noreferrer">
-                {origin().repository}
-              </a>
-              , commit <code>{origin().commit}</code>. {origin().licence}.
+              {tRich("settingsOps.skillsImportedFrom", {
+                repository: (
+                  <a href={origin().repository} target="_blank" rel="noopener noreferrer">
+                    {origin().repository}
+                  </a>
+                ),
+                commit: <code>{origin().commit}</code>,
+                licence: origin().licence,
+              })}
             </p>
           )}
         </Show>
@@ -364,12 +380,12 @@ export function SkillRevisionEditor(props: {
         </Show>
         <SettingsDialog
           open={compareOpen() && Boolean(props.entry?.revisions[0])}
-          title="Compare with saved version"
+          title={t("settingsOps.skillsCompareWithSaved")}
           wide
           onClose={() => setCompareOpen(false)}
           footer={
             <button type="button" class="primary-button" onClick={() => setCompareOpen(false)}>
-              Done
+              {t("common.done")}
             </button>
           }
         >
@@ -387,12 +403,12 @@ export function SkillRevisionEditor(props: {
         </SettingsDialog>
         <SettingsDialog
           open={sourceOpen() && Boolean(draft().sourceSkill)}
-          title="Original SKILL.md"
+          title={t("settingsOps.skillsOriginalSkillMd")}
           wide
           onClose={() => setSourceOpen(false)}
           footer={
             <button type="button" class="primary-button" onClick={() => setSourceOpen(false)}>
-              Done
+              {t("common.done")}
             </button>
           }
         >
@@ -400,36 +416,36 @@ export function SkillRevisionEditor(props: {
         </SettingsDialog>
       </section>
       <Show when={props.warnings?.length}>
-        <div class="skill-import-warnings">
+        <div class="skill-import-warnings rounded-l-none rounded-r-xs border-0 border-s-2 border-s-river bg-metadata px-3 py-2">
           <For each={props.warnings}>{(warning) => <p>{warning}</p>}</For>
-          <label class="model-checkbox">
+          <label class="model-checkbox flex! items-center gap-2">
             <input
               type="checkbox"
               checked={reviewed()}
               onChange={(event) => setReviewed(event.currentTarget.checked)}
             />
-            I reviewed these compatibility and source details
+            {t("settingsOps.skillsConfirmWarnings")}
           </label>
         </div>
       </Show>
       <p role="alert">{error()}</p>
       <Show when={attaching()}>
-        <p role="status">Reading attachments…</p>
+        <p role="status">{t("settingsOps.skillsReadingAttachments")}</p>
       </Show>
       <Show when={saveNotice()}>
         <p role="status">{saveNotice()}</p>
       </Show>
-      <footer class="model-settings-actions">
+      <footer class="model-settings-actions flex-wrap">
         <button type="button" class="quiet-button" disabled={busy()} onClick={props.onCancel}>
-          Back to library
+          {t("settingsOps.backToLibrary")}
         </button>
         <Show when={props.onDiscard}>
           <button type="button" class="quiet-button" disabled={busy()} onClick={props.onDiscard}>
-            Discard draft
+            {t("settingsOps.discardDraft")}
           </button>
         </Show>
         <button type="submit" class="primary-button" disabled={busy() || !reviewed()}>
-          {busy() ? "Saving…" : "Save skill"}
+          {busy() ? t("common.saving") : t("settingsOps.skillsSaveBtn")}
         </button>
       </footer>
     </form>

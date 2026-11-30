@@ -89,6 +89,7 @@
     "@opencode/client": "2.3.2",
     "@plantuml/mcp-js": "0.2.4",
     "@rocicorp/zero": "1.12.0",
+    "@solid-primitives/i18n": "3.0.0-next.7",
     "@solidjs/web": "2.0.3",
     "@tanstack/solid-router": "2.0.0-rc.11",
     "@tanstack/solid-start": "2.0.0-rc.11",

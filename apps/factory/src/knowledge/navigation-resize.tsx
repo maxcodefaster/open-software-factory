@@ -1,4 +1,5 @@
 import { createEffect, createSignal } from "solid-js";
+import { t } from "../i18n/client";
 
 const minimum = 168;
 const maximum = 360;
@@ -22,9 +23,9 @@ export function WikiNavigationResize(props: {
       setWidth(bounded(value));
     },
   );
-  createEffect(width, (value) =>
-    props.workspace()?.style.setProperty("--wiki-nav-width", `${value}px`),
-  );
+  createEffect(width, (value) => {
+    props.workspace()?.style.setProperty("--wiki-nav-width", `${value}px`);
+  });
   function update(value: number) {
     const next = bounded(value);
     setWidth(next);
@@ -38,10 +39,10 @@ export function WikiNavigationResize(props: {
   return (
     // biome-ignore lint/a11y/useSemanticElements: An adjustable window splitter is not a document rule.
     <div
-      class="wiki-navigation-resize"
+      class="wiki-navigation-resize cursor-col-resize touch-none bg-transparent hover:bg-river-deep focus-visible:bg-river-deep max-[761px]:hidden"
       role="separator"
       tabindex="0"
-      aria-label="Wiki navigation width"
+      aria-label={t("knowledge.wikiNavigationWidth")}
       aria-orientation="vertical"
       aria-valuemin={minimum}
       aria-valuemax={maximum}

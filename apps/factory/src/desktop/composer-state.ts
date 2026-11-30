@@ -3,6 +3,7 @@ import type { createAgentCommandIds } from "../agent-command-ids";
 import { resizeComposer } from "../assistant-interaction";
 import { readAttachmentContent, restoreAttachmentContent } from "../attachments/composer";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 export function createComposerState(input: {
   userID: string;
   commands: ReturnType<typeof createAgentCommandIds>;
@@ -80,7 +81,7 @@ export function createComposerState(input: {
           input.onError(
             cause instanceof Error
               ? plainErrorMessage(cause.message)
-              : "Browser recovery is unavailable.",
+              : t("desktop.errBrowserRecoveryUnavailable"),
           );
         }
       },

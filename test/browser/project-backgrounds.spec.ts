@@ -101,7 +101,7 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
       SELECT user_id AS id FROM factory.administrator`;
     if (!administrator) throw new Error("Owned administrator missing");
     for (const [id, slug, name, background] of [
-      [projectId, "coastal-studio", "Coastal Studio", "river-landscape"],
+      [projectId, "coastal-studio", "Coastal Studio", "seaport-at-sunrise"],
       [otherProjectId, "harvest-studio", "Harvest Studio", "the-harvesters"],
     ]) {
       await database.client`INSERT INTO factory.project(
@@ -134,7 +134,7 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
     await selectProject(observer, "coastal-studio");
     await observer.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(choices(observer)).toHaveCount(2);
-    await expect(choices(observer).first()).toContainText("River Landscape");
+    await expect(choices(observer).first()).toContainText("A Seaport at Sunrise");
     await expect(picker(observer)).toContainText("Only project managers can change it.");
     await expect(expand(observer)).toBeEnabled();
     await expand(observer).click();
@@ -170,7 +170,7 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
     await expect(picker(page)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeFocused();
 
-    let currentBackground = "river-landscape";
+    let currentBackground = "seaport-at-sunrise";
     for (const background of desktopBackgrounds) {
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await expect(picker(page)).toContainText("Shared with everyone in Coastal Studio.");
@@ -242,13 +242,13 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
     // Promise pending until the entire browser timeout expires.
     await Promise.race([held.promise, heldSave]);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(choices(page).first()).toContainText("Moonlit Landscape");
+    await expect(choices(page).first()).toContainText("Keelmen Heaving in Coals by Moonlight");
     await expand(page).click();
     const orderBeforeSave = await choices(page).allTextContents();
-    await choices(page).filter({ hasText: "A Scene on the Ice" }).click();
-    await expect(desktop(page)).toHaveAttribute("data-background", "scene-on-the-ice");
+    await choices(page).filter({ hasText: "The Grand Canal, Venice" }).click();
+    await expect(desktop(page)).toHaveAttribute("data-background", "grand-canal-venice");
     await expect(picker(page)).toBeVisible();
-    await expect(choices(page).filter({ hasText: "A Scene on the Ice" })).toBeFocused();
+    await expect(choices(page).filter({ hasText: "The Grand Canal, Venice" })).toBeFocused();
     await expect(picker(page)).toHaveAttribute("aria-busy", "true");
     expect(await choices(page).allTextContents()).toEqual(orderBeforeSave);
     await selectProject(page, "harvest-studio");
@@ -260,14 +260,14 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
     await page.keyboard.press("Escape");
     released.resolve();
     await heldSave;
-    await expect.poll(() => read(projectId)).toBe("scene-on-the-ice");
+    await expect.poll(() => read(projectId)).toBe("grand-canal-venice");
     await expect(desktop(page)).toHaveAttribute("data-background", "the-harvesters");
-    await expect(desktop(observer)).toHaveAttribute("data-background", "scene-on-the-ice");
+    await expect(desktop(observer)).toHaveAttribute("data-background", "grand-canal-venice");
     await selectProject(page, "coastal-studio");
     await page.reload();
     await selectProject(page, "coastal-studio");
-    await expect(desktop(page)).toHaveAttribute("data-background", "scene-on-the-ice");
-    await expect(desktop(observer)).toHaveAttribute("data-background", "scene-on-the-ice");
+    await expect(desktop(page)).toHaveAttribute("data-background", "grand-canal-venice");
+    await expect(desktop(observer)).toHaveAttribute("data-background", "grand-canal-venice");
     expect(
       await database.client`SELECT * FROM factory.operation WHERE kind='user.ui_preference'`,
     ).toEqual(preferences);
@@ -275,19 +275,19 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(choices(page)).toHaveCount(2);
-    await expect(choices(page).first()).toContainText("A Scene on the Ice");
+    await expect(choices(page).first()).toContainText("The Grand Canal, Venice");
     await page.screenshot({ path: `${evidence}/picker-mobile-collapsed.png`, fullPage: true });
     await expand(page).focus();
     await page.keyboard.press("Enter");
     await expect(choices(page)).toHaveCount(6);
-    const last = choices(page).filter({ hasText: "Moonlit Landscape" });
+    const last = choices(page).filter({ hasText: "Keelmen Heaving in Coals by Moonlight" });
     await last.focus();
     await expect(last).toBeFocused();
     await expect(last).toBeInViewport();
     await page.keyboard.press("Enter");
-    await expect(desktop(page)).toHaveAttribute("data-background", "moonlit-landscape");
-    await expect.poll(() => read(projectId)).toBe("moonlit-landscape");
-    await expect(desktop(observer)).toHaveAttribute("data-background", "moonlit-landscape");
+    await expect(desktop(page)).toHaveAttribute("data-background", "keelmen-by-moonlight");
+    await expect.poll(() => read(projectId)).toBe("keelmen-by-moonlight");
+    await expect(desktop(observer)).toHaveAttribute("data-background", "keelmen-by-moonlight");
     await expect(picker(page)).toHaveAttribute("aria-busy", "false");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -303,11 +303,11 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(choices(page)).toHaveCount(2);
-    await expect(choices(page).first()).toContainText("Moonlit Landscape");
+    await expect(choices(page).first()).toContainText("Keelmen Heaving in Coals by Moonlight");
     await expect(choices(page).first()).toHaveAttribute("aria-pressed", "true");
     await page.screenshot({ path: `${evidence}/picker-mobile-selected-first.png`, fullPage: true });
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.screenshot({ path: `${evidence}/moonlit-landscape-mobile.png`, fullPage: true });
+    await page.screenshot({ path: `${evidence}/keelmen-by-moonlight-mobile.png`, fullPage: true });
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.screenshot({ path: `${evidence}/picker-desktop.png`, fullPage: true });
@@ -316,7 +316,7 @@ test("Project backgrounds stay shared and persistent with a compact, expandable 
     await observer.setViewportSize({ width: 390, height: 844 });
     await observer.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(choices(observer)).toHaveCount(2);
-    await expect(choices(observer).first()).toContainText("Moonlit Landscape");
+    await expect(choices(observer).first()).toContainText("Keelmen Heaving in Coals by Moonlight");
     await page.screenshot({ path: `${evidence}/picker-manager.png`, fullPage: true });
     await observer.screenshot({ path: `${evidence}/picker-readonly-mobile.png`, fullPage: true });
     expect(errors).toEqual([]);

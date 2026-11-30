@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as i18nClient from "../../apps/factory/src/i18n/client";
 
 // Node resolves Solid's SSR entry, whose effects are no-ops. These callbacks own
 // client drafts, so exercise the pinned client runtime even in the unit lane.
@@ -91,6 +92,7 @@ export function editorCallbacks<T>(options: {
   const exports: Record<string, (props: unknown) => T> = {};
   const require = (name: string) => {
     if (Object.hasOwn(options.imports, name)) return options.imports[name];
+    if (name === "../i18n/client" || name === "./i18n/client") return i18nClient;
     if (options.stubs?.includes(name))
       return new Proxy(
         {},

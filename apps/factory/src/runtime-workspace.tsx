@@ -1,6 +1,8 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { workspacePresence } from "#interface-domain/workspace-presence";
 import { plainErrorMessage } from "./command-error";
+import { t } from "./i18n/client";
+import { Icon } from "./icon";
 import {
   appProcessCause,
   appResponseNotice,
@@ -34,6 +36,7 @@ export function RuntimeWorkspaceTabs(props: {
   canDevelop: boolean;
   onOpenTicket?(changeID: string): void;
   onRetryMainPreview?: ((tab: WorkspaceTab) => Promise<void>) | undefined;
+  onViewLogsInIDE?: ((process?: string) => void) | undefined;
 }) {
   const runtimeTabs = () => props.tabs.filter((tab) => tab.view === "preview");
   return (
@@ -41,9 +44,13 @@ export function RuntimeWorkspaceTabs(props: {
       each={runtimeTabs()}
       keyed={(tab) => `${props.projectID}:${tab.id}:${tab.attemptID ?? "pending"}`}
       fallback={
-        <div class="runtime-workspace-tab">
-          <div class="runtime-workspace runtime-workspace-empty" role="status">
-            <p>{props.pending ? "Opening preview…" : "No preview is open for this project yet."}</p>
+        <div class="runtime-workspace-tab flex min-w-0 min-h-0 col-span-full [&[hidden]]:hidden [&>.runtime-workspace]:relative [&>.runtime-workspace]:flex-1">
+          <div class="runtime-workspace runtime-workspace-empty relative flex-1" role="status">
+            <p>
+              {props.pending
+                ? t("workspace.runtimeOpeningPreview")
+                : t("workspace.runtimeNoPreview")}
+            </p>
           </div>
         </div>
       }
@@ -93,14 +100,12 @@ export function RuntimeWorkspaceTabs(props: {
         });
         const status = () => {
           if (attempt()?.state === "resuming" && attempt()?.failure) return restoreUnknownHeadline;
-          if (reconnecting()) return "Connection interrupted. Reconnecting to the same Workspace…";
+          if (reconnecting()) return t("workspace.runtimeReconnecting");
           const current = attempt();
-          if (current?.state === "cleanup-failed")
-            return "Previous preview is still shutting down. Wait a moment before starting a new one.";
+          if (current?.state === "cleanup-failed") return t("workspace.runtimeCleanupFailed");
           if (current?.runtimeKind === "staging" && current.state === "failed")
-            return "Main Preview failed to start.";
-          if (current?.computeWait)
-            return "Waiting for an available workspace. The preview starts automatically when space is available.";
+            return t("workspace.runtimeMainPreviewFailed");
+          if (current?.computeWait) return t("workspace.runtimeWaitingForWorkspace");
           if (current && startingPreview())
             return previewStatus({
               attempt: current,
@@ -109,11 +114,15 @@ export function RuntimeWorkspaceTabs(props: {
               phase: "loading",
             }).headline;
           if (current) return workspacePresence({ runtimeState: current.state });
-          if (props.pending) return "Opening the Workspace…";
-          return "Starting Preview…";
+          if (props.pending) return t("workspace.runtimeOpeningWorkspace");
+          return t("workspace.runtimeStartingPreview");
         };
         return (
-          <div class="runtime-workspace-tab" hidden={!active()} inert={!active()}>
+          <div
+            class="runtime-workspace-tab flex min-w-0 min-h-0 col-span-full [&[hidden]]:hidden [&>.runtime-workspace]:relative [&>.runtime-workspace]:flex-1"
+            hidden={!active()}
+            inert={!active()}
+          >
             <RuntimeWorkspace
               title="Preview"
               attemptID={tab().attemptID}
@@ -125,7 +134,9 @@ export function RuntimeWorkspaceTabs(props: {
                 attempt()?.state === "resuming" && attempt()?.failure
                   ? restoreUnknownDetail
                   : startingPreview() && waited() >= 5_000
-                    ? `${["starting", "create-intended"].includes(attempt()?.state ?? "") ? "Starting" : "Resuming"} for ${waitLabel(waited())}. Factory opens the Preview as soon as the App answers.`
+                    ? ["starting", "create-intended"].includes(attempt()?.state ?? "")
+                      ? t("workspace.runtimeStartingFor", { elapsed: waitLabel(waited()) })
+                      : t("workspace.runtimeResumingFor", { elapsed: waitLabel(waited()) })
                     : undefined
               }
               attempt={attempt()}
@@ -144,6 +155,7 @@ export function RuntimeWorkspaceTabs(props: {
               }
               active={active()}
               review={review()}
+              onViewLogsInIDE={props.onViewLogsInIDE}
             />
           </div>
         );
@@ -174,6 +186,7 @@ export function RuntimeWorkspace(props: {
         onOpenTicket?: (() => void) | undefined;
       }
     | undefined;
+  onViewLogsInIDE?: ((process?: string) => void) | undefined;
 }) {
   const [retrying, setRetrying] = createSignal(false);
   const [retryError, setRetryError] = createSignal("");
@@ -189,7 +202,7 @@ export function RuntimeWorkspace(props: {
       setRetryError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "The Main Preview start could not be confirmed.",
+          : t("workspace.runtimeMainPreviewUnconfirmed"),
       );
     } finally {
       setRetrying(false);
@@ -216,12 +229,12 @@ export function RuntimeWorkspace(props: {
     },
   );
   return (
-    <div class="runtime-workspace">
+    <div class="runtime-workspace relative flex-1">
       <Show
         when={props.url}
         fallback={
           <div class="empty-workspace runtime-start-state" role="status">
-            <p>{retrying() ? "Starting Main Preview…" : props.loadingLabel}</p>
+            <p>{retrying() ? t("workspace.runtimeStartingMainPreview") : props.loadingLabel}</p>
             <Show when={props.loadingDetail}>{(detail) => <p aria-live="off">{detail()}</p>}</Show>
             <Show when={props.failure}>{(failure) => <p role="note">{failure()}</p>}</Show>
             <Show when={retryError()}>{(error) => <p role="alert">{error()}</p>}</Show>
@@ -239,6 +252,7 @@ export function RuntimeWorkspace(props: {
             reconnecting={Boolean(props.reconnecting)}
             review={props.review}
             active={props.active}
+            onViewLogsInIDE={props.onViewLogsInIDE}
           />
         )}
       </Show>
@@ -269,12 +283,17 @@ function AttachedRuntimeFrame(props: {
         onOpenTicket?: (() => void) | undefined;
       }
     | undefined;
+  onViewLogsInIDE?: ((process?: string) => void) | undefined;
 }) {
   const [frameState, setFrameState] = createSignal<FrameState>({
     kind: "loading",
     delayed: false,
     reloadGeneration: 0,
   });
+  const [routePath, setRoutePath] = createSignal("/");
+  const [draftPath, setDraftPath] = createSignal("/");
+  const [editingRoute, setEditingRoute] = createSignal(false);
+  const [viewport, setViewport] = createSignal<"desktop" | "tablet" | "mobile">("desktop");
   const isDelayed = () => {
     const current = frameState();
     return current.kind === "loading" && current.delayed;
@@ -321,6 +340,9 @@ function AttachedRuntimeFrame(props: {
     () => {
       attached = false;
       retryDelay = 1000;
+      setRoutePath("/");
+      setDraftPath("/");
+      setEditingRoute(false);
       setFrameState((previous) => ({
         kind: "loading",
         delayed: false,
@@ -357,9 +379,14 @@ function AttachedRuntimeFrame(props: {
     },
   );
   createEffect(
-    () => [props.attempt?.state, frameState().kind] as const,
-    ([attemptState, kind]) => {
-      if (attemptState === "ready" && kind === "failed" && props.active !== false) {
+    () => props.attempt?.state,
+    (attemptState, previousState) => {
+      if (
+        previousState !== "ready" &&
+        attemptState === "ready" &&
+        props.active !== false &&
+        untrack(() => isRetryable())
+      ) {
         autoFrameRetries = 0;
         reload(false);
       }
@@ -402,7 +429,19 @@ function AttachedRuntimeFrame(props: {
           event.origin !== origin ||
           event.source !== frame?.contentWindow ||
           !event.data ||
-          typeof event.data !== "object" ||
+          typeof event.data !== "object"
+        )
+          return;
+        if (
+          event.data.type === "factory-preview-location" &&
+          typeof event.data.path === "string" &&
+          event.data.path.startsWith("/")
+        ) {
+          setRoutePath(event.data.path);
+          if (!untrack(editingRoute)) setDraftPath(event.data.path);
+          return;
+        }
+        if (
           !["factory-preview-document-ready", "factory-preview-document-failed"].includes(
             event.data.type,
           )
@@ -433,6 +472,30 @@ function AttachedRuntimeFrame(props: {
     },
   );
 
+  function navigatePreview(action: "back" | "forward" | "reload" | "goto", path?: string) {
+    if (!props.attemptID || !frame?.contentWindow) return;
+    const targetOrigin = appRuntimeOrigin(
+      location.origin,
+      props.attemptID,
+      props.appChannel ?? "app",
+    );
+    frame.contentWindow.postMessage(
+      { type: "factory-preview-navigate", action, ...(path ? { path } : {}) },
+      targetOrigin,
+    );
+  }
+
+  function submitRoute(event: SubmitEvent) {
+    event.preventDefault();
+    const raw = draftPath().trim();
+    const normalized = raw.startsWith("/") ? raw : `/${raw}`;
+    if (normalized.startsWith("//")) return;
+    setEditingRoute(false);
+    setRoutePath(normalized);
+    setDraftPath(normalized);
+    navigatePreview("goto", normalized);
+  }
+
   function reload(resetBackoff = true) {
     if (!frame) return;
     if (resetBackoff) {
@@ -447,135 +510,350 @@ function AttachedRuntimeFrame(props: {
     frame.src = props.url;
   }
 
+  const processState = () => props.app?.process?.state;
+  const unhealthyProcess = () =>
+    processState() === "failed" || processState() === "stopped" || processState() === "starting";
+
   return (
-    <div
-      class="runtime-frame"
-      aria-busy={frameState().kind === "loading" || props.reconnecting ? "true" : "false"}
-    >
-      <iframe
-        ref={frame}
-        title={`Factory ${props.title}`}
-        data-runtime-attempt-id={props.attemptID}
-        src={props.url}
-        inert={frameState().kind !== "loaded" || props.reconnecting}
-        aria-hidden={frameState().kind !== "loaded" || props.reconnecting ? "true" : undefined}
-        onLoad={(event) => {
-          // The initial same-origin blank document is not an attachment. A routed document
-          // may be cross-origin; contentDocument is null there. Load proves document delivery,
-          // not application health or readiness of an App's JavaScript.
-          const document = event.currentTarget.contentDocument;
-          if (document?.URL === "about:blank") return;
-          // Access rejection returns Factory JSON rather than redirecting to the runtime.
-          // Browsers still fire load for that HTTP error. Do not expose it as an attached Preview.
-          const accessRejected =
-            document?.contentType === "application/json" &&
-            new URL(document.URL).pathname === "/api/runtime-access";
-          const current = frameState();
-          // A failed cross-origin document also fires load. Only the Preview
-          // bridge can confirm attachment and suppress retries over human work.
-          if (accessRejected) {
+    <div class="runtime-preview-shell flex flex-1 min-w-0 min-h-0 flex-col">
+      <div
+        class="runtime-preview-devbar flex h-[34px] min-h-[34px] flex-none items-center gap-1.5 border-b border-line-subtle bg-[color-mix(in_srgb,var(--material-chrome)_44%,transparent)] px-2"
+        role="toolbar"
+        aria-label={t("workspace.runtimePreviewNavAria")}
+      >
+        <div class="flex flex-none items-center gap-0.5">
+          <button
+            type="button"
+            class="bare-icon inline-grid size-6 place-items-center rounded-xs border-0 bg-transparent p-0 text-ink-muted hover:bg-[color-mix(in_srgb,var(--color-ink)_8%,transparent)] hover:text-ink"
+            aria-label={t("common.back")}
+            title={t("common.back")}
+            onClick={() => navigatePreview("back")}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              class="size-3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 3.5 5.5 8 10 12.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="bare-icon inline-grid size-6 place-items-center rounded-xs border-0 bg-transparent p-0 text-ink-muted hover:bg-[color-mix(in_srgb,var(--color-ink)_8%,transparent)] hover:text-ink"
+            aria-label={t("workspace.runtimeForward")}
+            title={t("workspace.runtimeForward")}
+            onClick={() => navigatePreview("forward")}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              class="size-3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 3.5 10.5 8 6 12.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="bare-icon inline-grid size-6 place-items-center rounded-xs border-0 bg-transparent p-0 text-ink-muted hover:bg-[color-mix(in_srgb,var(--color-ink)_8%,transparent)] hover:text-ink [&_svg]:size-3.5"
+            aria-label={t("workspace.runtimeReloadPreview")}
+            title={t("workspace.runtimeReloadPreview")}
+            onClick={() => reload()}
+          >
+            <Icon name="refresh" />
+          </button>
+        </div>
+
+        <form class="flex min-w-0 flex-1 items-center" onSubmit={submitRoute}>
+          <input
+            type="text"
+            class="h-6 min-h-0 w-full min-w-0 rounded-pill border border-line-subtle bg-[color-mix(in_srgb,var(--material-input)_78%,transparent)] px-2.5 py-0 font-mono text-[11.5px] text-ink shadow-none outline-none transition-[border-color,background-color] duration-150 focus:border-line-accent focus:bg-input"
+            aria-label={t("workspace.runtimePreviewPathAria")}
+            value={draftPath()}
+            onFocus={(event) => {
+              setEditingRoute(true);
+              event.currentTarget.select();
+            }}
+            onBlur={() => {
+              setEditingRoute(false);
+              setDraftPath(routePath());
+            }}
+            onInput={(event) => setDraftPath(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setEditingRoute(false);
+                setDraftPath(routePath());
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        </form>
+
+        <Show when={unhealthyProcess() && props.onViewLogsInIDE}>
+          <button
+            type="button"
+            class="inline-flex h-6 min-h-0 flex-none items-center gap-1.5 rounded-pill border border-line-danger bg-danger-soft px-2 py-0 text-[11px] font-medium text-danger hover:opacity-90"
+            onClick={() => props.onViewLogsInIDE?.(props.appChannel ?? "app")}
+            title={t("workspace.runtimeOpenIdeLogsTitle")}
+          >
+            <span class="size-1.5 rounded-pill bg-danger" aria-hidden="true" />
+            <span>
+              {processState() === "starting"
+                ? t("workspace.runtimeStartingShort")
+                : t("workspace.runtimeLogsShort")}
+            </span>
+          </button>
+        </Show>
+
+        <fieldset
+          class="m-0 flex flex-none items-center gap-0.5 rounded-pill border border-line-subtle bg-[color-mix(in_srgb,var(--material-chrome)_40%,transparent)] p-0.5"
+          aria-label={t("workspace.runtimeViewportSizeAria")}
+        >
+          <button
+            type="button"
+            class={`inline-grid size-[22px] min-h-0 place-items-center rounded-pill border-0 p-0 transition-colors ${
+              viewport() === "desktop"
+                ? "bg-segment-active text-ink shadow-segment-active"
+                : "bg-transparent text-ink-muted hover:text-ink"
+            }`}
+            aria-label={t("workspace.runtimeViewportDesktopAria")}
+            aria-pressed={viewport() === "desktop" ? "true" : "false"}
+            title={t("workspace.runtimeViewportDesktopTitle")}
+            onClick={() => setViewport("desktop")}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              class="size-3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              aria-hidden="true"
+            >
+              <rect x="2" y="2.5" width="12" height="8.5" rx="1.2" />
+              <path d="M5.5 13.5h5M8 11v2.5" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class={`inline-grid size-[22px] min-h-0 place-items-center rounded-pill border-0 p-0 transition-colors ${
+              viewport() === "tablet"
+                ? "bg-segment-active text-ink shadow-segment-active"
+                : "bg-transparent text-ink-muted hover:text-ink"
+            }`}
+            aria-label={t("workspace.runtimeViewportTabletAria")}
+            aria-pressed={viewport() === "tablet" ? "true" : "false"}
+            title={t("workspace.runtimeViewportTabletTitle")}
+            onClick={() => setViewport("tablet")}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              class="size-3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              aria-hidden="true"
+            >
+              <rect x="3.2" y="2" width="9.6" height="12" rx="1.4" />
+              <circle cx="8" cy="11.8" r="0.6" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class={`inline-grid size-[22px] min-h-0 place-items-center rounded-pill border-0 p-0 transition-colors ${
+              viewport() === "mobile"
+                ? "bg-segment-active text-ink shadow-segment-active"
+                : "bg-transparent text-ink-muted hover:text-ink"
+            }`}
+            aria-label={t("workspace.runtimeViewportMobileAria")}
+            aria-pressed={viewport() === "mobile" ? "true" : "false"}
+            title={t("workspace.runtimeViewportMobileTitle")}
+            onClick={() => setViewport("mobile")}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              class="size-3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              aria-hidden="true"
+            >
+              <rect x="4.5" y="1.8" width="7" height="12.4" rx="1.4" />
+              <path d="M7.2 12h1.6" stroke-linecap="round" />
+            </svg>
+          </button>
+        </fieldset>
+      </div>
+
+      <div
+        class={`runtime-frame relative flex flex-1 min-w-0 min-h-0 justify-center overflow-auto ${
+          viewport() !== "desktop"
+            ? "p-3 bg-[color-mix(in_srgb,var(--material-panel)_35%,transparent)]"
+            : ""
+        }`}
+        aria-busy={frameState().kind === "loading" || props.reconnecting ? "true" : "false"}
+      >
+        <iframe
+          ref={frame}
+          class={`min-w-0 h-full min-h-0 border-0 bg-[var(--terminal-background)] [&[inert]]:invisible ${
+            viewport() === "desktop"
+              ? "w-full flex-1"
+              : viewport() === "tablet"
+                ? "w-[768px] max-w-full rounded-md border border-line-default shadow-card"
+                : "w-[390px] max-w-full rounded-md border border-line-default shadow-card"
+          }`}
+          title={t("workspace.runtimeFactoryPreview")}
+          data-runtime-attempt-id={props.attemptID}
+          src={props.url}
+          inert={frameState().kind !== "loaded" || props.reconnecting}
+          aria-hidden={frameState().kind !== "loaded" || props.reconnecting ? "true" : undefined}
+          onLoad={(event) => {
+            // The initial same-origin blank document is not an attachment. A routed document
+            // may be cross-origin; contentDocument is null there. Load proves document delivery,
+            // not application health or readiness of an App's JavaScript.
+            const document = event.currentTarget.contentDocument;
+            if (document?.URL === "about:blank") return;
+            // Access rejection returns Factory JSON rather than redirecting to the runtime.
+            // Browsers still fire load for that HTTP error. Do not expose it as an attached Preview.
+            const accessRejected =
+              document?.contentType === "application/json" &&
+              new URL(document.URL).pathname === "/api/runtime-access";
+            const current = frameState();
+            // A failed cross-origin document also fires load. Only the Preview
+            // bridge can confirm attachment and suppress retries over human work.
+            if (accessRejected) {
+              setFrameState((previous) => ({
+                kind: "failed",
+                retryable: false,
+                documentFailed: false,
+                reloadGeneration: previous.reloadGeneration,
+              }));
+              return;
+            }
+            if (current.kind === "failed" && current.documentFailed) return;
+            setFrameState((previous) => ({
+              kind: "loaded",
+              appStatus: previous.kind === "loaded" ? previous.appStatus : undefined,
+              reloadGeneration: previous.reloadGeneration,
+            }));
+            usePreview(activePreviewID());
+          }}
+          onError={() => {
             setFrameState((previous) => ({
               kind: "failed",
               retryable: false,
               documentFailed: false,
               reloadGeneration: previous.reloadGeneration,
             }));
-            return;
+          }}
+        />
+        <Show
+          when={
+            props.review && props.attemptID && frameState().kind === "loaded"
+              ? { review: props.review, attemptID: props.attemptID }
+              : undefined
           }
-          if (current.kind === "failed" && current.documentFailed) return;
-          setFrameState((previous) => ({
-            kind: "loaded",
-            appStatus: previous.kind === "loaded" ? previous.appStatus : undefined,
-            reloadGeneration: previous.reloadGeneration,
-          }));
-          usePreview(activePreviewID());
-        }}
-        onError={() => {
-          setFrameState((previous) => ({
-            kind: "failed",
-            retryable: false,
-            documentFailed: false,
-            reloadGeneration: previous.reloadGeneration,
-          }));
-        }}
-      />
-      <Show
-        when={
-          props.review && props.attemptID && frameState().kind === "loaded"
-            ? { review: props.review, attemptID: props.attemptID }
-            : undefined
-        }
-      >
-        {(context) => (
-          <PreviewReview
-            projectID={context().review.projectID}
-            changeID={context().review.changeID}
-            attemptID={context().attemptID}
-            userID={context().review.userID}
-            canDevelop={context().review.canDevelop}
-            active={props.active !== false}
-            onOpenTicket={context().review.onOpenTicket}
-            frame={() => frame}
-            runtimeOrigin={appRuntimeOrigin(
-              location.origin,
-              context().attemptID,
-              props.appChannel ?? "app",
-            )}
-          />
-        )}
-      </Show>
-      <Show
-        when={
-          frameState().kind === "loaded" ? appResponseNotice(appStatus(), props.app) : undefined
-        }
-      >
-        {(notice) => (
-          <div class="runtime-app-notice" role="status">
-            {notice()}
-          </div>
-        )}
-      </Show>
-      <Show when={frameState().kind !== "loaded" || props.reconnecting}>
-        <div
-          class="runtime-frame-state empty-workspace"
-          role="status"
-          aria-label={`${props.title} connection`}
         >
-          <Show
-            when={!props.reconnecting}
-            fallback={<p>Connection interrupted. Reconnecting to the same Workspace…</p>}
+          {(context) => (
+            <PreviewReview
+              projectID={context().review.projectID}
+              changeID={context().review.changeID}
+              attemptID={context().attemptID}
+              userID={context().review.userID}
+              canDevelop={context().review.canDevelop}
+              active={props.active !== false}
+              onOpenTicket={context().review.onOpenTicket}
+              frame={() => frame}
+              runtimeOrigin={appRuntimeOrigin(
+                location.origin,
+                context().attemptID,
+                props.appChannel ?? "app",
+              )}
+            />
+          )}
+        </Show>
+        <Show
+          when={
+            frameState().kind === "loaded" ? appResponseNotice(appStatus(), props.app) : undefined
+          }
+        >
+          {(notice) => (
+            <div
+              class="runtime-app-notice absolute end-3 bottom-3 flex items-center gap-2.5 px-3 py-2 rounded-xs bg-document-popover text-ink-muted text-sm max-w-[calc(100%-var(--space-6))]"
+              role="status"
+            >
+              <span>{notice()}</span>
+              <Show when={props.onViewLogsInIDE}>
+                <button
+                  type="button"
+                  class="quiet-button flex-none text-xs"
+                  onClick={() => props.onViewLogsInIDE?.(props.appChannel ?? "app")}
+                >
+                  {t("workspace.runtimeViewLogs")}
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
+        <Show when={frameState().kind !== "loaded" || props.reconnecting}>
+          <div
+            class="runtime-frame-state empty-workspace absolute inset-0 bg-document-popover text-ink-muted p-6"
+            role="status"
+            aria-label={t("workspace.runtimePreviewConnectionAria")}
           >
-            <p>
-              {frameState().kind === "failed" &&
-              isRetryable() &&
-              !appProcessCause(props.app?.process)
-                ? "Preview could not be reached. Reconnecting…"
-                : status().headline}
-            </p>
-            <Show when={status().cause}>{(cause) => <p role="note">{cause()}</p>}</Show>
-            <Show
-              when={frameState().kind === "failed" || isDelayed() ? status().detail : undefined}
-            >
-              {(detail) => <p>{detail()}</p>}
-            </Show>
-            <Show when={waited() >= 5_000}>
-              <p aria-live="off">
-                {frameState().kind === "failed" ? "Trying for" : "Waiting for"}{" "}
-                {waitLabel(waited())}.
+            <Show when={!props.reconnecting} fallback={<p>{t("workspace.runtimeReconnecting")}</p>}>
+              <p>
+                {frameState().kind === "failed" &&
+                isRetryable() &&
+                !appProcessCause(props.app?.process)
+                  ? t("workspace.runtimePreviewUnreachable")
+                  : status().headline}
               </p>
+              <Show when={status().cause}>{(cause) => <p role="note">{cause()}</p>}</Show>
+              <Show
+                when={frameState().kind === "failed" || isDelayed() ? status().detail : undefined}
+              >
+                {(detail) => <p>{detail()}</p>}
+              </Show>
+              <Show when={waited() >= 5_000}>
+                <p aria-live="off">
+                  {frameState().kind === "failed"
+                    ? t("workspace.runtimeTryingFor", { elapsed: waitLabel(waited()) })
+                    : t("workspace.runtimeWaitingFor", { elapsed: waitLabel(waited()) })}
+                </p>
+              </Show>
             </Show>
-          </Show>
-          <Show when={!props.reconnecting && (frameState().kind === "failed" || isDelayed())}>
-            <button
-              type="button"
-              class={frameState().kind === "failed" ? "primary-button" : "quiet-button"}
-              onClick={() => reload()}
-            >
-              Reload view
-            </button>
-          </Show>
-        </div>
-      </Show>
+            <Show when={!props.reconnecting && (frameState().kind === "failed" || isDelayed())}>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  class={frameState().kind === "failed" ? "primary-button" : "quiet-button"}
+                  onClick={() => reload()}
+                >
+                  {t("workspace.runtimeReloadView")}
+                </button>
+                <Show when={props.onViewLogsInIDE}>
+                  <button
+                    type="button"
+                    class="quiet-button"
+                    onClick={() => props.onViewLogsInIDE?.(props.appChannel ?? "app")}
+                  >
+                    {t("workspace.runtimeViewLogsInIde")}
+                  </button>
+                </Show>
+              </div>
+            </Show>
+          </div>
+        </Show>
+      </div>
     </div>
   );
 }

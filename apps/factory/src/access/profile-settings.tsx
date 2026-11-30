@@ -1,5 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { plainErrorMessage } from "../command-error";
+import { t } from "../i18n/client";
 import { updateOwnProfile } from "../server-functions/access";
 import { serverCall } from "../server-functions/result";
 import { SettingsCard } from "../ui/settings-controls";
@@ -20,14 +21,14 @@ function initialsFor(name: string): string {
 
 async function encodeAvatarDataURL(file: File): Promise<string> {
   if (!/^image\/(?:png|jpeg|webp)$/i.test(file.type)) {
-    throw new Error("Choose a PNG, JPEG, or WebP image.");
+    throw new Error(t("settingsCore.profileInvalidImageType"));
   }
   const objectURL = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const candidate = new Image();
       candidate.onload = () => resolve(candidate);
-      candidate.onerror = () => reject(new Error("Could not read that image."));
+      candidate.onerror = () => reject(new Error(t("settingsCore.profileUnreadableImage")));
       candidate.src = objectURL;
     });
     const size = 128;
@@ -35,7 +36,7 @@ async function encodeAvatarDataURL(file: File): Promise<string> {
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Image processing is unavailable in this browser.");
+    if (!ctx) throw new Error(t("settingsCore.profileImageProcessingUnavailable"));
     const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
     const sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - side) / 2));
     const sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - side) / 2));
@@ -83,7 +84,9 @@ export function ProfileSettings(props: {
       const encoded = await encodeAvatarDataURL(file);
       setImage(encoded);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not process that photo.");
+      setError(
+        cause instanceof Error ? cause.message : t("settingsCore.profileProcessPhotoFailed"),
+      );
     }
   }
 
@@ -91,7 +94,7 @@ export function ProfileSettings(props: {
     event.preventDefault();
     const trimmed = name().trim();
     if (!trimmed) {
-      setError("Display name is required.");
+      setError(t("settingsCore.profileNameRequired"));
       return;
     }
     setSaving(true);
@@ -104,10 +107,12 @@ export function ProfileSettings(props: {
         }),
       );
       props.onProfileSaved?.(updated);
-      setSavedMessage("Profile saved.");
+      setSavedMessage(t("settingsCore.profileSaved"));
     } catch (cause) {
       setError(
-        cause instanceof Error ? plainErrorMessage(cause.message) : "Could not save profile.",
+        cause instanceof Error
+          ? plainErrorMessage(cause.message)
+          : t("settingsCore.profileSaveFailed"),
       );
     } finally {
       setSaving(false);
@@ -116,20 +121,17 @@ export function ProfileSettings(props: {
 
   return (
     <form
-      class="access-profile-section"
-      aria-label="Account profile"
+      class="access-profile-section grid gap-3 min-w-0"
+      aria-label={t("settingsCore.profileSectionAria")}
       onSubmit={(e) => void handleSubmit(e)}
     >
       <SettingsCard
-        title="Profile"
-        description="Your display name and avatar shown in the Top Dock and activity."
+        title={t("settingsCore.profileTitle")}
+        description={t("settingsCore.profileDescription")}
         footerHint={
-          <Show
-            when={savedMessage()}
-            fallback={<span>PNG, JPEG, or WebP. Stored with your Factory account.</span>}
-          >
+          <Show when={savedMessage()} fallback={<span>{t("settingsCore.profilePhotoHint")}</span>}>
             {(message) => (
-              <span class="access-profile-saved" role="status">
+              <span class="access-profile-saved text-sm text-success" role="status">
                 {message()}
               </span>
             )}
@@ -141,26 +143,29 @@ export function ProfileSettings(props: {
             class="primary-button"
             disabled={saving() || !dirty() || !name().trim()}
           >
-            {saving() ? "Saving…" : "Save profile"}
+            {saving() ? t("common.saving") : t("settingsCore.profileSaveButton")}
           </button>
         }
       >
-        <div class="access-profile-avatar-row">
-          <span class="access-profile-avatar" aria-hidden="true">
+        <div class="access-profile-avatar-row flex flex-wrap items-center gap-3">
+          <span
+            class="access-profile-avatar inline-grid place-items-center flex-none size-[52px] overflow-hidden border border-line-subtle rounded-full bg-river-deep text-ink-inverse text-md font-semibold"
+            aria-hidden="true"
+          >
             <Show
               when={image()}
               fallback={<span>{initialsFor(name() || props.profile.name)}</span>}
             >
-              {(src) => <img src={src()} alt="" />}
+              {(src) => <img src={src()} alt="" class="size-full object-cover block" />}
             </Show>
           </span>
-          <div class="access-profile-avatar-actions">
+          <div class="access-profile-avatar-actions flex flex-wrap items-center gap-2">
             <input
               ref={fileInput}
               type="file"
               accept="image/png,image/jpeg,image/webp"
               class="sr-only"
-              aria-label="Upload profile photo"
+              aria-label={t("settingsCore.profileUploadPhotoAria")}
               onChange={(event) => void handleFileChange(event)}
             />
             <button
@@ -169,7 +174,9 @@ export function ProfileSettings(props: {
               disabled={saving()}
               onClick={() => fileInput?.click()}
             >
-              {image() ? "Change photo" : "Upload photo"}
+              {image()
+                ? t("settingsCore.profileChangePhoto")
+                : t("settingsCore.profileUploadPhoto")}
             </button>
             <Show when={image()}>
               <button
@@ -181,14 +188,16 @@ export function ProfileSettings(props: {
                   setSavedMessage("");
                 }}
               >
-                Remove photo
+                {t("settingsCore.profileRemovePhoto")}
               </button>
             </Show>
           </div>
         </div>
 
-        <label class="access-profile-field">
-          <span>Display name</span>
+        <label class="access-profile-field grid gap-1 max-w-[24rem]">
+          <span class="text-sm font-medium text-ink-soft">
+            {t("settingsCore.profileDisplayNameLabel")}
+          </span>
           <input
             type="text"
             name="displayName"

@@ -1,5 +1,6 @@
 import { type Accessor, createSignal, Match, Show, Switch } from "solid-js";
 import type { TechnicalDesignRevision } from "../change/contracts";
+import { t } from "../i18n/client";
 import { Icon } from "../icon";
 import { ChangeGuide } from "../review/change-guide";
 import { type ReviewActions, ReviewPanel } from "../review/panel";
@@ -54,7 +55,10 @@ export function TicketSaveErrorBanner(props: { draft: TicketDraftController }) {
   return (
     <Show when={visibleError()}>
       {(state) => (
-        <div class="ticket-save-error" role="alert">
+        <div
+          class="ticket-save-error my-3 grid gap-2 [&_p]:m-0 [&_.control-actions]:justify-start"
+          role="alert"
+        >
           <p class="inline-error">{state().message}</p>
           <div class="control-actions">
             <Switch>
@@ -65,7 +69,7 @@ export function TicketSaveErrorBanner(props: { draft: TicketDraftController }) {
                   disabled={props.draft.saving()}
                   onClick={props.draft.useSavedVersion}
                 >
-                  Discard my changes
+                  {t("tickets.saveConflictDiscard")}
                 </button>
                 <button
                   type="button"
@@ -73,7 +77,7 @@ export function TicketSaveErrorBanner(props: { draft: TicketDraftController }) {
                   disabled={props.draft.saving()}
                   onClick={props.draft.keepMyDraft}
                 >
-                  Save my version as a new revision
+                  {t("tickets.saveConflictSaveNew")}
                 </button>
               </Match>
               <Match when={state().kind === "retryable"}>
@@ -83,7 +87,7 @@ export function TicketSaveErrorBanner(props: { draft: TicketDraftController }) {
                   disabled={props.draft.saving()}
                   onClick={() => void props.draft.saveChanges()}
                 >
-                  Retry save
+                  {t("tickets.retrySave")}
                 </button>
               </Match>
             </Switch>
@@ -110,11 +114,11 @@ export function TicketReviewSection(props: {
       {(context) => (
         <section
           id="ticket-review"
-          class="ticket-chapter"
-          aria-label="Implementation review"
+          class="ticket-chapter min-w-0 scroll-mt-6 outline-none max-[760px]:scroll-mt-[calc(var(--space-12)+var(--space-5))] [.ticket-chapter+&]:mt-6 [.ticket-chapter+&]:border-t [.ticket-chapter+&]:border-line-subtle [.ticket-chapter+&]:pt-5 [&_h3]:m-0 [&_h3]:font-sans [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:leading-[var(--leading-label)] [&_h3]:text-ink"
+          aria-label={t("tickets.implReviewHeading")}
           tabindex="-1"
         >
-          <h2 class="sr-only">Implementation review</h2>
+          <h2 class="sr-only">{t("tickets.implReviewHeading")}</h2>
           <ChangeGuide
             delivery={props.workspace.delivery}
             requirement={props.workspace.latestRequirement}
@@ -175,24 +179,32 @@ export function TicketSpecificationSection(props: {
     <section
       id="ticket-product"
       tabindex="-1"
-      class={`ticket-requirements ticket-chapter${props.workspace.change ? " is-review-context" : ""}${isOpenCanvas() ? " is-open-canvas" : ""}${showClamped() ? " is-clamped" : ""}`}
-      aria-label="Ticket requirements"
+      class={`ticket-requirements ticket-chapter mt-0 min-w-0 scroll-mt-6 outline-none max-[760px]:scroll-mt-[calc(var(--space-12)+var(--space-5))] [.ticket-chapter+&]:mt-6 [.ticket-chapter+&]:border-t [.ticket-chapter+&]:border-line-subtle [.ticket-chapter+&]:pt-5 [&_h3]:m-0 [&_h3]:font-sans [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:leading-[var(--leading-label)] [&_h3]:text-ink${props.workspace.change ? " is-review-context" : ""}${isOpenCanvas() ? " is-open-canvas pt-1" : ""}${showClamped() ? " is-clamped" : ""}`}
+      aria-label={t("tickets.ticketRequirementsAria")}
     >
       <Show when={props.showChapterHeading}>
-        <div class="ticket-chapter-heading">
-          <h2>Product</h2>
+        <div class="ticket-chapter-heading mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <h2 class="m-0 font-display text-2xl font-normal italic leading-[1.2] text-ink">
+            {t("tickets.chapterProduct")}
+          </h2>
         </div>
       </Show>
-      <div class="ticket-requirements-intro">
-        <div class={`ticket-body-clamp-wrap${showClamped() ? " is-clamped" : ""}`}>
+      <div class="ticket-requirements-intro grid grid-cols-[minmax(0,1fr)] gap-2">
+        <div
+          class={`ticket-body-clamp-wrap relative${showClamped() ? " is-clamped max-h-[9.25rem] overflow-hidden [-webkit-mask-image:linear-gradient(to_bottom,#000_58%,transparent_100%)] [mask-image:linear-gradient(to_bottom,#000_58%,transparent_100%)]" : ""}`}
+        >
           <RichTextSurface
             attachmentScopeKey={`ticket:${props.workspace.current.ticket.id}:summary`}
             value={bodyText()}
-            label={props.draft.separateSummary() ? "Specification summary" : "Ticket description"}
+            label={
+              props.draft.separateSummary()
+                ? t("tickets.specSummaryLabel")
+                : t("tickets.ticketDescriptionLabel")
+            }
             field="summary"
             editable={props.canEditSpecification}
-            placeholder="Write freely, paste screenshots, or type / for blocks…"
-            class="ticket-inline-description ticket-specification-summary markdown-body"
+            placeholder={t("tickets.specBodyPlaceholder")}
+            class={`ticket-inline-description ticket-specification-summary markdown-body -mx-1.5 min-h-6 px-1.5 py-2 text-md leading-[var(--leading-body)] text-ink [&>:first-child]:mt-0 [&>:last-child]:mb-0${isOpenCanvas() ? " min-h-10" : ""}`}
             {...(props.onRegisterBody ? { onElement: props.onRegisterBody } : {})}
             {...props.richTextHandlers({
               slash: true,
@@ -200,46 +212,46 @@ export function TicketSpecificationSection(props: {
             })}
           />
           <Show when={showClamped()}>
-            <div class="ticket-body-clamp-fade" aria-hidden="true" />
+            <div class="ticket-body-clamp-fade hidden" aria-hidden="true" />
           </Show>
         </div>
         <Show when={props.clampedUnderReview && isLongBody()}>
           <button
             type="button"
-            class="ticket-body-clamp-toggle"
+            class="ticket-body-clamp-toggle mt-1 inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-sans text-xs font-medium leading-[1.4] text-ink-muted hover:text-ink"
             aria-expanded={expandedInReview() ? "true" : "false"}
             onClick={() => setExpandedInReview((open) => !open)}
           >
-            {expandedInReview() ? "Show less" : "Show more"}
+            {expandedInReview() ? t("tickets.showLess") : t("tickets.showMore")}
           </button>
         </Show>
         <Show when={showCanvasSuggestions()}>
-          <div class="ticket-canvas-suggestions">
+          <div class="ticket-canvas-suggestions mt-1 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              class="workspace-action ticket-canvas-suggestion"
+              class="workspace-action ticket-canvas-suggestion min-h-[28px] gap-1 rounded-pill border border-line-subtle px-2 py-1 text-xs font-normal text-ink-faint transition-[color,border-color,background] duration-[var(--duration-fast)] ease-standard hover:not-disabled:border-line-default hover:not-disabled:bg-chrome-hover hover:not-disabled:text-ink focus-visible:border-line-default focus-visible:bg-chrome-hover focus-visible:text-ink pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:px-3 [&_svg]:size-3 [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.6] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]"
               onClick={props.onInsertAcceptance}
             >
               <Icon name="plus" />
-              <span>Acceptance criteria</span>
+              <span>{t("tickets.acceptanceCriteria")}</span>
             </button>
             <button
               type="button"
-              class="workspace-action ticket-canvas-suggestion"
+              class="workspace-action ticket-canvas-suggestion min-h-[28px] gap-1 rounded-pill border border-line-subtle px-2 py-1 text-xs font-normal text-ink-faint transition-[color,border-color,background] duration-[var(--duration-fast)] ease-standard hover:not-disabled:border-line-default hover:not-disabled:bg-chrome-hover hover:not-disabled:text-ink focus-visible:border-line-default focus-visible:bg-chrome-hover focus-visible:text-ink pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:px-3 [&_svg]:size-3 [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.6] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]"
               onClick={props.onInsertNonGoal}
             >
               <Icon name="plus" />
-              <span>Out of scope</span>
+              <span>{t("tickets.outOfScope")}</span>
             </button>
             <Show when={props.canClarify}>
               <button
                 type="button"
-                class="workspace-action ticket-canvas-suggestion"
+                class="workspace-action ticket-canvas-suggestion min-h-[28px] gap-1 rounded-pill border border-line-subtle px-2 py-1 text-xs font-normal text-ink-faint transition-[color,border-color,background] duration-[var(--duration-fast)] ease-standard hover:not-disabled:border-line-default hover:not-disabled:bg-chrome-hover hover:not-disabled:text-ink focus-visible:border-line-default focus-visible:bg-chrome-hover focus-visible:text-ink pointer-coarse:min-h-[var(--touch-target)] pointer-coarse:px-3 [&_svg]:size-3 [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.6] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]"
                 disabled={props.clarifyDisabled}
                 onClick={props.onClarify}
               >
                 <Icon name="agent" />
-                <span>Clarify with Factory</span>
+                <span>{t("tickets.clarifyWithFactory")}</span>
               </button>
             </Show>
           </div>
@@ -281,9 +293,7 @@ export function TicketTechnicalSection(props: {
       <Show
         when={!props.workspace.planningBusy && props.workspace.current.technicalPlanningPending}
       >
-        <p role="status">
-          Technical Planning is not complete. Continue in the Assistant or explicitly replan.
-        </p>
+        <p role="status">{t("tickets.techPlanningIncomplete")}</p>
       </Show>
     </Show>
   );
@@ -304,16 +314,28 @@ export function TicketVersionHistoryDrawer(props: {
         opener={
           props
             .documentElement()
-            ?.querySelector<HTMLButtonElement>('button[aria-label="Ticket actions"]') ?? undefined
+            ?.querySelector<HTMLButtonElement>("button.workspace-menu-trigger") ?? undefined
         }
-        label="Specification history"
+        label={t("tickets.specHistoryAria")}
         selectedID={props.selectedID}
         versions={props.versions.map((revision) => ({
           id: revision.id,
-          label: `Version ${props.versions.length - props.versions.indexOf(revision)}`,
+          label: t("tickets.versionNumber", {
+            version: props.versions.length - props.versions.indexOf(revision),
+          }),
           author: revision.author ?? undefined,
           createdAt: revision.createdAt,
-          state: `${revision.id === props.currentRevisionID ? "Current · " : "Earlier · "}${revision.approvalId ? "Implementation scope" : revision.authorKind === "ai" ? "AI elaboration" : "Human edit"}`,
+          state: t("tickets.versionStateCombined", {
+            recency:
+              revision.id === props.currentRevisionID
+                ? t("tickets.versionStateCurrent")
+                : t("tickets.versionStateEarlier"),
+            kind: revision.approvalId
+              ? t("tickets.versionKindImplScope")
+              : revision.authorKind === "ai"
+                ? t("tickets.versionKindAiElaboration")
+                : t("tickets.versionKindHumanEdit"),
+          }),
         }))}
         onSelect={props.onSelect}
         onClose={props.onClose}
@@ -331,19 +353,22 @@ export function TicketTechnicalNotesDrawer(props: {
 }) {
   return (
     <Show when={props.open && props.technical}>
-      <aside class="ticket-technical-drawer" aria-label="Technical notes">
-        <header class="ticket-technical-drawer-header">
-          <strong>Technical notes</strong>
+      <aside
+        class="ticket-technical-drawer flex min-h-0 min-w-0 flex-col border-l border-line-subtle bg-panel"
+        aria-label={t("tickets.technicalNotes")}
+      >
+        <header class="ticket-technical-drawer-header flex items-center justify-between gap-2 border-b border-line-subtle px-4 py-3 font-sans text-sm font-semibold leading-[1.3] text-ink">
+          <strong>{t("tickets.technicalNotes")}</strong>
           <button
             type="button"
             class="bare-icon"
-            aria-label="Close technical notes"
+            aria-label={t("tickets.closeTechnicalNotesAria")}
             onClick={props.onClose}
           >
             <Icon name="close" />
           </button>
         </header>
-        <div class="ticket-technical-drawer-body">
+        <div class="ticket-technical-drawer-body min-h-0 flex-auto overflow-auto p-4">
           <TicketTechnicalSection
             workspace={props.workspace}
             show={true}

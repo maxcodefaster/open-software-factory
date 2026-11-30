@@ -1,5 +1,6 @@
 import { createUniqueId, Show } from "solid-js";
 import type { RepositoryMirror } from "#project-domain/repository-mirror";
+import { t } from "../i18n/client";
 import { describeMirrorStatus, formatMirrorTimestamp, type MirrorDraftState } from "./mirror-state";
 
 export function MirrorTargetCard(props: {
@@ -11,35 +12,40 @@ export function MirrorTargetCard(props: {
   onConfirmRemove(): void;
 }) {
   return (
-    <section class="repository-mirror-target" aria-label={`Mirror ${props.mirror.targetURL}`}>
-      <p class="repository-mirror-url">{props.mirror.targetURL}</p>
+    <section
+      class="repository-mirror-target grid gap-3 min-w-0 border-t border-line-subtle pt-4 [&>button]:justify-self-start"
+      aria-label={t("settingsOps.mirrorTargetAria", { url: props.mirror.targetURL })}
+    >
+      <p class="repository-mirror-url font-medium">{props.mirror.targetURL}</p>
       <p role="status">{describeMirrorStatus(props.mirror)}</p>
-      <dl>
-        <dt>Last attempt</dt>
+      <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 [&_dd]:m-0 [&_dd]:[overflow-wrap:anywhere]">
+        <dt>{t("settingsOps.mirrorFactLastAttempt")}</dt>
         <dd>{formatMirrorTimestamp(props.mirror.lastAttempt)}</dd>
-        <dt>After pushes</dt>
-        <dd>{props.mirror.syncOnCommit ? "Enabled" : "Disabled"}</dd>
-        <dt>Interval</dt>
-        <dd>{props.mirror.interval === "1h0m0s" ? "Every hour" : props.mirror.interval}</dd>
-        <dt>Branches</dt>
-        <dd>{props.mirror.branchFilter || "All branches and tags"}</dd>
+        <dt>{t("settingsOps.mirrorFactAfterPushes")}</dt>
+        <dd>{props.mirror.syncOnCommit ? t("common.enabled") : t("common.disabled")}</dd>
+        <dt>{t("settingsOps.mirrorFactInterval")}</dt>
+        <dd>
+          {props.mirror.interval === "1h0m0s"
+            ? t("settingsOps.mirrorIntervalHourly")
+            : props.mirror.interval}
+        </dd>
+        <dt>{t("settingsOps.mirrorFactBranches")}</dt>
+        <dd>{props.mirror.branchFilter || t("settingsOps.mirrorAllBranchesAndTags")}</dd>
       </dl>
       <Show
         when={props.confirming}
         fallback={
           <button
             type="button"
-            class="quiet-button"
+            class="quiet-button justify-self-start"
             disabled={props.busy}
             onClick={props.onStartRemove}
           >
-            Remove mirror…
+            {t("settingsOps.mirrorRemoveBtn")}
           </button>
         }
       >
-        <p>
-          Stop future pushes to this target. The external repository and its code are not deleted.
-        </p>
+        <p>{t("settingsOps.mirrorRemoveWarning")}</p>
         <div class="control-actions">
           <button
             type="button"
@@ -47,7 +53,7 @@ export function MirrorTargetCard(props: {
             disabled={props.busy}
             onClick={props.onCancelRemove}
           >
-            Keep mirror
+            {t("settingsOps.mirrorKeepBtn")}
           </button>
           <button
             type="button"
@@ -55,7 +61,7 @@ export function MirrorTargetCard(props: {
             disabled={props.busy}
             onClick={props.onConfirmRemove}
           >
-            Confirm removal
+            {t("settingsOps.mirrorConfirmRemoveBtn")}
           </button>
         </div>
       </Show>
@@ -75,14 +81,17 @@ export function MirrorAddForm(props: {
 }) {
   const tokenHelpID = `mirror-token-${createUniqueId()}`;
   return (
-    <form class="repository-mirror-form" aria-label="Add a mirror" onSubmit={props.onSubmit}>
-      <h3>Add a mirror</h3>
-      <p>
-        Create a private, dedicated repository first and disable its automation. Use a token limited
-        to that repository with Git write access.
-      </p>
+    <form
+      class="repository-mirror-form grid gap-3 min-w-0 border-t border-line-subtle pt-4"
+      aria-label={t("settingsOps.mirrorAddFormTitle")}
+      onSubmit={props.onSubmit}
+    >
+      <h3 class="m-0 text-md font-semibold tracking-[-0.01em]">
+        {t("settingsOps.mirrorAddFormTitle")}
+      </h3>
+      <p>{t("settingsOps.mirrorAddFormDesc")}</p>
       <label class="control-field">
-        Target Git URL
+        {t("settingsOps.mirrorTargetUrlLabel")}
         <input
           ref={props.targetRef}
           type="url"
@@ -96,9 +105,9 @@ export function MirrorAddForm(props: {
           }
         />
       </label>
-      <div class="repository-mirror-access">
+      <div class="repository-mirror-access grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 max-[760px]:grid-cols-[minmax(0,1fr)]">
         <label class="control-field">
-          Git username
+          {t("settingsOps.mirrorGitUsernameLabel")}
           <input
             required
             autocomplete="off"
@@ -108,7 +117,7 @@ export function MirrorAddForm(props: {
           />
         </label>
         <label class="control-field">
-          Access token
+          {t("settingsOps.releaseAccessTokenLabel")}
           <input
             type="password"
             required
@@ -121,9 +130,8 @@ export function MirrorAddForm(props: {
           />
         </label>
       </div>
-      <p id={tokenHelpID} class="repository-mirror-help">
-        Forgejo stores the token in the source repository's Git configuration, not in OpenBao.
-        Forgejo does not encrypt it. Protect its storage and backups.
+      <p id={tokenHelpID} class="repository-mirror-help max-w-[70ch] text-ink-muted text-sm">
+        {t("settingsOps.mirrorTokenHelp")}
       </p>
       <label class="control-check">
         <input
@@ -133,12 +141,12 @@ export function MirrorAddForm(props: {
           disabled={props.busy}
           onChange={(event) => props.onChange({ confirmed: event.currentTarget.checked })}
         />
-        This target is a dedicated mirror. Factory may overwrite and delete its Git refs.
+        {t("settingsOps.mirrorConfirmOverwrite")}
       </label>
       <div class="control-actions">
         <Show when={props.canCancel}>
           <button type="button" class="quiet-button" disabled={props.busy} onClick={props.onCancel}>
-            Cancel
+            {t("common.cancel")}
           </button>
         </Show>
         <button
@@ -146,7 +154,7 @@ export function MirrorAddForm(props: {
           class="primary-button"
           disabled={props.busy || props.pending || !props.draft.token || !props.draft.confirmed}
         >
-          Add mirror
+          {t("settingsOps.mirrorAddBtn")}
         </button>
       </div>
     </form>

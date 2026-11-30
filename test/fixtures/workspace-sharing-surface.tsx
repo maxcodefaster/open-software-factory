@@ -13,7 +13,7 @@ function SharingControls() {
   const [workspace, setWorkspace] = createSignal(requested ?? "workspace-shared");
   const [opened, setOpened] = createSignal("No Workspace opened");
   return (
-    <main class="control-catalog factory-desktop" data-background="river-landscape">
+    <main class="control-catalog factory-desktop" data-background="seaport-at-sunrise">
       <h1>Workspace sharing controls</h1>
       <button type="button" onClick={releaseAvailableWorkspaces}>
         Load available Workspaces

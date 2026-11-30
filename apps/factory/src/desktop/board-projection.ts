@@ -11,6 +11,7 @@ import {
   prerequisiteIsDelivered,
 } from "#ticket-domain/dependency";
 import type { Change, Ticket } from "../change/contracts";
+import { t } from "../i18n/client";
 import type { createProjectPlanning } from "../projects/planning";
 import type { RuntimeAttempt } from "../runtime/contracts";
 import type { TicketDetail } from "./contracts";
@@ -182,9 +183,16 @@ export function createBoardProjection(dependencies: BoardProjectionDependencies)
     ).completeness() !== "complete";
 
   const boardPageLabel = () => {
-    const kind = dependencies.boardHistoryOpen() ? "completed" : "active";
-    if (boardPageLoading()) return `Loading ${kind} Tickets…`;
-    return boardHasMore() ? `Show more ${kind} Tickets` : `All ${kind} Tickets shown`;
+    const historyOpen = dependencies.boardHistoryOpen();
+    if (boardPageLoading()) {
+      return historyOpen ? t("desktop.loadingCompletedTickets") : t("desktop.loadingActiveTickets");
+    }
+    if (boardHasMore()) {
+      return historyOpen
+        ? t("desktop.showMoreCompletedTickets")
+        : t("desktop.showMoreActiveTickets");
+    }
+    return historyOpen ? t("desktop.allCompletedTicketsShown") : t("desktop.allActiveTicketsShown");
   };
 
   return {

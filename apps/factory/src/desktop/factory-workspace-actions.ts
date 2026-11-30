@@ -4,6 +4,7 @@ import type { EpicProposal } from "#conversation-domain/epic-proposal";
 import type { Ticket } from "../change/contracts";
 import { plainErrorMessage } from "../command-error";
 import type { DeliveryView } from "../delivery/contracts";
+import { t } from "../i18n/client";
 import type { FactoryLocation } from "../navigation/location";
 import type { ConversationView } from "../project-agent/contracts";
 import { ticketReference } from "../projects/ticket-content";
@@ -105,7 +106,7 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
       {
         id: `chat:${projectID}`,
         view: "chat",
-        label: "Chat",
+        label: t("desktop.chat"),
       },
       true,
     );
@@ -137,7 +138,7 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
       : {
           id: `settings:${project?.id ?? "factory"}`,
           view: "settings",
-          label: "Settings",
+          label: t("common.settings"),
           ...(project ? { settingsProject: { id: project.id, name: project.name } } : {}),
           ...(selection ? { settingsSelection: selection } : {}),
         };
@@ -166,7 +167,9 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
         .refreshTicketDetail(ticketID)
         .catch((cause) =>
           dependencies.setSyncError(
-            cause instanceof Error ? plainErrorMessage(cause.message) : "The Ticket could not load",
+            cause instanceof Error
+              ? plainErrorMessage(cause.message)
+              : t("desktop.errTicketCouldNotLoad"),
           ),
         );
       if (dependencies.assistantTicketID() === ticketID) {
@@ -176,7 +179,7 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
             dependencies.setSyncError(
               cause instanceof Error
                 ? plainErrorMessage(cause.message)
-                : "The conversation could not load",
+                : t("desktop.errConversationCouldNotLoad"),
             ),
           );
       }
@@ -292,7 +295,7 @@ export function createFactoryWorkspaceActions(dependencies: FactoryWorkspaceActi
           dependencies.setSyncError(
             cause instanceof Error
               ? plainErrorMessage(cause.message)
-              : "The conversation could not load",
+              : t("desktop.errConversationCouldNotLoad"),
           ),
         );
     });

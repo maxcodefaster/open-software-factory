@@ -3,12 +3,12 @@ import { onSettled } from "solid-js";
 import { unansweredClarification } from "#conversation-domain/clarification";
 import type { InterviewQuestion, PlanningIntent } from "#conversation-domain/conversation";
 import { normalizeInterviewAnswer } from "#conversation-domain/conversation";
-import type { SplitPaneSlot } from "./desktop-space-state";
 import type { createAgentCommandIds } from "../agent-command-ids";
 import { readAttachmentContent } from "../attachments/composer";
 import type { Change, Ticket } from "../change/contracts";
 import { plainErrorMessage } from "../command-error";
 import { streamConversation } from "../conversation-stream";
+import { t } from "../i18n/client";
 import type { ConversationView } from "../project-agent/contracts";
 import {
   answerConversationQuestion,
@@ -18,6 +18,7 @@ import {
 } from "../server-functions/conversations";
 import { serverCall } from "../server-functions/result";
 import type { DesktopMutation, ReadTicketDetail, TicketDetail } from "./contracts";
+import type { SplitPaneSlot } from "./desktop-space-state";
 
 function savedResponseNotice(turn: ConversationView["turn"], commandID: string) {
   if (turn?.commandId === commandID) {
@@ -25,18 +26,18 @@ function savedResponseNotice(turn: ConversationView["turn"], commandID: string) 
       case "completed":
         return "";
       case "failed":
-        return "Your message was saved, but the Project Agent could not finish its response.";
+        return t("desktop.errSavedAgentFailed");
       case "stopped":
-        return "Your message was saved. The Project Agent was stopped before completing its response.";
+        return t("desktop.errSavedAgentStopped");
       case "uncertain":
-        return "Your message was saved. The response outcome is unconfirmed; no request was replayed.";
+        return t("desktop.errSavedAgentUncertain");
       case "pending":
       case "dispatching":
       case "running":
-        return "Your message was saved. The Project Agent is still working; no request was replayed.";
+        return t("desktop.errSavedAgentWorking");
     }
   }
-  return "Your message was saved, but its response could not be confirmed. No request was replayed.";
+  return t("desktop.errSavedAgentUnconfirmed");
 }
 
 interface ConversationCommandsDependencies {
@@ -285,7 +286,7 @@ export function createConversationCommands(dependencies: ConversationCommandsDep
       dependencies.setError(
         cause instanceof Error
           ? plainErrorMessage(cause.message)
-          : "Browser recovery is unavailable.",
+          : t("desktop.errBrowserRecoveryUnavailable"),
       );
     }
     return true;

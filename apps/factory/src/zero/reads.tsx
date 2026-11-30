@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import { zeroQueries } from "#zero-schema";
 import { useZeroConnection, useZeroQuery } from "#zero-solid";
+import { t } from "../i18n/client";
 import { invalidateSharedReads } from "../server-functions/shared-reads";
 import { createInvalidatedRead } from "./invalidated-read";
 
@@ -64,7 +65,7 @@ export function FactoryReadProvider(props: ParentProps) {
     createEffect(versions.error, (error) => {
       setErrors((previous) => {
         const next = { ...previous };
-        if (error) next[`${id}:query`] = error.message ?? "Shared updates could not load";
+        if (error) next[`${id}:query`] = error.message ?? t("settingsOps.syncUpdatesLoadError");
         else delete next[`${id}:query`];
         return next;
       });
@@ -98,7 +99,10 @@ export function FactoryReadProvider(props: ParentProps) {
       },
       visible: () => !document.hidden && untrack(() => Boolean(source())),
       onError: (cause) => {
-        setErrors((previous) => ({ ...previous, [`${id}:read`]: "Shared reads are unavailable" }));
+        setErrors((previous) => ({
+          ...previous,
+          [`${id}:read`]: t("settingsOps.syncReadsUnavailable"),
+        }));
         onError?.(cause);
         // Self-heal transient read errors with bounded backoff so banners never stick forever.
         if (retryTimer === undefined && !document.hidden && untrack(() => Boolean(source()))) {
