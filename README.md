@@ -126,7 +126,7 @@ Always invoke commands via `mise exec --` to use the pinned toolchain.
 | `mise exec -- bun run test:unit` | Fast unit and domain tests (no external services). |
 | `mise exec -- bun run test:controllers [path]` | Database & controller integration tests. Pass an exact file/filter (e.g. `test/integration/inbox.test.ts`), or shard in parallel with `--shard=1/2` and `--shard=2/2`. |
 | `mise exec -- bun run test:browser [spec]` | Playwright UI journeys against an owned fixture (`test:browser:native` and `test:browser:paid` for native/paid lanes). Supports Playwright `--shard` args. |
-| `mise exec -- bun run test:native [filter]` | Native service/runtime integration tests (`runtime:conformance` runs Substrate adapter & Workspace conformance). See [scripts/runtime/README.md](scripts/runtime/README.md). |
+| `mise exec -- bun run test:native [filter]` | Native service/runtime integration tests (`runtime:conformance` runs Substrate adapter & Workspace conformance). See [deploy/substrate/README.md](deploy/substrate/README.md). |
 | `mise exec -- bun run test:live` | Explicit paid-model live acceptance lane (never part of default tests). |
 | `mise exec -- bun run test:formal` | Optional TLA+ bounded Writer safety model check (macOS arm64 pinned Temurin/TLC). |
 | `mise exec -- bun run check:integration` | Runs `check` plus the full controller suite. |
@@ -145,7 +145,7 @@ Map user actions directly to their owning code and focused regression checks (co
 | Manage access or register a Project | [Access](apps/factory/src/access/controller.ts), [Projects](apps/factory/src/projects/service.ts) | `bun run test:controllers project-registration-authority project-access` |
 | Save requirements & Implement exact revision | [Ticket documents](apps/factory/src/change/document.ts), [Change admission](apps/factory/src/change/controller.ts) | `bun run test:controllers change-document-drizzle implementation-admission technical-planning` |
 | Create Ticket, switch Projects, retain edits | [Desktop commands](apps/factory/src/desktop/project-commands.ts), [Ticket editor](apps/factory/src/tickets/ticket-workspace.tsx) | `bun run test:browser requirements-entry.spec.ts ticket-autosave-ack.spec.ts board-navigation.spec.ts` |
-| Open Source, IDE, or shared Workspace | [Workspace](apps/factory/src/workspace/service.ts) | `bun run test:controllers developer-ide workspace-sharing workspace-commands`; native fixtures in [scripts/runtime](scripts/runtime/README.md) |
+| Open Source, IDE, or shared Workspace | [Workspace](apps/factory/src/workspace/service.ts) | `bun run test:controllers developer-ide workspace-sharing workspace-commands`; native profile in [deploy/substrate/README.md](deploy/substrate/README.md) |
 | Start Coding or Stop admitted work | [Coding](apps/factory/src/agent/controller.ts) | `bun run test:controllers implementation-admission`; `bun run test:native substrate-coding-stop` |
 | Verify, review & deliver a candidate | [Delivery](apps/factory/src/delivery/controller.ts), [Review](apps/factory/src/agent/candidate-review.ts) | `bun run test:controllers candidate-review-delivery delivery-controller-drizzle parallel-delivery` |
 | Generate or update the Wiki | [Knowledge](apps/factory/src/knowledge/generation-workflow.ts) | `bun run test:unit plan-coverage generation-speed`; `bun run test:controllers wiki-generation wiki-human-edits wiki-resume` |

@@ -73,7 +73,7 @@ The ordinary native proof checks Git/package isolation, read-only permissions, p
 and tags, native job attribution and revocation of an already-issued OCI bearer. Its one-job
 runner is a Forgejo component check, not a Substrate product acceptance test.
 The explicit `native-publication.live` lane requires the separately commissioned native
-configuration and TLS origins described in [the runtime checks](../../scripts/runtime/README.md).
+configuration and TLS origins described in [the Substrate profile](../../deploy/substrate/README.md).
 It exercises Substrate publication against its own Forgejo, OpenBao and database without a consumer.
 Its admitted execution fixture does not replace the normal requirements, Verification,
 independent review and human Delivery path.
