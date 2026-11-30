@@ -372,7 +372,9 @@ export function createFactoryAgentState(dependencies: FactoryAgentStateDependenc
 
   let conversationScroll: ReturnType<typeof followConversation> | undefined;
   onCleanup(() => conversationScroll?.dispose());
-  createEffect(dependencies.assistantKey, () => conversationScroll?.reset());
+  createEffect(dependencies.assistantKey, () => {
+    conversationScroll?.reset();
+  });
 
   // While the IDE of a Ticket's Change is on screen, the editor follows the agent's file edits.
   // The editor decides when to hold back, for example while the person is typing or scrolling.

@@ -207,10 +207,10 @@ export function createRepositoryRegistration(options: {
     // exact template, never a README marker or a guessed empty tree.
     const inventory = await options.forge.listFiles(repository, head.headSha);
     if (inventory.length !== files.length) throw setupConflictError();
-    for (const file of files) {
-      if ((await options.forge.getFile(repository, file.path, head.headSha)) !== file.content)
-        throw setupConflictError();
-    }
+    const loaded = await Promise.all(
+      files.map((file) => options.forge.getFile(repository, file.path, head.headSha)),
+    );
+    if (files.some((file, index) => loaded[index] !== file.content)) throw setupConflictError();
   }
 
   async function execute(row: RepositoryIntentSnapshot, authorizeCreate: boolean) {

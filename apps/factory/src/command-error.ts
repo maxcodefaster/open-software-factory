@@ -146,7 +146,10 @@ const plainRules: readonly (readonly [RegExp, string])[] = [
     /\bZero\b.*(?:unable to connect|disconnected|client state|not connected)/i,
     "Live updates paused. Your drafts are saved and we'll reconnect automatically.",
   ],
-  [/^(Type|Reference|Syntax|Range)Error\b/i, genericFailure],
+  [
+    /^(Type|Reference|Syntax|Range)Error\b|\b(?:is not a function|is not iterable|is not defined|Cannot read propert(?:y|ies)|Cannot destructure property|(?:null|undefined) is not an object)\b/i,
+    genericFailure,
+  ],
 ];
 
 /** Replaces transport, runtime and bookkeeping error text with a sentence a person can act on. */

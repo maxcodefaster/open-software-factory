@@ -375,6 +375,67 @@ test("native setup inspection reserves its last admitted step for questions inst
   }
 });
 
+test("question-answer continuation succeeds directly without redundant source re-reads", async () => {
+  let requests = 0;
+  let reads = 0;
+  const proposal = {
+    purpose: "Astro monorepo configured from confirmed answers",
+    services: [{ name: "ADAC Astro Web", description: "Astro web app", port: 4321 }],
+    uncertainty: [],
+    questions: [],
+    files: [
+      {
+        path: ".factory/system.json" as const,
+        content: '{"version":1,"primaryApp":"web","apps":[]}',
+      },
+    ],
+  };
+  const provider = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch() {
+      requests++;
+      return Response.json({
+        id: `continuation-${requests}`,
+        created: 1,
+        model: "owned-model",
+        object: "chat.completion",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: JSON.stringify(proposal) },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      });
+    },
+  });
+  try {
+    const result = await inspectConfiguration({
+      modelID: "owned-model",
+      connection: {
+        baseURL: `http://127.0.0.1:${provider.port}/v1`,
+        apiKey: "owned-continuation-test",
+      },
+      paths: ["package.json", "astro.config.mjs"],
+      existingConfiguration: [],
+      answers: { "work-image": "localhost:5007/work@sha256:abc" },
+      context: [{ question: "Work image digest?", answer: "localhost:5007/work@sha256:abc" }],
+      signal: AbortSignal.timeout(5000),
+      read: async () => {
+        reads++;
+        return "{}";
+      },
+    });
+    expect(result).toEqual(proposal);
+    expect(requests).toBe(1);
+    expect(reads).toBe(0);
+  } finally {
+    await provider.stop(true);
+  }
+});
+
 test.each([
   { name: "known source", path: "tools/forms-dev.mjs", allowed: true, paged: false },
   { name: "truncated startup source", path: "tools/forms-dev.mjs", allowed: true, paged: true },

@@ -32,48 +32,50 @@ export function createSetupReadiness(input: {
     await access.requireProject(userID, projectID);
     // Observe the admitted operation, never an unrelated newer generation.
     const generation = alias(operation, "generation");
-    await db
-      .update(operation)
-      .set({
-        state: expression`CASE ${generation.state} WHEN 'succeeded' THEN 'ready' WHEN 'failed' THEN 'failed' ELSE 'running' END`,
-        error: expression`CASE WHEN ${generation.state}='failed' THEN 'Wiki generation needs retry.' ELSE NULL END`,
-        completedAt: expression`CASE WHEN ${generation.state} IN ('succeeded','failed') THEN COALESCE(${operation.completedAt}, now()) ELSE NULL END`,
-        updatedAt: expression`now()`,
-      })
-      .from(generation)
-      .where(
-        and(
-          eq(operation.kind, "projects.setup_readiness"),
-          eq(operation.scopeType, "project"),
-          eq(operation.scopeId, projectID),
-          eq(operation.idempotencyKey, readinessKey(projectID, "wiki")),
-          eq(operation.state, "running"),
-          eq(generation.kind, "knowledge.generation"),
-          eq(generation.scopeType, "project"),
-          eq(generation.scopeId, projectID),
-          expression`${generation.id}::text = ${operation.result}->>'operationId'`,
+    await Promise.all([
+      db
+        .update(operation)
+        .set({
+          state: expression`CASE ${generation.state} WHEN 'succeeded' THEN 'ready' WHEN 'failed' THEN 'failed' ELSE 'running' END`,
+          error: expression`CASE WHEN ${generation.state}='failed' THEN 'Wiki generation needs retry.' ELSE NULL END`,
+          completedAt: expression`CASE WHEN ${generation.state} IN ('succeeded','failed') THEN COALESCE(${operation.completedAt}, now()) ELSE NULL END`,
+          updatedAt: expression`now()`,
+        })
+        .from(generation)
+        .where(
+          and(
+            eq(operation.kind, "projects.setup_readiness"),
+            eq(operation.scopeType, "project"),
+            eq(operation.scopeId, projectID),
+            eq(operation.idempotencyKey, readinessKey(projectID, "wiki")),
+            eq(operation.state, "running"),
+            eq(generation.kind, "knowledge.generation"),
+            eq(generation.scopeType, "project"),
+            eq(generation.scopeId, projectID),
+            expression`${generation.id}::text = ${operation.result}->>'operationId'`,
+          ),
         ),
-      );
-    await db
-      .update(operation)
-      .set({
-        state: expression`CASE ${runtimeAttempt.state} WHEN 'ready' THEN 'ready' WHEN 'failed' THEN 'failed' WHEN 'cleanup-failed' THEN 'failed' WHEN 'stopped' THEN 'failed' ELSE 'running' END`,
-        error: expression`CASE WHEN ${runtimeAttempt.state} IN ('failed','cleanup-failed','stopped') THEN 'Main-Preview startup needs retry.' ELSE NULL END`,
-        completedAt: expression`CASE WHEN ${runtimeAttempt.state} IN ('ready','failed','cleanup-failed','stopped') THEN COALESCE(${operation.completedAt}, now()) ELSE NULL END`,
-        updatedAt: expression`now()`,
-      })
-      .from(runtimeAttempt)
-      .where(
-        and(
-          eq(operation.kind, "projects.setup_readiness"),
-          eq(operation.scopeType, "project"),
-          eq(operation.scopeId, projectID),
-          eq(operation.idempotencyKey, readinessKey(projectID, "main-preview")),
-          eq(operation.state, "running"),
-          eq(runtimeAttempt.projectId, projectID),
-          expression`${runtimeAttempt.id}::text = ${operation.result}->>'operationId'`,
+      db
+        .update(operation)
+        .set({
+          state: expression`CASE ${runtimeAttempt.state} WHEN 'ready' THEN 'ready' WHEN 'failed' THEN 'failed' WHEN 'cleanup-failed' THEN 'failed' WHEN 'stopped' THEN 'failed' ELSE 'running' END`,
+          error: expression`CASE WHEN ${runtimeAttempt.state} IN ('failed','cleanup-failed','stopped') THEN 'Main-Preview startup needs retry.' ELSE NULL END`,
+          completedAt: expression`CASE WHEN ${runtimeAttempt.state} IN ('ready','failed','cleanup-failed','stopped') THEN COALESCE(${operation.completedAt}, now()) ELSE NULL END`,
+          updatedAt: expression`now()`,
+        })
+        .from(runtimeAttempt)
+        .where(
+          and(
+            eq(operation.kind, "projects.setup_readiness"),
+            eq(operation.scopeType, "project"),
+            eq(operation.scopeId, projectID),
+            eq(operation.idempotencyKey, readinessKey(projectID, "main-preview")),
+            eq(operation.state, "running"),
+            eq(runtimeAttempt.projectId, projectID),
+            expression`${runtimeAttempt.id}::text = ${operation.result}->>'operationId'`,
+          ),
         ),
-      );
+    ]);
     return db
       .select({
         task: expression<SetupTask>`${operation.payload}->>'task'`,
@@ -148,10 +150,10 @@ export function createSetupReadiness(input: {
 
   async function seed(projectID: string, userID: string) {
     await access.requireProject(userID, projectID, true);
-    for (const name of setupTask.options) {
-      await db
-        .insert(operation)
-        .values({
+    await db
+      .insert(operation)
+      .values(
+        setupTask.options.map((name) => ({
           id: crypto.randomUUID(),
           kind: "projects.setup_readiness",
           scopeType: "project",
@@ -160,11 +162,11 @@ export function createSetupReadiness(input: {
           state: "pending",
           payload: { task: name, commandId: crypto.randomUUID() },
           createdBy: userID,
-        })
-        .onConflictDoNothing({
-          target: operation.idempotencyKey,
-        });
-    }
+        })),
+      )
+      .onConflictDoNothing({
+        target: operation.idempotencyKey,
+      });
   }
 
   async function task(

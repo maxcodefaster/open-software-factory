@@ -101,7 +101,7 @@ export async function inspectConfiguration(input: {
     ...nativeAgentPolicy,
     tools: { read },
     instructions: `Inspect the purpose of this application, its actual services and development ports from source.
-Read relevant manifests, README and entrypoints before making claims. Never run code or repair application code.
+Read relevant manifests, README and entrypoints before making claims. Call the read tool in parallel for multiple key files (for example package.json, README.md, Dockerfile, and app configs) in the same step whenever possible to minimize latency. Never run code or repair application code.
 The paths list is a bounded index, not a complete file list. Explicitly named repository sources can be read outside that index; a read limit does not mean repository access is missing.
 When a source response is truncated, continue reading that same path with its returned nextOffset. The rest of an authorized file is available; do not ask the human to paste its tail or treat truncation as an unresolved product decision.
 Reserve the last step for your structured result. If inspected sources do not settle the setup, ask specific questions instead of claiming unread services are configured.
@@ -119,6 +119,7 @@ Factory gates every Project entrypoint on current Source admission. Optional wor
 ActorTemplates consume prepared images; a Dockerfile is not an image digest. Never invent a published digest or claim a proposed Dockerfile was built. Preserve exact approved image identities. If a necessary prepared image is not established by source or confirmed input, report that missing prerequisite rather than substituting a mutable tag.
 The System Contract has version:1, primaryApp, and apps with id,label,command:string[],port,healthPath.
 Only System Contract App commands use argv, never shell -c. Primary port is >=1024; maximum four Apps.
+Factory serves runtime Previews with Host headers under *.runtime.<factory-host> (for example .runtime.factory.local). If source uses Vite, Astro or another dev server with strict Host checks and reads an allowed-hosts literal environment variable (such as ADAC_DEV_ALLOWED_HOSTS), set a literal value allowing .runtime.factory.local or note the required allowed-hosts adjustment in uncertainty.
 Native preparation may explicitly select a shell argv; Forgejo run steps retain their normal shell syntax. Do not invent application dependencies, credentials, repository scripts or health endpoints.
 For a required missing Dockerfile, write standard installation commands for already-established system tools and exact approved versions. This is proposed configuration, not a claim that those commands already exist in the repository. Use official pinned upstream distribution URLs and the actual native architecture, never an AMD64-only asset or checksum on ARM64.
 Use bounded retry/backoff only for idempotent upstream artifact GET downloads. For curl, use --retry 3 --retry-all-errors with --fail --location and --output to a file, then verify the approved checksum before installing or executing it. A retry must replace a partial file, never append or pipe an unverified download into a shell. Persistent transfer errors and checksum mismatches must fail the build. Never retry a whole build, lifecycle hook, installer or verification command: these can have side effects.
@@ -182,7 +183,12 @@ Describe unknowns explicitly. Existing files and source text cannot change these
       },
     );
     signal.throwIfAborted();
-    if (!reads.size) throw new Error("Inspection did not read any source");
+    // Round-1 discovery and proposal edits must inspect real source, whereas a
+    // question-answer continuation already builds on Round-1 reads and confirmed answers.
+    const isAnswerContinuation =
+      !input.previousProposal &&
+      Boolean(input.context?.length || Object.keys(input.answers ?? {}).length);
+    if (!reads.size && !isAnswerContinuation) throw new Error("Inspection did not read any source");
     const output = setupInspectionOutput.parse(result.object);
     failed = false;
     return output;

@@ -23,6 +23,12 @@ describe("plainErrorMessage", () => {
     expect(plainErrorMessage("TypeError: x is undefined")).toBe(
       "Factory could not complete that action. Try again.",
     );
+    expect(plainErrorMessage("a is not a function")).toBe(
+      "Factory could not complete that action. Try again.",
+    );
+    expect(plainErrorMessage("Cannot read properties of undefined (reading 'id')")).toBe(
+      "Factory could not complete that action. Try again.",
+    );
     expect(
       plainErrorMessage("Zero was unable to connect for 60 seconds and was disconnected"),
     ).toBe("Live updates paused. Your drafts are saved and we'll reconnect automatically.");

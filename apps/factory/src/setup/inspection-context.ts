@@ -3,6 +3,7 @@ import {
   setupFeedbackKey,
   setupInspectionOutput,
 } from "#project-domain/setup";
+import { SystemContractError } from "#system-contract/system-contract";
 import { readableCodePath } from "../knowledge/code-read";
 import {
   configurationPath,
@@ -34,6 +35,8 @@ export function formatInspectionFailure(cause: unknown, signal: AbortSignal | un
   if (cause instanceof Error && cause.message === "Inspection model was not admitted")
     return "No planning model is connected. Ask a Factory administrator to connect one in Settings, then retry.";
   if (cause instanceof SetupConfigurationError) return cause.recovery;
+  if (cause instanceof SystemContractError && cause.message.trim().length > 0)
+    return `Proposed System Contract was invalid (${cause.message}). Previous answers and source are unchanged; retry when ready.`;
   return "Inspection could not finish. Previous answers and source are unchanged; retry when ready.";
 }
 

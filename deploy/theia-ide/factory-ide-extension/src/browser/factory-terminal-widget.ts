@@ -212,6 +212,7 @@ export class FactoryTerminalWidget extends BaseWidget {
   readonly #panels = document.createElement("div");
   readonly #views = new Map<string, TerminalView>();
   readonly #catalogue = new Map<string, StoredTerminal[]>();
+  readonly #autoStartedAttempts = new Set<string>();
   readonly #status = document.createElement("div");
   readonly #contextSubscription: { dispose(): void };
   readonly #writeSubscription: { dispose(): void };
@@ -383,6 +384,13 @@ export class FactoryTerminalWidget extends BaseWidget {
       return;
     }
     if (!this.isVisible) return;
+    if (this.#terminals.length === 0 && !this.#autoStartedAttempts.has(this.#runtime.attemptID)) {
+      this.#autoStartedAttempts.add(this.#runtime.attemptID);
+      const terminal = this.#newTerminal(1);
+      this.#terminals = [terminal];
+      this.#activeID = terminal.id;
+      this.#save();
+    }
     this.#add.disabled = this.#terminals.length >= 8;
     if (this.#terminals.length === 0) {
       this.#status.hidden = false;
