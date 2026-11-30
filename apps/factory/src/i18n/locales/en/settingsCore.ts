@@ -378,6 +378,9 @@ export const settingsCoreEn = {
     "The original repository is not synchronized. The temporary token is protected and removed after import.",
   setupStarterNote:
     "A working sign-up, login and empty protected home. No demo features to remove.",
+  setupIncludeDemoTicketsLabel: "Include demo tickets",
+  setupIncludeDemoTicketsHint:
+    "Seed sample tickets across Ideas, Requirements, Implementation, and Review with two real example branches.",
   setupSavingDraft: "Saving draft…",
   setupDraftRetained: "Draft retained",
   setupCreateProject: "Create project",

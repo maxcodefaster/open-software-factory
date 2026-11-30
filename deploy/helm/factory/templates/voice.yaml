@@ -101,6 +101,8 @@ spec:
               value: "0.0.0.0"
             - name: UVICORN_PORT
               value: {{ .Values.voice.port | quote }}
+            - name: LOOPBACK_HOST_URL
+              value: "http://127.0.0.1:{{ .Values.voice.port }}"
             - name: ENABLE_UI
               value: "false"
             - name: WHISPER__INFERENCE_DEVICE

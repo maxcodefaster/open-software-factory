@@ -187,6 +187,7 @@ export function ProjectSetupPanel(props: {
     name: "",
     slug: "",
     kind: "starter",
+    includeDemoTickets: true,
     sourceURL: "",
   });
   const [saving, setSaving] = createSignal(false);
@@ -206,6 +207,7 @@ export function ProjectSetupPanel(props: {
           name: draft.name,
           slug: draft.slug,
           kind: draft.kind,
+          includeDemoTickets: draft.includeDemoTickets === true,
           sourceURL: draft.sourceURL,
         });
         setFields(serverFields);
@@ -287,6 +289,7 @@ export function ProjectSetupPanel(props: {
             name: draft.name,
             slug: draft.slug,
             kind: draft.kind,
+            includeDemoTickets: draft.includeDemoTickets === true,
             sourceURL: draft.sourceURL,
           },
           fields: parsed.data,
@@ -433,6 +436,25 @@ export function ProjectSetupPanel(props: {
                   <p class="setup-note text-ink-muted text-sm leading-[var(--leading-body)]">
                     {t("settingsCore.setupStarterNote")}
                   </p>
+                  <label class="flex items-start gap-2.5 p-3 border border-line-default rounded-sm bg-input text-sm font-sans tracking-normal normal-case cursor-pointer">
+                    <input
+                      type="checkbox"
+                      class="mt-0.5 size-4 accent-[var(--color-river-deep)] shrink-0"
+                      disabled={props.setup.pending()}
+                      checked={fields().includeDemoTickets === true}
+                      onChange={(event) =>
+                        update({ includeDemoTickets: event.currentTarget.checked })
+                      }
+                    />
+                    <span class="grid gap-1">
+                      <strong class="font-medium text-ink">
+                        {t("settingsCore.setupIncludeDemoTicketsLabel")}
+                      </strong>
+                      <span class="text-xs text-ink-muted leading-[var(--leading-body)]">
+                        {t("settingsCore.setupIncludeDemoTicketsHint")}
+                      </span>
+                    </span>
+                  </label>
                 </Show>
                 <div class="setup-submit flex justify-between items-center gap-2">
                   <span class="text-xs text-ink-muted" role="status">

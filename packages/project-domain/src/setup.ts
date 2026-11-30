@@ -16,6 +16,7 @@ export const projectSetupFields = z
       .max(63)
       .refine((value) => !value || /^[a-z][a-z0-9-]{1,62}$/.test(value)),
     kind: z.enum(["starter", "import"]),
+    includeDemoTickets: z.boolean().optional(),
     sourceURL: z
       .string()
       .trim()

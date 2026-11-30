@@ -400,6 +400,9 @@ export const settingsCoreDe: MatchingTranslations<typeof settingsCoreEn> = {
     "Das ursprüngliche Repository wird nicht synchronisiert. Das temporäre Token wird geschützt gespeichert und nach dem Import entfernt.",
   setupStarterNote:
     "Funktionierende Registrierung, Anmeldung und leere geschützte Startseite. Keine Demo-Funktionen zum Entfernen.",
+  setupIncludeDemoTicketsLabel: "Demo-Tickets einbinden",
+  setupIncludeDemoTicketsHint:
+    "Legt Beispiel-Tickets in Ideas, Requirements, Implementation und Review inklusive zweier echter Beispiel-Branches an.",
   setupSavingDraft: "Entwurf wird gespeichert…",
   setupDraftRetained: "Entwurf gespeichert",
   setupCreateProject: "Projekt erstellen",

@@ -26,6 +26,7 @@ import { createProjectSetupController } from "../setup/controller";
 import { createSetupInspection } from "../setup/inspection";
 import { createSetupReadiness } from "../setup/readiness";
 import { createImportSecrets } from "../setup/secrets";
+import { seedStarterDemo } from "../setup/starter-demo";
 import type { ServerConfig } from "./config";
 import type { WiringHooks } from "./wiring-hooks";
 import type { PlatformSubsystem } from "./wiring-platform";
@@ -258,6 +259,17 @@ export async function wireProduct({
       const attempt = await runtimeController.ensureStaging(projectID, userID);
       if (!attempt) throw new Error("Main-Preview was not admitted");
       return attempt.id;
+    },
+    demoTickets: async (projectID, userID) => {
+      await seedStarterDemo({
+        database,
+        forge: preparationForge,
+        projectID,
+        userID,
+        onReviewChangeReady: async (changeID) => {
+          await deliveryController.reconcile(changeID);
+        },
+      });
     },
   });
 

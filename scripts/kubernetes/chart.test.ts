@@ -337,6 +337,26 @@ test.concurrent("native mirror hosts share the import allowlist without permitti
     name: "FORGEJO__migrations__ALLOW_UNENCRYPTED",
     value: "false",
   });
+  expect(environment).toContainEqual({
+    name: "FORGEJO__repository__DISABLED_REPO_UNITS",
+    value: "repo.issues,repo.ext_issues,repo.wiki,repo.ext_wiki,repo.projects,repo.packages",
+  });
+  expect(environment).toContainEqual({
+    name: "FORGEJO__packages__ENABLED",
+    value: "false",
+  });
+  expect(environment).toContainEqual({
+    name: "FORGEJO__repository__DISABLE_STARS",
+    value: "true",
+  });
+  expect(environment).toContainEqual({
+    name: "FORGEJO__repository__DISABLE_FORKS",
+    value: "true",
+  });
+  expect(environment).toContainEqual({
+    name: "FORGEJO__server__LFS_START_SERVER",
+    value: "false",
+  });
   const blocked = environment?.find(
     (item) => item.name === "FORGEJO__migrations__BLOCKED_DOMAINS",
   )?.value;

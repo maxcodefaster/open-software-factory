@@ -19,6 +19,7 @@ export function createSetupReadiness(input: {
   hook(projectID: string): Promise<void>;
   wiki(projectID: string, userID: string, automatic: boolean): Promise<string>;
   preview(projectID: string, userID: string): Promise<string>;
+  demoTickets?(projectID: string, userID: string): Promise<void>;
   requiredVariables?(projectID: string): Promise<readonly string[]>;
 }) {
   const sql = input.database.client;
@@ -376,8 +377,32 @@ export function createSetupReadiness(input: {
         const ready = await status(projectID, userID);
         const isReady = (name: SetupTask) =>
           ready.some((row) => row.task === name && row.state === "ready");
-        if (isReady("preview-secrets"))
-          await task(projectID, userID, "main-preview", () => input.preview(projectID, userID));
+        const shouldSeedDemo = async () => {
+          if (!starter || !input.demoTickets) return false;
+          if (!isReady("development-secrets") || !isReady("protection")) return false;
+          const [intent] = await db
+            .select({
+              includeDemo: expression<boolean>`COALESCE((${operation.payload}->>'includeDemoTickets')::boolean, false)`,
+            })
+            .from(operation)
+            .where(
+              and(
+                eq(operation.kind, "projects.repository_intent"),
+                eq(operation.scopeType, "project"),
+                eq(operation.idempotencyKey, `projects.repository_intent:${projectID}`),
+              ),
+            )
+            .limit(1);
+          return intent?.includeDemo === true;
+        };
+        await Promise.all([
+          isReady("preview-secrets")
+            ? task(projectID, userID, "main-preview", () => input.preview(projectID, userID))
+            : Promise.resolve(),
+          (await shouldSeedDemo())
+            ? input.demoTickets?.(projectID, userID).catch(() => {})
+            : Promise.resolve(),
+        ]);
       } finally {
         await connection`SELECT pg_advisory_unlock(hashtext(${`project-readiness:${projectID}`}))`;
       }

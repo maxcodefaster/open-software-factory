@@ -63,6 +63,7 @@ export type RepositoryIntentPayload = {
   name: string;
   slug: string;
   kind: "starter" | "import";
+  includeDemoTickets?: boolean;
   sourceUrl: string;
   credentialKey: string | null;
   fingerprint: string;
@@ -81,6 +82,7 @@ export type RepositoryIntentSnapshot = {
   name: string;
   slug: string;
   kind: "starter" | "import";
+  includeDemoTickets?: boolean;
   sourceURL: string;
   credentialKey: string | null;
   fingerprint: string;
@@ -118,6 +120,7 @@ export const initialDraftPayload = {
   name: "",
   slug: "",
   kind: "starter",
+  includeDemoTickets: true,
   sourceURL: "",
   commandID: null,
 };

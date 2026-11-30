@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   and,
   desc,
@@ -20,6 +21,7 @@ import {
   changeAgentSession,
   changeCommitOperation,
   change as changeTable,
+  operation as operationTable,
   runtimeAttempt,
   verification as verificationTable,
 } from "#db/schema";
@@ -54,6 +56,116 @@ function pendingReviewColumns() {
   };
 }
 
+const STARTER_DEMO_REVIEW_KIND = "setup.starter_demo_review";
+
+async function tryCompleteStarterDemoReview(
+  db: DrizzleDB,
+  change: DeliveryChangeRow,
+  verificationID: string,
+): Promise<boolean> {
+  if (!change.commitSHA) return false;
+  const [marker] = await db
+    .select({ payload: operationTable.payload })
+    .from(operationTable)
+    .where(
+      and(
+        eq(operationTable.kind, STARTER_DEMO_REVIEW_KIND),
+        eq(operationTable.scopeType, "change"),
+        eq(operationTable.scopeId, change.id),
+        eq(operationTable.state, "ready"),
+        query`${operationTable.payload}->>'commitSha' = ${change.commitSHA}`,
+        query`${operationTable.payload}->>'baseSha' = ${change.baseSHA}`,
+      ),
+    )
+    .limit(1);
+  if (!marker) return false;
+  const payload = marker.payload as {
+    requirementRevisionId?: unknown;
+    result?: unknown;
+  };
+  if (typeof payload.requirementRevisionId !== "string") return false;
+  const parsedResult = candidateReviewResultInput.safeParse(payload.result);
+  if (!parsedResult.success || parsedResult.data.verdict !== "passed") return false;
+
+  const [existing] = await db
+    .select({
+      id: candidateReview.id,
+      turnID: candidateReview.turnId,
+      state: candidateReview.state,
+    })
+    .from(candidateReview)
+    .where(
+      and(
+        eq(candidateReview.verificationId, verificationID),
+        eq(candidateReview.commitSha, change.commitSHA),
+      ),
+    )
+    .orderBy(desc(candidateReview.ordinal))
+    .limit(1);
+  if (existing?.turnID) return true;
+
+  const turnID = crypto.randomUUID();
+  const input = {
+    kind: "change-review" as const,
+    verificationId: verificationID,
+    commitSha: change.commitSHA,
+    baseSha: change.baseSHA,
+    source: "starter-demo" as const,
+  };
+  const inputDigest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  await db
+    .insert(agentTurn)
+    .values({
+      id: turnID,
+      commandId: turnID,
+      projectId: change.projectID,
+      ticketId: change.ticketID,
+      changeId: change.id,
+      createdBy: change.userID,
+      input,
+      inputDigest,
+      authority: {
+        mode: "build",
+        review: true,
+        requirementRevisionId: payload.requirementRevisionId,
+      },
+      state: "completed",
+      outcomeSummary: parsedResult.data.summary,
+    })
+    .onConflictDoNothing({ target: agentTurn.commandId });
+
+  if (existing) {
+    await db
+      .update(candidateReview)
+      .set({
+        turnId: turnID,
+        state: "passed",
+        result: parsedResult.data,
+        evidence: [],
+        completedAt: query`now()`,
+      })
+      .where(and(eq(candidateReview.id, existing.id), isNull(candidateReview.turnId)));
+  } else {
+    await db
+      .insert(candidateReview)
+      .values({
+        id: crypto.randomUUID(),
+        verificationId: verificationID,
+        changeId: change.id,
+        commitSha: change.commitSHA,
+        baseSha: change.baseSHA,
+        createdBy: change.userID,
+        turnId: turnID,
+        state: "passed",
+        result: parsedResult.data,
+        evidence: [],
+        completedAt: new Date(),
+      })
+      .onConflictDoNothing({ target: [candidateReview.verificationId, candidateReview.ordinal] });
+  }
+  return true;
+}
+
 export async function ensureCandidateReview(
   db: DrizzleDB,
   agent: AgentController,
@@ -72,6 +184,7 @@ export async function ensureCandidateReview(
       ),
     );
   if (!verification || !(await verificationChecks.cleanupConfirmed(verification.id))) return;
+  if (await tryCompleteStarterDemoReview(db, change, verification.id)) return;
   const focusReview = db
     .select({ id: candidateReview.id })
     .from(candidateReview)

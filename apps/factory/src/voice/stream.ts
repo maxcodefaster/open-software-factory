@@ -9,6 +9,7 @@ export const VOICE_STREAM_MAX_FRAME_BYTES = 64 * 1024;
 const MAX_PROMPT_CHARS = 500;
 const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/;
 const EMPTY_BUFFER_ERROR_PATTERN = /buffer too small|empty|no audio|buffer is empty/i;
+const UNSUPPORTED_SESSION_FIELD_PATTERN = /specifying `session\.[^`]+` is not supported/i;
 
 export type VoiceStreamSocketData = {
   readonly kind: "voice-stream";
@@ -300,21 +301,23 @@ export function createVoiceStreamHandler(options: VoiceStreamHandlerOptions): Vo
       if (language) inputAudioTranscription["language"] = language;
       if (prompt) inputAudioTranscription["prompt"] = prompt;
 
+      const sessionConfig: Record<string, unknown> = {
+        input_audio_transcription: inputAudioTranscription,
+        turn_detection: {
+          type: "server_vad",
+          threshold: 0.5,
+          prefix_padding_ms: config.mode === "external" ? 300 : 0,
+          silence_duration_ms: 550,
+          create_response: false,
+        },
+        ...(config.mode === "external" ? { input_audio_format: "pcm16" } : {}),
+      };
+
       try {
         upstream.send(
           JSON.stringify({
             type: "session.update",
-            session: {
-              input_audio_format: "pcm16",
-              input_audio_transcription: inputAudioTranscription,
-              turn_detection: {
-                type: "server_vad",
-                threshold: 0.5,
-                prefix_padding_ms: 300,
-                silence_duration_ms: 550,
-                create_response: false,
-              },
-            },
+            session: sessionConfig,
           }),
         );
       } catch {
@@ -387,6 +390,9 @@ export function createVoiceStreamHandler(options: VoiceStreamHandlerOptions): Vo
                 ? msg["message"]
                 : "Voice transcription service could not process the audio clip.";
           const errorCode = typeof errorObj?.["code"] === "string" ? errorObj["code"] : "";
+          if (UNSUPPORTED_SESSION_FIELD_PATTERN.test(errorMessage)) {
+            break;
+          }
           const isEmptyBuffer = EMPTY_BUFFER_ERROR_PATTERN.test(`${errorCode} ${errorMessage}`);
           if (isEmptyBuffer) {
             session.explicitCommitPending = false;
