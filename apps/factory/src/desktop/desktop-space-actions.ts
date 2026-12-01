@@ -1,5 +1,6 @@
 import type { Accessor, Setter, SourceAccessor } from "solid-js";
 import { onSettled } from "solid-js";
+import { t } from "../i18n/client";
 import type { createConversationSelection } from "../project-agent/selection";
 import { serverCall } from "../server-functions/result";
 import { startTicketWorkspace } from "../server-functions/runtime";
@@ -44,8 +45,8 @@ export function createDesktopSpaceActions(dependencies: {
     return (
       agentState.ideTargets().find((target) => !target.changeId) ?? {
         id: `personal:${projectID}`,
-        label: "My Workspace (main)",
-        detail: "Starts or resumes compute",
+        label: t("desktop.myWorkspaceMain"),
+        detail: t("desktop.startsOrResumesCompute"),
         projectId: projectID,
       }
     );
@@ -58,8 +59,8 @@ export function createDesktopSpaceActions(dependencies: {
       agentState.previewTargets().find((target) => target.id.startsWith(`staging:${projectID}`)) ??
       agentState.previewTargets()[0] ?? {
         id: `staging:${projectID}`,
-        label: "Main Preview",
-        detail: "Opens when selected",
+        label: t("desktop.liveAppMain"),
+        detail: t("desktop.opensWhenSelected"),
         projectId: projectID,
       }
     );
@@ -289,8 +290,8 @@ export function createDesktopSpaceActions(dependencies: {
       await reads.refreshServerState();
       target = runtimeNavigation.ticketPreviewTarget(change.id) ?? {
         id: `ticket:${change.id}:app`,
-        label: "Web app",
-        detail: "Starting",
+        label: t("desktop.preview"),
+        detail: t("workspace.runtimeStartingShort"),
         attemptId: attempt.id,
         changeId: change.id,
         appChannel: "app",

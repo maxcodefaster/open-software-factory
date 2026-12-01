@@ -129,8 +129,8 @@ export function createAgentCandidates(
             expectedSha: operation.expectedParentSHA,
             mergeParentSha,
             commitMessage: operation.commitMessage,
-            authorName: "Open Software Factory",
-            authorEmail: "factory@localhost",
+            authorName: "Kabiro",
+            authorEmail: "kabiro@localhost",
           };
           return recovering
             ? commitTransport.observeRetainedCheckout(operation.attemptID, {

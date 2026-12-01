@@ -17,7 +17,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
-      { title: "Open Software Factory" },
+      { title: "Kabiro" },
       { name: "theme-color", content: "#f7f5ef" },
     ],
     links: [{ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" }],

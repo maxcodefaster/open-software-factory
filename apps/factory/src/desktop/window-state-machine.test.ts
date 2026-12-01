@@ -86,7 +86,9 @@ describe("Window focus, title, background picker and lifecycle helpers", () => {
     expect(shouldRestoreWorkspaceFocus(true, false, true)).toBe(false);
     expect(shouldRestoreWorkspaceFocus(false, true, false)).toBe(false);
 
-    expect(selectWorkspaceFocusSelector("ticket-draft")).toBe('[aria-label="Ticket title"]');
+    expect(selectWorkspaceFocusSelector("ticket-draft")).toBe(
+      '.ticket-inline-title, [aria-label="Ticket title"]',
+    );
     expect(selectWorkspaceFocusSelector("ticket")).toBe("article.ticket-document:not([hidden])");
     expect(selectWorkspaceFocusSelector("knowledge")).toBeNull();
     expect(selectWorkspaceFocusSelector(undefined)).toBeNull();
@@ -115,11 +117,9 @@ describe("Window focus, title, background picker and lifecycle helpers", () => {
   });
 
   test("resolveDesktopTitle formats non-empty segments", () => {
-    expect(resolveDesktopTitle("Ticket A", "Alpha")).toBe(
-      "Ticket A · Alpha · Open Software Factory",
-    );
-    expect(resolveDesktopTitle(undefined, "Alpha")).toBe("Alpha · Open Software Factory");
-    expect(resolveDesktopTitle(undefined, undefined)).toBe("Open Software Factory");
+    expect(resolveDesktopTitle("Ticket A", "Alpha")).toBe("Ticket A · Alpha · Kabiro");
+    expect(resolveDesktopTitle(undefined, "Alpha")).toBe("Alpha · Kabiro");
+    expect(resolveDesktopTitle(undefined, undefined)).toBe("Kabiro");
   });
 
   test("background picker state snapshots firstKey and toggles expanded", () => {

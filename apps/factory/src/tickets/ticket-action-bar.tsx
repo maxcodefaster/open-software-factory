@@ -29,6 +29,7 @@ const TICKET_ACTION_KEYS: Readonly<Record<string, TranslationKey>> = {
   "Retry review": "tickets.actionRetryReview",
   "Retry Main Preview": "tickets.actionRetryMainPreview",
   "Open Epic": "tickets.actionOpenEpic",
+  "Create follow-up": "tickets.actionCreateFollowUp",
 };
 
 export function localizeTicketActionLabel(label: string): string {

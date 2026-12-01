@@ -28,7 +28,7 @@ export function createBetterAuthInstance(params: {
   } = identityPolicyPlugin.schema ?? {};
 
   return betterAuth({
-    appName: "Open Software Factory",
+    appName: "Kabiro",
     baseURL,
     basePath: "/api/auth",
     secret,

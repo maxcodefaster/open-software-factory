@@ -1,7 +1,7 @@
-# Open Software Factory
+# Kabiro
 
 **Self-hosted, requirements-first software development with autonomous coding agents.**
-Import your repository with a native `.factory/actor-template.json`, define and approve requirements, and let coding agents implement changes inside isolated Kubernetes Workspaces. Exact-commit verification and independent QA review gate every change before you explicitly approve delivery.
+Import your repository with a native `.factory/actor-template.json`, define and approve requirements, and let coding agents implement changes inside isolated Kubernetes Workspaces. Exact-commit verification and independent QA review gate every change before you explicitly approve publishing.
 
 Built on Kubernetes for Linux `arm64` and `amd64`, using **pinned official Substrate** (gVisor + native ActorTemplates) as its sole execution runtime. See [qualification scope](deploy/substrate/README.md#qualification-scope) for the live ARM product path versus component and packaging checks. **Apache-2.0. No telemetry.**
 
@@ -18,7 +18,7 @@ Built on Kubernetes for Linux `arm64` and `amd64`, using **pinned official Subst
 
 Paste this into your coding agent (OpenCode, Claude Code, Codex, Cursor, etc.) from a clone of this repo:
 
-> Set up Open Software Factory locally using [mise](https://mise.jdx.dev): run `mise install` and `mise exec -- bun install --frozen-lockfile`, then check `README.md` and `deploy/helm/factory/README.md`. Inspect the local cluster with `mise exec -- bun run status` (or connect to a Helm installation with `mise exec -- bun run connect`), deploy changes with `mise exec -- bun run deploy`, and verify `/health/ready`.
+> Set up Kabiro locally using [mise](https://mise.jdx.dev): run `mise install` and `mise exec -- bun install --frozen-lockfile`, then check `README.md` and `deploy/helm/factory/README.md`. Inspect the local cluster with `mise exec -- bun run status` (or connect to a Helm installation with `mise exec -- bun run connect`), deploy changes with `mise exec -- bun run deploy`, and verify `/health/ready`.
 
 ### Run it yourself
 
@@ -44,7 +44,7 @@ Need loopback port-forwards to a Helm release without Ingress? Run `mise exec --
 
 ## Features
 
-| Capability | What Factory does |
+| Capability | What Kabiro does |
 | --- | --- |
 | **Requirements-first Tickets** | Manual editing by default — reading or saving never starts inference. Request an optional AI Interview or technical design when needed. Full revision history; **Implement** pins and approves the exact saved revision. |
 | **Isolated Substrate Workspaces & IDE** | Direct native Project containers defined in `.factory/actor-template.json` (no nested Docker or Dev Containers). Browser Theia IDE, live App Previews, durable **Suspend / Resume** (native `MEMORY` preferred with `ROOTFS` cold fallback; retained Actor and canonical files stay authoritative), and Yjs real-time Workspace sharing. |
@@ -63,7 +63,7 @@ Need loopback port-forwards to a Helm release without Ingress? Run `mise exec --
 <details>
 <summary><strong>2. Isolated Workspace, Theia IDE &amp; live Preview</strong> — inspect code, collaborate via Yjs, and pause/resume durably</summary>
 <br>
-<img alt="Project source and running application in the Factory IDE" src="assets/screens/ide.jpg" width="100%">
+<img alt="Project source and running application in the Kabiro IDE" src="assets/screens/ide.jpg" width="100%">
 </details>
 
 <details>
@@ -74,11 +74,11 @@ Need loopback port-forwards to a Helm release without Ingress? Run `mise exec --
 
 ## Local agents via MCP
 
-Use your own local coding agent directly against Factory's remote Substrate compute — no Factory-specific plugin required. Factory authenticates clients via user OAuth with PKCE and never imports your local browser sessions or model credentials.
+Use your own local coding agent directly against Kabiro's remote Substrate compute — no Kabiro-specific plugin required. Kabiro authenticates clients via user OAuth with PKCE and never imports your local browser sessions or model credentials.
 
 ```sh
 # OpenCode V2 (other MCP clients use the same URL and OAuth PKCE flow)
-opencode mcp add factory --url https://YOUR_FACTORY/api/mcp
+opencode mcp add kabiro --url https://YOUR_KABIRO/api/mcp
 # Then sign in via /mcps
 ```
 
@@ -88,7 +88,7 @@ opencode mcp add factory --url https://YOUR_FACTORY/api/mcp
 
 ## Architecture
 
-Factory owns product authority, approvals, and execution intent; pinned official **Substrate** owns Actor lifecycle and snapshots through Factory's adapters. See [deploy/substrate/README.md](deploy/substrate/README.md) for the runtime contract, gVisor profile, and [Project images and native preparation](deploy/substrate/README.md#project-images-and-native-preparation).
+Kabiro owns product authority, approvals, and execution intent; pinned official **Substrate** owns Actor lifecycle and snapshots through Kabiro's adapters. See [deploy/substrate/README.md](deploy/substrate/README.md) for the runtime contract, gVisor profile, and [Project images and native preparation](deploy/substrate/README.md#project-images-and-native-preparation).
 
 | Path | Responsibility |
 | --- | --- |
@@ -111,7 +111,7 @@ Always invoke commands via `mise exec --` to use the pinned toolchain.
 | `mise exec -- bun run upgrade` | Build, run `helm upgrade --reset-then-reuse-values --wait` (with forward DB migrations), and execute `helm test`. |
 | `mise exec -- bun run reset` | Reset stateful application PVCs for a fresh Greenfield install while preserving voice model cache and TLS/Substrate Secrets. |
 | `mise exec -- bun run status` | Print live Helm revision, Pods, `/health/ready`, DB migration/Zero publication status, and internal `/metrics`. |
-| `mise exec -- bun run connect` | Keep local port-forwards open to a Helm-installed Factory without restarting it. |
+| `mise exec -- bun run connect` | Keep local port-forwards open to a Helm-installed Kabiro instance without restarting it. |
 | `mise exec -- bun run dev` / `build` | Run Vite dev server or build production client + SSR bundles. |
 | `mise exec -- bun run check` | Fast full source gate: `check:docs`, `db:check`, `zero:check`, `format:check`, `lint` (incl. architecture rules), `typecheck`, `test:unit`, `connector:check`, and `substrate:check`. |
 | `mise exec -- bun run check:docs` | Validate Markdown fences, local images, links, and heading anchors across all docs. |
@@ -147,7 +147,7 @@ Map user actions directly to their owning code and focused regression checks (co
 
 ## Install
 
-Install official Substrate on a dedicated runtime worker node pool (see the reference 2-pool multi-replica manifest in [deploy/substrate/worker-pool.yaml](deploy/substrate/worker-pool.yaml)), then deploy Factory onto your control-plane nodes with digest-pinned images, public TLS origins, and Substrate credentials in `private-values.yaml`:
+Install official Substrate on a dedicated runtime worker node pool (see the reference 2-pool multi-replica manifest in [deploy/substrate/worker-pool.yaml](deploy/substrate/worker-pool.yaml)), then deploy Kabiro onto your control-plane nodes with digest-pinned images, public TLS origins, and Substrate credentials in `private-values.yaml`:
 
 ```sh
 mise exec -- kubectl create namespace factory

@@ -74,9 +74,9 @@ export const commonDe: MatchingTranslations<typeof commonEn> = {
   networkError: "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
 
   // Brand & App Shell
-  brandName: "Open Software Factory",
-  openingFactory: "Factory wird geöffnet",
-  factoryOpenError: "Factory konnte nicht geöffnet werden.",
+  brandName: "Kabiro",
+  openingFactory: "Kabiro wird geöffnet",
+  factoryOpenError: "Kabiro konnte nicht geöffnet werden.",
   reconnectingAutomatically: "Verbindung wird automatisch wiederhergestellt…",
   navigationOpenLinkError: "Dieser Link konnte nicht geöffnet werden. Bitte versuche es erneut.",
   navToggleAria: "{{ title }}, {{ label }}",
@@ -101,12 +101,12 @@ export const commonDe: MatchingTranslations<typeof commonEn> = {
   // Sign-in
   signInHeroTitle: "Von der Idee zur laufenden Software.",
   signInHeroSubtitle: "Arbeit planen, den Agenten steuern, das Ergebnis prüfen.",
-  signInStepClarify: "Klären",
+  signInStepClarify: "Planen",
   signInStepBuild: "Bauen",
-  signInStepReview: "Prüfen",
-  signInStepMerge: "Mergen",
+  signInStepReview: "Review",
+  signInStepMerge: "Veröffentlichen",
   signInEyebrow: "Kontozugang",
-  signInCopy: "Öffne deinen Factory-Workspace.",
+  signInCopy: "Öffne deinen Kabiro-Workspace.",
   signInCompanyOpening: "Firmen-Anmeldung wird geöffnet…",
   signInCompanyContinue: "Mit Firmenkonto fortfahren",
   signInCompanyFailed: "Firmen-Anmeldung fehlgeschlagen",
@@ -115,7 +115,7 @@ export const commonDe: MatchingTranslations<typeof commonEn> = {
   signInFailed: "Anmeldung fehlgeschlagen",
   signInManagedEmergencyNotice:
     "Die lokale Passwortanmeldung ist für den Notfall-Administratorzugang reserviert.",
-  signInManagedAdminNotice: "Nutze das Konto, das dein Factory-Administrator bereitgestellt hat.",
+  signInManagedAdminNotice: "Nutze das Konto, das dein Kabiro-Administrator bereitgestellt hat.",
 
   // Desktop chrome, Dock & Tabbar
   desktopEmptyMessage: "Wähle ein Projekt aus, um das Ticket-Board zu öffnen.",

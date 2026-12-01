@@ -1,6 +1,6 @@
-# Factory Helm Chart
+# Kabiro Helm Chart
 
-This chart installs Open Software Factory on an existing Kubernetes cluster using **pinned official Substrate** as its sole execution runtime. By default it runs as one self-contained appliance (PostgreSQL, Zero, Forgejo, OpenBao, Garage S3, Voice) with optional overrides for managed PostgreSQL and S3.
+This chart installs Kabiro on an existing Kubernetes cluster using **pinned official Substrate** as its sole execution runtime. By default it runs as one self-contained appliance (PostgreSQL, Zero, Forgejo, OpenBao, Garage S3, Voice) with optional overrides for managed PostgreSQL and S3.
 
 See [deploy/substrate/README.md](../../substrate/README.md#qualification-scope) for runtime architecture, worker pools, and qualification scope.
 

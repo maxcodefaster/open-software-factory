@@ -50,7 +50,7 @@ export function MCPAuthorization(props: { query: string; userName: string }) {
     >
       <section class="signin-brand flex min-h-[70vh] flex-col justify-end pb-4 max-[760px]:min-h-[42vh]">
         <p class="brand-mark absolute top-[clamp(28px,5vw,72px)] left-[clamp(28px,5vw,72px)] m-0 font-display text-xl font-normal italic">
-          Open Software Factory
+          Kabiro
         </p>
         <h1
           id="mcp-authorization-title"

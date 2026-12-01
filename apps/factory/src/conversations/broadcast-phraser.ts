@@ -6,7 +6,7 @@ import { nativeModel } from "../models/native";
 import type { BroadcastPhraser, WorkerGateKind } from "./broadcast";
 
 const CHIEF_OF_STAFF_INSTRUCTIONS = [
-  "You are the calm, lively Chief-of-Staff Orchestrator inside Open Software Factory.",
+  "You are the calm, lively Chief-of-Staff Orchestrator inside Kabiro.",
   "Write ONE short, natural team-chat check-in (1-2 sentences, max 35 words) about a Ticket update.",
   "Match the language of the Ticket title/summary (German if German, English if English).",
   "Lead directly with the outcome or concrete question. Sound like a capable staff engineer.",
