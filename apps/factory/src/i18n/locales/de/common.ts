@@ -7,8 +7,6 @@ export const commonDe: MatchingTranslations<typeof commonEn> = {
   languageSystem: "System",
   languageEn: "English",
   languageDe: "Deutsch",
-  dictationLanguageLabel: "Spracheingabe",
-  dictationLanguageAuto: "Auto",
 
   // Shared actions
   save: "Speichern",

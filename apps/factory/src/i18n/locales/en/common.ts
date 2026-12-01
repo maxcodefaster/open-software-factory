@@ -4,8 +4,6 @@ export const commonEn = {
   languageSystem: "System",
   languageEn: "English",
   languageDe: "Deutsch",
-  dictationLanguageLabel: "Voice dictation",
-  dictationLanguageAuto: "Auto",
 
   // Shared actions
   save: "Save",

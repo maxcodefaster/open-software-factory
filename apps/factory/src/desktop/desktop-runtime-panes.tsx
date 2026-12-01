@@ -183,22 +183,24 @@ export function DesktopRuntimePanes(props: {
   });
 
   // Keep IDE <-> Coding Agent bridge in 1:1 sync while the IDE pane is visible.
-  createEffect(() => {
-    if (!props.paneVisible("ide")) {
-      setActiveIDEContext(undefined);
-      return;
-    }
-    const tab = resolvedIDETab();
-    const change = tab?.changeID
-      ? doc.changes().find((candidate) => candidate.id === tab.changeID)
-      : undefined;
-    setActiveIDEContext({
-      workspaceID: tab?.workspaceID,
-      kind: change ? "ticket" : "personal",
-      ticketID: change?.ticketId,
-      label: change ? ticketReference(change.ticketId) : t("desktop.myWorkspace"),
-    });
-  });
+  createEffect(
+    () => [props.paneVisible("ide"), resolvedIDETab(), doc.changes()] as const,
+    ([visible, tab, changes]) => {
+      if (!visible) {
+        setActiveIDEContext(undefined);
+        return;
+      }
+      const change = tab?.changeID
+        ? changes.find((candidate) => candidate.id === tab.changeID)
+        : undefined;
+      setActiveIDEContext({
+        workspaceID: tab?.workspaceID,
+        kind: change ? "ticket" : "personal",
+        ticketID: change?.ticketId,
+        label: change ? ticketReference(change.ticketId) : t("desktop.myWorkspace"),
+      });
+    },
+  );
 
   const ideExternalURL = () => {
     const tab = resolvedIDETab();
